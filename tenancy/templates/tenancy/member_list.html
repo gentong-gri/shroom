@@ -1,5 +1,5 @@
 {% extends 'tenancy/base.html' %}
-{% block title %}Pengguna Tenant · ShroomFlow{% endblock %}
+{% block title %}Pengguna Tenant · MP Mushroom{% endblock %}
 {% block content %}
 <div class="mb-6"><p class="text-xs text-fg-subtle">Workspace {{ tenant.name }}</p><h1 class="mt-1 text-2xl font-bold tracking-tight">Pengguna Tenant</h1><p class="mt-1 text-sm text-fg-muted">Kelola akun dan tingkat hak akses anggota tenant.</p></div>
 <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{% include 'tenancy/partials/metric.html' with label='Total anggota' value=metrics.total detail='Akun yang terdaftar pada tenant' icon='users' %}{% include 'tenancy/partials/metric.html' with label='Anggota aktif' value=metrics.active detail='Dapat mengakses workspace' icon='check' %}{% include 'tenancy/partials/metric.html' with label='Role tersedia' value=role_choices|length detail='Owner, admin, manager, operator, viewer' icon='layers' %}{% include 'tenancy/partials/metric.html' with label='Paket aktif' value=tenant.current_subscription.plan.name|default:'—' detail='Batas user mengikuti paket tenant' icon='sparkles' %}</section>
@@ -23,5 +23,5 @@
 </dialog>
 
 <tr><td><div class="font-semibold">{{ membership.user.get_full_name|default:membership.user.username }}</div><div class="text-[11px] text-fg-subtle">@{{ membership.user.username }}</div></td><td>{{ membership.user.email|default:'—' }}</td><td>{{ membership.get_role_display }}</td><td>{% if membership.is_active %}<span class="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700">Aktif</span>{% else %}<span class="rounded-full bg-surface-muted px-2 py-1 text-[10px] font-semibold text-fg-muted">Nonaktif</span>{% endif %}</td><td>{{ membership.joined_at|date:'d M Y' }}</td><td><button type="button" class="btn-secondary py-1.5 text-xs" data-modal-open="member-modal-{{ membership.id }}">Ubah</button></td></tr>{% empty %}<tr><td colspan="6" class="py-12 text-center text-fg-subtle">Belum ada pengguna dalam tenant ini.</td></tr>{% endfor %}</tbody></table>{% include 'tenancy/partials/pagination.html' %}</div></section>
-<footer class="mt-8 flex justify-between border-t border-line pt-4 text-[11px] text-fg-subtle"><span>© {% now 'Y' %} ShroomFlow · Administrasi akses</span><span>{{ tenant.name }}</span></footer>
+<footer class="mt-8 flex justify-between border-t border-line pt-4 text-[11px] text-fg-subtle"><span>© {% now 'Y' %} MP Mushroom · Administrasi akses</span><span>{{ tenant.name }}</span></footer>
 {% endblock %}

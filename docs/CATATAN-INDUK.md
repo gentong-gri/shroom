@@ -300,13 +300,13 @@ Superadmin tetap bisa membuka Django Admin lewat menu.
 
 | Tahap | Keadaan |
 |---|---|
-| M0 fondasi | praktis selesai; CI belum ada |
+| M0 fondasi | selesai; CI dasar ada |
 | M1–M2 alur lot & layar produksi | selesai |
 | M3 bahan/resep/overhead | selesai, divalidasi dogfooding |
 | M4 bibit F0/F1/F2 | backend + UI selesai |
 | M5 panen/penjualan/laporan | sebagian; laporan PDF/Excel belum |
 | M5b portal & pesanan | sebagian |
-| M6 siap pilot | sebagian; rate limit, email, backup belum |
+| M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
 | M7 UI/PWA/QR | sebagian |
 | M8–M10 | belum (PostgreSQL, IoT, pilot) |
 
@@ -314,9 +314,19 @@ Rincian dan bukti ada di STATUS.md; urutan langkah ada di ROADMAP.md.
 
 ## 11. Pekerjaan berikutnya dan keputusan terbuka
 
-Urutan yang disarankan: CI minimal → audit isolasi tenant per view → perbaiki
-bug langganan/cache/seed → throttle login & siklus token → PostgreSQL +
-backup + monitoring → selesaikan alur pembelian dan laporan HPP.
+Urutan yang disarankan: push + PR + branch protection → audit isolasi tenant
+per view (sudah jalan) → PostgreSQL + backup + monitoring → selesaikan alur
+pembelian dan laporan HPP.
+
+Keamanan yang sudah aktif (2026-12-01):
+
+- Login dibatasi `LOGIN_MAX_ATTEMPTS=5` kegagalan per IP dan per IP+username
+  dalam `LOGIN_LOCKOUT_SECONDS=900` detik; setelah itu muncul pesan "Terlalu
+  banyak percobaan masuk".
+- Token API kedaluwarsa setelah `API_TOKEN_MAX_AGE_DAYS=30` hari; login ulang
+  menerbitkan token baru dan token lama tidak berlaku.
+- Penghitung login memakai cache Django. Dengan beberapa worker, pasang cache
+  bersama (Redis) agar batas tidak terpisah per proses.
 
 Belum diputuskan:
 
