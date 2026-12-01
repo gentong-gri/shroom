@@ -1,0 +1,58 @@
+{% extends 'tenancy/base.html' %}
+{% block title %}Admin Tenant · ShroomFlow{% endblock %}
+{% block content %}
+<div class="mb-6"><p class="text-xs text-fg-subtle">Pusat kendali platform</p><h1 class="mt-1 text-2xl font-bold tracking-tight">Admin Tenant</h1><p class="mt-1 text-sm text-fg-muted">Kelola tenant, paket langganan, status, dan jumlah add-on.</p></div>
+<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+{% include 'tenancy/partials/metric.html' with label='Total tenant' value=metrics.total detail='Seluruh tenant terdaftar' icon='warehouse' %}
+{% include 'tenancy/partials/metric.html' with label='Tenant aktif' value=metrics.active detail='Status operasional aktif' icon='check' %}
+{% include 'tenancy/partials/metric.html' with label='Menunggu tinjauan' value=metrics.pending detail='Registrasi belum diputuskan' icon='clock' %}
+{% include 'tenancy/partials/metric.html' with label='Add-on aktif' value=metrics.addons detail='Hak fitur ekstra yang aktif' icon='sparkles' %}
+</section>
+<section class="mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10"><div class="flex flex-col justify-between gap-3 lg:flex-row lg:items-center"><div><h2 class="text-sm font-semibold">Kelola tenant</h2><p class="mt-1 text-xs text-fg-muted">Tinjau registrasi mandiri, putuskan status tenant, atau saring daftar berdasarkan nama dan status.</p></div><div class="flex flex-wrap items-center gap-2"><form method="get" class="flex flex-wrap gap-2"><input name="q" value="{{ search_query }}" placeholder="Cari tenant..." class="form-field min-w-44 py-2"><select name="status" class="form-field w-auto py-2"><option value="">Semua status</option>{% for value,label in status_choices %}<option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><button class="btn-secondary">Terapkan filter</button></form></div></div></section>
+<section class="mt-6"><div class="mb-3 flex items-end justify-between"><div><h2 class="text-base font-bold">Daftar tenant</h2><p class="mt-1 text-xs text-fg-muted">Status paket dan tenant diperbarui dari baris masing-masing.</p></div></div>
+<div class="table-wrap"><table class="data-table"><thead><tr><th>Tenant</th><th>Pemilik</th><th>Status tenant</th><th>Paket & langganan</th><th>Add-on</th><th>Dibuat</th><th>Aksi / tinjauan</th></tr></thead><tbody>
+{% for item in tenants %}
+{% if item.status == 'active' %}
+<dialog id="subscription-modal-{{ item.id }}" class="mp-form-dialog" aria-labelledby="subscription-modal-title-{{ item.id }}">
+  <form method="post" action="{% url 'subscription-update' item.id %}" class="mp-form-dialog__body">{% csrf_token %}
+    <div class="mp-form-dialog__header" data-modal-header><div><h2 id="subscription-modal-title-{{ item.id }}" class="text-lg font-bold">Ubah paket langganan {{ item.name }}</h2><p class="mt-1 text-sm text-fg-muted">Paket baru berlaku segera.</p></div><button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div>
+        <label for="sub-plan-{{ item.id }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Paket</label>
+        <select id="sub-plan-{{ item.id }}" name="plan" class="form-field">{% for plan in plans %}<option value="{{ plan.id }}" {% if item.current_plan.id == plan.id %}selected{% endif %}>{{ plan.name }}</option>{% endfor %}</select>
+      </div>
+      <div>
+        <label for="sub-status-{{ item.id }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Status langganan</label>
+        <select id="sub-status-{{ item.id }}" name="subscription_status" class="form-field">{% for value,label in subscription_status_choices %}<option value="{{ value }}" {% if item.current_subscription.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      </div>
+    </div>
+    <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Simpan paket</button></div>
+  </form>
+</dialog>
+
+<dialog id="tenant-review-modal-{{ item.id }}" class="mp-form-dialog" aria-labelledby="tenant-review-modal-title-{{ item.id }}">
+  <form method="post" action="{% url 'tenant-review' item.id %}" class="mp-form-dialog__body">{% csrf_token %}
+    <div class="mp-form-dialog__header" data-modal-header><div><h2 id="tenant-review-modal-title-{{ item.id }}" class="text-lg font-bold">Tinjau tenant {{ item.name }}</h2><p class="mt-1 text-sm text-fg-muted">Ubah status tenant. Status Ditangguhkan/Ditolak mempertahankan seluruh data untuk audit.</p></div><button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>
+    <div class="grid gap-4">
+      <div>
+        <label for="tenant-status-{{ item.id }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Status tenant</label>
+        <select id="tenant-status-{{ item.id }}" name="status" class="form-field">{% for value,label in review_status_choices %}<option value="{{ value }}" {% if item.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      </div>
+      <div>
+        <label for="tenant-plan-{{ item.id }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Paket</label>
+        <select id="tenant-plan-{{ item.id }}" name="plan" class="form-field">{% for plan in plans %}<option value="{{ plan.id }}" {% if item.current_plan.id == plan.id %}selected{% endif %}>{{ plan.name }}</option>{% endfor %}</select>
+      </div>
+      <div>
+        <label for="tenant-note-{{ item.id }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Catatan</label>
+        <input id="tenant-note-{{ item.id }}" type="text" name="review_note" value="{{ item.review_note }}" class="form-field" placeholder="Catatan">
+      </div>
+    </div>
+    <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Simpan status</button></div>
+  </form>
+</dialog>
+{% endif %}
+
+<tr><td><div class="font-semibold">{{ item.name }}</div><div class="text-[11px] text-fg-subtle">{{ item.slug }}</div></td><td><div class="font-medium">{{ item.owner_membership.user.username|default:'—' }}</div><div class="text-[11px] text-fg-subtle">{{ item.owner_membership.user.email|default:'' }}</div></td><td><span class="rounded-full px-2.5 py-1 text-[11px] font-semibold {% if item.status == 'active' %}bg-emerald-50 text-emerald-700{% elif item.status == 'suspended' or item.status == 'rejected' %}bg-rose-50 text-rose-700{% elif item.status == 'pending' %}bg-amber-50 text-amber-700{% else %}bg-surface-muted text-fg-muted{% endif %}">{{ item.get_status_display }}</span>{% if item.email_verified_at %}<div class="mt-1 text-[10px] text-emerald-700">Email terverifikasi</div>{% elif item.owner_membership %}<div class="mt-1 text-[10px] text-fg-subtle">Email belum diverifikasi</div>{% endif %}</td><td>{% if item.status == 'active' %}<button type="button" class="btn-secondary py-1.5 text-xs" data-modal-open="subscription-modal-{{ item.id }}">Ubah paket</button>{% else %}<span class="text-xs text-fg-subtle">Ditentukan saat disetujui</span>{% endif %}</td><td><a href="{% url 'tenant-features' item.id %}" class="font-semibold text-primary hover:underline">{{ item.feature_addons.all|length }} · Kelola</a></td><td>{{ item.created_at|date:'d M Y' }}</td><td><div class="flex min-w-52 flex-col items-start gap-1.5"><a href="{% url 'tenant-edit' item.id %}" class="font-semibold text-primary hover:underline">Edit data</a><button type="button" class="btn-secondary py-1.5 text-xs w-full" data-modal-open="tenant-review-modal-{{ item.id }}">Tinjau</button></div></td></tr>{% empty %}<tr><td colspan="7" class="py-12 text-center text-fg-subtle">Belum ada tenant yang cocok dengan filter.</td></tr>{% endfor %}</tbody></table>{% include 'tenancy/partials/pagination.html' %}</div>
+</section>
+<footer class="mt-8 flex justify-between border-t border-line pt-4 text-[11px] text-fg-subtle"><span>© {% now 'Y' %} ShroomFlow · Platform administration</span><span>Data langganan tenant</span></footer>
+{% endblock %}

@@ -1,0 +1,762 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ===== PALET WARNA LANDING =====
+   Satu sumber kebenaran untuk palet krem-hijau hutan yang dipakai landing
+   page dan boleh dipakai ulang di halaman publik lain. Disimpan sebagai
+   kanal RGB terpisah agar Tailwind dapat menambahkan opasitas
+   (mis. bg-cream/80) lewat pemetaan di tailwind.config.js.
+   Panduan pemakaian: docs/ATURAN-UI-GLOBAL.md bagian 8. */
+@layer base {
+  :root {
+    /* Permukaan terang */
+    --cream: 247 245 236;
+    --linen: 251 250 244;
+    --shell: 247 243 228;
+    --sand: 241 244 234;
+    --haze: 232 236 223;
+    --mist: 220 229 198;
+
+    /* Teks di atas permukaan terang */
+    --ink: 22 40 29;
+    --ink-soft: 67 88 74;
+    --ink-muted: 92 107 95;
+    --ink-faint: 138 153 140;
+    --ink-ghost: 154 168 156;
+
+    /* Hijau hutan, dari tergelap ke tercerahkan */
+    --night: 8 18 13;
+    --night-soft: 10 23 16;
+    --shade: 13 26 18;
+    --forest-deep: 19 41 28;
+    --forest: 29 58 39;
+    --forest-ink: 20 40 27;
+    --pine: 46 74 53;
+    --moss: 60 91 67;
+    --fern: 79 115 86;
+    --leaf: 122 176 129;
+    --sage: 163 196 168;
+    --pale: 203 220 207;
+    --lime-soft: 169 193 141;
+
+    /* Aksen hangat dan teks terang di atas latar gelap */
+    --straw: 210 204 176;
+    --glow: 214 240 170;
+    --porcelain: 231 239 233;
+  }
+
+  /* Slot semantik aplikasi. Komponen dan template memakai alias ini, bukan
+     nama warna mentah, sehingga satu perubahan di sini mengganti tema
+     terang dan gelap sekaligus. */
+  :root {
+    --surface: var(--cream);
+    --surface-raised: var(--linen);
+    --surface-muted: var(--sand);
+    --line: var(--haze);
+    --line-strong: var(--pale);
+    --fg: var(--ink);
+    --fg-muted: var(--ink-muted);
+    --fg-subtle: var(--ink-faint);
+    --primary: var(--forest);
+    --primary-hover: var(--pine);
+    --primary-soft: var(--sand);
+    --primary-line: var(--haze);
+    --on-primary: var(--linen);
+  }
+
+  html.dark {
+    --surface: var(--night);
+    --surface-raised: var(--shade);
+    --surface-muted: var(--forest-deep);
+    --line: var(--forest-deep);
+    --line-strong: var(--pine);
+    --fg: var(--porcelain);
+    --fg-muted: var(--sage);
+    --fg-subtle: var(--ink-ghost);
+    --primary: var(--leaf);
+    --primary-hover: var(--sage);
+    --primary-soft: var(--forest-deep);
+    --primary-line: var(--forest-deep);
+    --on-primary: var(--night);
+  }
+}
+
+/* ===== SHELL LAYOUT (plain CSS, sengaja di luar @layer) =====
+   Tata letak utama TIDAK boleh bergantung pada Alpine atau purge Tailwind.
+   Default = sidebar terbuka, jadi halaman tetap benar walau JavaScript
+   belum/gagal dimuat. Kelas .sidebar-mini hanya menciutkan tampilan. */
+.app-sidebar {
+  width: 16rem; /* sama dengan w-64 */
+}
+.app-content {
+  margin-left: 16rem; /* sama dengan ml-64 */
+}
+.sidebar-mini .app-sidebar {
+  width: 76px;
+}
+.sidebar-mini .app-content {
+  margin-left: 76px;
+}
+/* Label teks disembunyikan saat sidebar diciutkan; ikon tetap tampil. */
+.sidebar-mini .sidebar-label {
+  display: none;
+}
+
+/* Elemen dengan x-cloak disembunyikan sampai Alpine siap (cegah kedip). */
+[x-cloak] {
+  display: none !important;
+}
+
+/* ===== MODAL FORMULIR GLOBAL =====
+   Satu ukuran untuk semua form operasional: 900px di desktop, 92vw di layar
+   kecil. Header dan footer tetap terlihat; hanya area isi yang menggulir
+   (tidak ada scrollbar bertumpuk). */
+.mp-form-dialog {
+  /* inset:auto menimpa inset bawaan <dialog> supaya tinggi mengikuti isi. */
+  position: fixed;
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  width: min(92vw, 900px);
+  max-width: min(92vw, 900px);
+  max-height: 90vh;
+  padding: 0;
+  display: none;         /* tertutup = tidak tampil */
+  border: 1px solid rgb(var(--line));
+  border-radius: 1rem;
+  background: rgb(var(--surface-raised));
+  color: rgb(var(--fg));
+  box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+}
+.mp-form-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.mp-form-dialog::backdrop {
+  background: rgb(var(--night) / 0.55);
+}
+.mp-form-dialog__form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+}
+.mp-form-dialog__header {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem 1.5rem;
+  border-bottom: 1px solid rgb(var(--line));
+}
+.mp-form-dialog__title {
+  font-size: 1.125rem;
+  line-height: 1.6;
+  font-weight: 700;
+}
+.mp-form-dialog__close {
+  font-size: 1.5rem;
+  line-height: 1;
+  font-weight: 700;
+  color: rgb(var(--fg-subtle));
+}
+.mp-form-dialog__close:hover {
+  color: rgb(var(--fg-muted));
+}
+.mp-form-dialog__scroll-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 1.25rem 1.5rem;
+}
+.mp-form-dialog__footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 1rem 1.5rem;
+  border-top: 1px solid rgb(var(--line));
+}
+
+/* Dialog konfirmasi tanpa field (dikecualikan dari lebar 900px). */
+.mp-confirm-dialog {
+  position: fixed;
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  width: min(92vw, 30rem);
+  max-width: min(92vw, 30rem);
+  max-height: 90vh;
+  padding: 1.5rem;
+  display: none;
+  overflow-y: auto;
+  border: 1px solid rgb(var(--line));
+  border-radius: 1rem;
+  background: rgb(var(--surface-raised));
+  color: rgb(var(--fg));
+  box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+}
+.mp-confirm-dialog[open] {
+  display: block;
+}
+.mp-confirm-dialog::backdrop {
+  background: rgb(var(--night) / 0.55);
+}
+
+/* ===== TOAST GLOBAL =====
+   Elemen memakai atribut popover, jadi gaya bawaan browser (inset:0,
+   margin:auto) harus ditimpa agar menempel di kanan atas. */
+.mp-toast-host {
+  position: fixed !important;
+  inset: auto !important;
+  top: 5rem !important;
+  right: 1rem !important;
+  z-index: 2147483000 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0.5rem !important;
+  width: min(92vw, 26rem) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: inherit !important;
+  overflow: visible !important;
+  pointer-events: none !important;
+}
+.mp-toast-host > * {
+  pointer-events: auto !important;
+}
+
+/* ===== LANDING PAGE =====
+   Dekorasi parallax hanya memakai transform pada layer pembungkus. Konten
+   utama tidak digeser agar teks tetap tajam dan mudah dibaca. */
+.landing-page {
+  font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  background-color: rgb(var(--cream));
+  color: rgb(var(--ink));
+}
+html.landing-root {
+  scroll-behavior: smooth;
+}
+.landing-page section[id] {
+  scroll-margin-top: 92px;
+}
+.dark .landing-page {
+  background-color: rgb(var(--night));
+  color: rgb(var(--porcelain));
+}
+.landing-display {
+  font-family: "Fraunces", Georgia, "Times New Roman", serif;
+  font-optical-sizing: auto;
+}
+.landing-hero {
+  background:
+    radial-gradient(85% 70% at 12% 4%, rgb(var(--glow) / .55) 0%, rgb(var(--glow) / 0) 60%),
+    radial-gradient(70% 60% at 92% 10%, rgb(var(--leaf) / .35) 0%, rgb(var(--leaf) / 0) 62%),
+    radial-gradient(60% 50% at 50% 100%, rgb(var(--fern) / .18) 0%, rgb(var(--fern) / 0) 70%),
+    linear-gradient(180deg, rgb(var(--linen)) 0%, rgb(var(--sand)) 55%, rgb(var(--sand)) 100%);
+}
+.dark .landing-hero {
+  background:
+    radial-gradient(85% 70% at 12% 4%, rgb(var(--sage) / .18) 0%, rgb(var(--sage) / 0) 60%),
+    radial-gradient(70% 60% at 92% 10%, rgb(var(--fern) / .35) 0%, rgb(var(--fern) / 0) 62%),
+    linear-gradient(180deg, rgb(var(--night-soft)) 0%, rgb(var(--night-soft)) 55%, rgb(var(--night)) 100%);
+}
+.landing-grid-overlay {
+  background-image:
+    linear-gradient(to right, rgb(var(--fern) / .09) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(var(--fern) / .09) 1px, transparent 1px);
+  background-size: 72px 72px;
+  -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 40%, #000 30%, transparent 78%);
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 40%, #000 30%, transparent 78%);
+}
+.dark .landing-grid-overlay {
+  background-image:
+    linear-gradient(to right, rgb(var(--sage) / .08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(var(--sage) / .08) 1px, transparent 1px);
+}
+.landing-orb {
+  border-radius: 9999px;
+  filter: blur(50px);
+  opacity: .75;
+}
+.landing-glass {
+  background: rgba(255, 255, 255, .72);
+  border: 1px solid rgba(255, 255, 255, .85);
+  box-shadow: 0 30px 80px -30px rgb(var(--forest-ink) / .35);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+.dark .landing-glass {
+  background: rgb(var(--shade) / .72);
+  border-color: rgba(148, 163, 184, .18);
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .7);
+}
+.landing-nav {
+  border-bottom: 1px solid transparent;
+  transition: background .3s ease, box-shadow .3s ease, border-color .3s ease;
+}
+.landing-nav.is-scrolled {
+  background: rgb(var(--linen) / .82);
+  border-bottom-color: rgb(var(--fern) / .12);
+  box-shadow: 0 10px 40px -20px rgb(var(--forest-ink) / .35);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+.dark .landing-nav.is-scrolled {
+  background: rgb(var(--night) / .82);
+  border-bottom-color: rgba(148, 163, 184, .15);
+}
+.landing-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 3px;
+  z-index: 60;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, rgb(var(--sage)), rgb(var(--fern)), rgb(var(--glow)));
+}
+.landing-marquee {
+  display: flex;
+  width: max-content;
+  animation: landing-marquee 42s linear infinite;
+}
+.landing-marquee:hover {
+  animation-play-state: paused;
+}
+@keyframes landing-marquee {
+  to { transform: translateX(-50%); }
+}
+.landing-float {
+  animation: landing-float 7s ease-in-out infinite;
+}
+.landing-float-slow {
+  animation: landing-float 11s ease-in-out infinite;
+}
+@keyframes landing-float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-12px) rotate(1.5deg); }
+}
+.landing-spore {
+  animation: landing-spore 9s ease-in-out infinite;
+  animation-delay: var(--spore-delay, 0s);
+}
+@keyframes landing-spore {
+  0%, 100% { transform: translate3d(0, 0, 0); opacity: .25; }
+  50% { transform: translate3d(8px, -26px, 0); opacity: .8; }
+}
+.landing-scroll-dot {
+  animation: landing-scroll 2.2s ease-in-out infinite;
+}
+@keyframes landing-scroll {
+  0% { transform: translateY(0); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translateY(14px); opacity: 0; }
+}
+.landing-line {
+  background-image: linear-gradient(to bottom, rgb(var(--fern) / .4), rgb(var(--fern) / .05));
+}
+@media (min-width: 768px) {
+  .landing-line {
+    background-image: linear-gradient(to right, rgb(var(--fern) / .05), rgb(var(--fern) / .35), rgb(var(--fern) / .05));
+  }
+}
+.dark .landing-line {
+  background-image: linear-gradient(to bottom, rgb(var(--sage) / .35), rgb(var(--sage) / .05));
+}
+@media (min-width: 768px) {
+  .dark .landing-line {
+    background-image: linear-gradient(to right, rgb(var(--sage) / .05), rgb(var(--sage) / .3), rgb(var(--sage) / .05));
+  }
+}
+.landing-faq summary::-webkit-details-marker {
+  display: none;
+}
+.landing-faq-icon {
+  transition: transform .25s ease;
+}
+.landing-faq details[open] .landing-faq-icon {
+  transform: rotate(45deg);
+}
+.landing-plan-pop {
+  box-shadow: 0 30px 70px -30px rgb(var(--fern) / .55);
+}
+.reveal-ready [data-reveal] {
+  opacity: 0;
+  transform: translateY(30px);
+  transition:
+    opacity .9s cubic-bezier(.16, 1, .3, 1),
+    transform .9s cubic-bezier(.16, 1, .3, 1);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+.reveal-ready [data-reveal].is-visible {
+  opacity: 1;
+  transform: none;
+}
+.parallax-layer {
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .parallax-layer {
+    transform: none !important;
+    will-change: auto;
+  }
+  .landing-marquee,
+  .landing-float,
+  .landing-float-slow,
+  .landing-spore,
+  .landing-scroll-dot {
+    animation: none !important;
+  }
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  html.landing-root {
+    scroll-behavior: auto;
+  }
+}
+
+/* ===== COMPONENT LAYER - Always included (safelisted) ===== */
+@layer components {
+  /* Toast: see plain CSS block at top of file (not in @layer) */
+
+  /* Navigation */
+  .nav-link {
+    @apply flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-fg-muted transition-all duration-150;
+  }
+  .nav-link:hover {
+    @apply bg-surface-muted text-fg;
+  }
+  .nav-active {
+    @apply bg-primary-soft font-semibold text-primary;
+  }
+  .nav-icon {
+    @apply inline-grid w-5 place-items-center text-xl;
+  }
+
+  /* Icon button */
+  .icon-button {
+    @apply inline-grid h-9 w-9 place-items-center rounded-lg text-fg-muted transition-colors;
+  }
+  .icon-button:hover {
+    @apply bg-surface-muted;
+  }
+
+  /* Menu item */
+  .menu-item {
+    @apply flex items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-fg-muted;
+  }
+  .menu-item:hover {
+    @apply bg-surface-muted;
+  }
+
+  /* Metric card */
+  .metric-card {
+    @apply rounded-xl border border-line bg-surface-raised p-4;
+  }
+
+  /* Table wrapper */
+  .table-wrap {
+    @apply overflow-x-auto rounded-xl border border-line bg-surface-raised;
+  }
+
+  /* Data table */
+  .data-table {
+    @apply w-full border-collapse text-left text-sm;
+  }
+  .data-table th {
+    @apply whitespace-nowrap bg-surface-muted px-4 py-3 text-xs font-semibold uppercase tracking-wider text-fg-muted;
+  }
+  .data-table td {
+    @apply whitespace-nowrap border-t border-line px-4 py-3;
+  }
+
+  /* Form field */
+  .form-field {
+    @apply w-full rounded-lg border border-line-strong bg-surface-raised px-3 py-2 text-sm text-fg outline-none focus:border-fern focus:ring-2 focus:ring-primary-soft;
+  }
+  .form-field:disabled {
+    @apply cursor-not-allowed opacity-50;
+  }
+
+  /* Form panel */
+  .form-panel {
+    @apply rounded-xl border border-line p-4;
+  }
+
+  /* Buttons */
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-fern focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface-raised px-4 py-2 text-sm font-medium text-fg transition-colors hover:bg-surface-muted focus:outline-none focus:ring-2 focus:ring-fern focus:ring-offset-2;
+  }
+  .btn-primary,
+  .btn-secondary {
+    @apply transition-all duration-200 hover:-translate-y-px active:translate-y-0;
+  }
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-rose-700 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-fg-muted transition-colors hover:bg-surface-muted;
+  }
+
+  /* Tab button */
+  .tab-button {
+    @apply border-b-2 border-transparent px-3 py-1.5 text-sm font-medium text-fg-muted transition-colors hover:text-primary;
+  }
+  .tab-button[aria-selected="true"] {
+    @apply border-primary text-primary;
+  }
+
+  /* Modal: lihat blok ".mp-form-dialog" di bagian atas file (plain CSS). */
+
+
+  /* Field error tooltip */
+  .field-error-tooltip {
+    @apply absolute z-10 mt-1 px-2.5 py-1.5 text-xs text-rose-50 bg-rose-600 rounded-lg shadow-lg whitespace-nowrap max-w-[20rem];
+    @apply dark:text-rose-50 dark:bg-rose-600;
+  }
+
+  /* Field invalid */
+  .field-invalid {
+    @apply border-rose-500 ring-2 ring-rose-500/20;
+  }
+
+  /* Validation conditional */
+  [data-validation-conditional] {
+    @apply hidden;
+  }
+  .field-invalid:focus + [data-validation-conditional],
+  .field-invalid:hover + [data-validation-conditional],
+  .field-invalid:focus-within + [data-validation-conditional] {
+    @apply block;
+  }
+}
+
+/* ===== BASE LAYER ===== */
+@layer base {
+  /* Custom scrollbar styles */
+  .mp-nav-scroll::-webkit-scrollbar,
+  .mp-modal::-webkit-scrollbar,
+  .mp-modal-body::-webkit-scrollbar,
+  .mp-table-wrap::-webkit-scrollbar,
+  .mp-card-header::-webkit-scrollbar,
+  textarea::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .mp-nav-scroll::-webkit-scrollbar-track,
+  .mp-modal::-webkit-scrollbar-track,
+  .mp-modal-body::-webkit-scrollbar-track,
+  .mp-table-wrap::-webkit-scrollbar-track,
+  .mp-card-header::-webkit-scrollbar-track,
+  textarea::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .mp-nav-scroll::-webkit-scrollbar-thumb,
+  .mp-modal::-webkit-scrollbar-thumb,
+  .mp-modal-body::-webkit-scrollbar-thumb,
+  .mp-table-wrap::-webkit-scrollbar-thumb,
+  .mp-card-header::-webkit-scrollbar-thumb,
+  textarea::-webkit-scrollbar-thumb {
+    background-color: rgb(var(--ink-muted));
+    border-radius: 3px;
+  }
+  .dark .mp-nav-scroll::-webkit-scrollbar-thumb,
+  .dark .mp-modal::-webkit-scrollbar-thumb,
+  .dark .mp-modal-body::-webkit-scrollbar-thumb,
+  .dark .mp-table-wrap::-webkit-scrollbar-thumb,
+  .dark .mp-card-header::-webkit-scrollbar-thumb,
+  .dark textarea::-webkit-scrollbar-thumb {
+    background-color: rgb(var(--sage));
+  }
+  .mp-nav-scroll,
+  .mp-modal,
+  .mp-modal-body,
+  .mp-table-wrap,
+  .mp-card-header,
+  textarea {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--ink-muted)) transparent;
+  }
+  .dark .mp-nav-scroll,
+  .dark .mp-modal,
+  .dark .mp-modal-body,
+  .dark .mp-table-wrap,
+  .dark .mp-card-header,
+  .dark textarea {
+    scrollbar-color: rgb(var(--sage)) transparent;
+  }
+
+  /* Document scrollbar (html) - 8px */
+  html::-webkit-scrollbar {
+    width: 8px;
+  }
+  html::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  html::-webkit-scrollbar-thumb {
+    background-color: rgb(var(--ink-muted));
+    border-radius: 4px;
+  }
+  .dark html::-webkit-scrollbar-thumb {
+    background-color: rgb(var(--sage));
+  }
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--ink-muted)) transparent;
+  }
+  .dark html {
+    scrollbar-color: rgb(var(--sage)) transparent;
+  }
+
+  /* Focus visible for accessibility */
+  *:focus-visible {
+    outline: 2px solid rgb(var(--fern));
+    outline-offset: 2px;
+  }
+}
+
+/* ===== UTILITIES LAYER ===== */
+@layer utilities {
+  /* Modal animation */
+  /* Hanya opasitas: transform dipakai untuk memusatkan dialog. */
+  @keyframes modal-enter {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  .mp-form-dialog[open] {
+    animation: modal-enter 0.15s ease-out;
+  }
+
+  /* Toast animation */
+  @keyframes toast-enter {
+    from { opacity: 0; transform: translateX(100%); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes toast-exit {
+    from { opacity: 1; transform: translateX(0); }
+    to { opacity: 0; transform: translateX(100%); }
+  }
+  #toast-host [role="status"],
+  #toast-host [role="alert"] {
+    animation: toast-enter 0.2s ease-out;
+  }
+  #toast-host [role="status"].opacity-0,
+  #toast-host [role="alert"].opacity-0 {
+    animation: toast-exit 0.2s ease-in forwards;
+  }
+
+  /* Form field invalid state */
+  .field-invalid {
+    @apply border-rose-500 ring-2 ring-rose-500/20;
+  }
+
+  /* Field error tooltip */
+  .field-error-tooltip {
+    @apply absolute z-10 mt-1 px-2.5 py-1.5 text-xs text-rose-50 bg-rose-600 rounded-lg shadow-lg whitespace-nowrap max-w-[20rem];
+    @apply dark:text-rose-50 dark:bg-rose-600;
+  }
+
+  /* Validation conditional */
+  [data-validation-conditional] {
+    @apply hidden;
+  }
+  .field-invalid:focus + [data-validation-conditional],
+  .field-invalid:hover + [data-validation-conditional],
+  .field-invalid:focus-within + [data-validation-conditional] {
+    @apply block;
+  }
+
+  /* Smooth transitions for sidebar */
+  .sidebar-transition {
+    transition: width 0.2s ease-in-out, margin-left 0.2s ease-in-out;
+  }
+
+  /* Print styles */
+  @media print {
+    .mp-form-dialog,
+    #toast-host,
+    .icon-button,
+    .btn-primary,
+    .btn-secondary,
+    .nav-link,
+    header,
+    aside {
+      display: none !important;
+    }
+    .mp-form-dialog[open] {
+      display: block !important;
+      position: static;
+    }
+  }
+}
+
+/* Ikon SVG tersentral, ukuran tetap mengikuti utilitas Tailwind. */
+.ui-icon-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+.ui-icon {
+  display: block;
+  flex: none;
+  vertical-align: middle;
+}
+.ui-icon.h-4.w-4 { width: 1rem; height: 1rem; }
+.ui-icon.h-5.w-5 { width: 1.25rem; height: 1.25rem; }
+.ui-icon.h-6.w-6 { width: 1.5rem; height: 1.5rem; }
+.nav-icon {
+  display: inline-grid;
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  place-items: center;
+  font-size: 1rem;
+  line-height: 1;
+}
+.nav-icon .ui-icon { width: 1.125rem; height: 1.125rem; }
+.nav-chevron {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  transition: transform 180ms ease;
+}
+.nav-child-marker {
+  width: .35rem;
+  height: .35rem;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  opacity: .65;
+}
+.menu-icon {
+  display: inline-flex;
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+.metric-icon .ui-icon { width: 1rem; height: 1rem; }
+
+@layer utilities {
+  .metric-card:nth-child(2) { animation-delay: 55ms; }
+  .metric-card:nth-child(3) { animation-delay: 110ms; }
+  .metric-card:nth-child(4) { animation-delay: 165ms; }
+}

@@ -1,0 +1,315 @@
+"""View registrasi dan administrasi platform."""
+
+from urllib.parse import urlencode
+
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth import get_user_model, login
+from django.contrib.auth.decorators import login_required, user_passes_test
+from django.core import signing
+from django.core.mail import send_mail
+from django.db import transaction
+from django.db.models import Count
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from ..forms import FeatureForm, PlanForm, RegistrationForm, TenantForm, TenantReviewForm
+from ..models import Feature, Membership, Plan, Subscription, Tenant, TenantFeatureAddon
+from ..services import models_q_addon_expiry
+from .common import initialize_material_phases, initialize_material_uses, initialize_tenant_units, paginate, save_form
+
+
+def _active_addons(queryset):
+    now = timezone.now()
+    return queryset.filter(is_enabled=True, starts_at__lte=now).filter(models_q_addon_expiry(now))
+
+
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+def tenant_admin(request):
+    queryset = Tenant.objects.annotate(member_count=Count("memberships", distinct=True)).prefetch_related("subscriptions__plan", "feature_addons", "memberships__user")
+    status = request.GET.get("status", "")
+    search = request.GET.get("q", "").strip()
+    if status:
+        queryset = queryset.filter(status=status)
+    if search:
+        queryset = queryset.filter(name__icontains=search) | queryset.filter(slug__icontains=search)
+    queryset = queryset.order_by("name")
+    page_obj = paginate(queryset, request)
+    tenants = list(page_obj.object_list)
+    for tenant in tenants:
+        tenant.current_plan = tenant.current_subscription.plan if tenant.current_subscription else None
+        tenant.owner_membership = next((membership for membership in tenant.memberships.all() if membership.role == Membership.Role.OWNER), None)
+    context = {
+        "page_title": "Admin Tenant", "breadcrumbs": ["Platform", "Admin Tenant"],
+        "tenants": tenants, "page_obj": page_obj,
+        "metrics": {
+            "total": Tenant.objects.count(),
+            "active": Tenant.objects.filter(status=Tenant.Status.ACTIVE).count(),
+            "pending": Tenant.objects.filter(status=Tenant.Status.PENDING).count(),
+            "addons": _active_addons(TenantFeatureAddon.objects.all()).count(),
+        },
+        "status_choices": Tenant.Status.choices, "selected_status": status, "search_query": search,
+        "plans": Plan.objects.filter(is_active=True), "subscription_status_choices": Subscription.Status.choices,
+        "review_status_choices": [(Tenant.Status.ACTIVE, "Setujui dan aktifkan"), (Tenant.Status.SUSPENDED, "Tangguhkan"), (Tenant.Status.REJECTED, "Tolak"), (Tenant.Status.ARCHIVED, "Arsipkan")],
+    }
+    return render(request, "tenancy/tenant_admin.html", context)
+
+
+def _send_registration_verification(request, tenant, owner):
+    token = signing.TimestampSigner(salt="tenancy.email-verification").sign_object({
+        "user_id": owner.pk, "tenant_id": tenant.pk, "email": owner.email,
+    })
+    verify_url = request.build_absolute_uri(f"/register/verify/?{urlencode({'token': token})}")
+    send_mail(
+        subject="Verifikasi email akun ShroomFlow",
+        message=f"Halo {owner.username}, buka tautan ini untuk memverifikasi email Anda. Tautan berlaku selama {settings.REGISTRATION_EMAIL_VERIFICATION_MAX_AGE // 3600} jam:\n\n{verify_url}\n\nJika Anda tidak mendaftar, abaikan pesan ini.",
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[owner.email],
+        fail_silently=False,
+    )
+
+
+def register_tenant(request):
+    if request.user.is_authenticated:
+        return redirect("dashboard")
+    form = RegistrationForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            owner = form.save(commit=False)
+            owner.email = form.cleaned_data["email"]
+            owner.save()
+            tenant = Tenant.objects.create(
+                name=form.cleaned_data["tenant_name"], slug=form.cleaned_data["tenant_slug"],
+                email=form.cleaned_data["email"], phone=form.cleaned_data["phone"],
+                address=form.cleaned_data["address"], status=Tenant.Status.PENDING,
+            )
+            Membership.objects.create(user=owner, tenant=tenant, role=Membership.Role.OWNER)
+            initialize_tenant_units(tenant)
+            initialize_material_uses(tenant)
+            initialize_material_phases(tenant)
+        if settings.REGISTRATION_EMAIL_VERIFICATION_REQUIRED:
+            try:
+                _send_registration_verification(request, tenant, owner)
+                messages.success(request, "Registrasi diterima. Periksa email pemilik untuk verifikasi sebelum proses persetujuan admin.")
+            except Exception:
+                messages.error(request, "Registrasi tersimpan, tetapi email verifikasi gagal dikirim. Hubungi dukungan untuk mengirim ulang.")
+        else:
+            messages.success(request, "Registrasi diterima dan menunggu tinjauan Admin Platform.")
+        login(request, owner)
+        return redirect("registration-status")
+    return render(request, "tenancy/register.html", {"form": form, "page_title": "Daftar Tenant"})
+
+
+def verify_registration_email(request):
+    token = request.GET.get("token", "")
+    try:
+        payload = signing.TimestampSigner(salt="tenancy.email-verification").unsign_object(
+            token, max_age=settings.REGISTRATION_EMAIL_VERIFICATION_MAX_AGE,
+        )
+        tenant = Tenant.objects.get(pk=payload["tenant_id"], status=Tenant.Status.PENDING)
+        owner = get_user_model().objects.get(pk=payload["user_id"], email__iexact=payload["email"])
+        if not Membership.objects.filter(user=owner, tenant=tenant, role=Membership.Role.OWNER, is_active=True).exists():
+            raise signing.BadSignature("Membership pemilik tidak aktif.")
+        tenant.email_verified_at = timezone.now()
+        tenant.save(update_fields=["email_verified_at", "updated_at"])
+        messages.success(request, "Email berhasil diverifikasi. Registrasi menunggu tinjauan Admin Platform.")
+        if request.user.is_authenticated and request.user.pk == owner.pk:
+            return redirect("registration-status")
+        return redirect(f"{settings.LOGIN_URL}?{urlencode({'next': '/registration/status/'})}")
+    except (signing.BadSignature, signing.SignatureExpired, Tenant.DoesNotExist, get_user_model().DoesNotExist, KeyError, TypeError):
+        return render(request, "tenancy/registration_status.html", {
+            "page_title": "Verifikasi Email", "verification_error": True,
+        }, status=400)
+
+
+@login_required
+@require_POST
+def resend_registration_verification(request):
+    membership = Membership.objects.filter(user=request.user, role=Membership.Role.OWNER, tenant__status=Tenant.Status.PENDING).select_related("tenant").order_by("-joined_at").first()
+    if not membership:
+        return redirect("registration-status")
+    if membership.tenant.email_verified_at:
+        messages.info(request, "Email pemilik sudah diverifikasi.")
+    else:
+        try:
+            _send_registration_verification(request, membership.tenant, request.user)
+            messages.success(request, "Tautan verifikasi dikirim ulang. Periksa email Anda.")
+        except Exception:
+            messages.error(request, "Email verifikasi belum dapat dikirim. Hubungi dukungan.")
+    return redirect("registration-status")
+
+
+@login_required
+def registration_status(request):
+    membership = Membership.objects.filter(user=request.user, role=Membership.Role.OWNER).select_related("tenant").order_by("-joined_at").first()
+    if not membership:
+        return redirect("dashboard")
+    return render(request, "tenancy/registration_status.html", {
+        "page_title": "Status Registrasi", "tenant": membership.tenant,
+        "email_verification_required": settings.REGISTRATION_EMAIL_VERIFICATION_REQUIRED,
+    })
+
+
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+@require_POST
+def tenant_review(request, tenant_id):
+    tenant = get_object_or_404(Tenant, pk=tenant_id)
+    form = TenantReviewForm(request.POST)
+    if form.is_valid():
+        decision = form.cleaned_data["status"]
+        if decision == Tenant.Status.ACTIVE and settings.REGISTRATION_EMAIL_VERIFICATION_REQUIRED and not tenant.email_verified_at:
+            messages.error(request, "Email pemilik belum diverifikasi. Tenant tidak dapat disetujui.")
+            return redirect("tenant-admin")
+        with transaction.atomic():
+            tenant.status = decision
+            tenant.review_note = form.cleaned_data["review_note"]
+            tenant.reviewed_at = timezone.now()
+            tenant.reviewed_by = request.user
+            tenant.save(update_fields=["status", "review_note", "reviewed_at", "reviewed_by", "updated_at"])
+            if decision == Tenant.Status.ACTIVE:
+                plan = form.cleaned_data["plan"]
+                subscription = Subscription.objects.filter(tenant=tenant).order_by("-started_at").first()
+                if subscription:
+                    subscription.plan = plan
+                    subscription.save(update_fields=["plan", "updated_at"])
+                else:
+                    Subscription.objects.create(tenant=tenant, plan=plan, status=Subscription.Status.TRIALING)
+        messages.success(request, f"Keputusan tenant {tenant.name} diperbarui: {tenant.get_status_display()}.")
+    else:
+        messages.error(request, "Keputusan tidak valid. Untuk persetujuan, pilih paket aktif.")
+    return redirect("tenant-admin")
+
+
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+def tenant_edit(request, tenant_id):
+    tenant = get_object_or_404(Tenant, pk=tenant_id)
+    form = TenantForm(request.POST or None, instance=tenant)
+    return save_form(
+        request, form, page_title="Edit Tenant", breadcrumbs=["Admin Tenant", tenant.name],
+        submit_label="Simpan perubahan", redirect_name="tenant-admin",
+        success_message="Perubahan tenant disimpan.",
+    )
+
+
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+def feature_list(request):
+    features = Feature.objects.select_related("parent").prefetch_related("plans").order_by("sort_order", "name")
+    search = request.GET.get("q", "").strip()
+    if search:
+        features = features.filter(name__icontains=search)
+    page_obj = paginate(features, request)
+    all_features = Feature.objects.all()
+    return render(request, "tenancy/feature_list.html", {
+        "page_title": "Katalog Fitur", "breadcrumbs": ["Platform", "Katalog Fitur"],
+        "features": page_obj.object_list, "page_obj": page_obj, "search_query": search,
+        "metrics": {"total": all_features.count(), "modules": all_features.filter(parent__isnull=True).count(), "subfeatures": all_features.filter(parent__isnull=False).count(), "addons": all_features.filter(is_addon=True).count()},
+    })
+
+
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+def feature_create(request):
+    return save_form(
+        request, FeatureForm(request.POST or None), page_title="Tambah Fitur",
+        breadcrumbs=["Katalog Fitur", "Tambah"], submit_label="Simpan fitur",
+        redirect_name="feature-list", success_message=lambda feature: f"Fitur {feature.name} ditambahkan ke katalog.",
+    )
+
+
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+def feature_edit(request, feature_id):
+    feature = get_object_or_404(Feature, pk=feature_id)
+    return save_form(
+        request, FeatureForm(request.POST or None, instance=feature), page_title="Edit Fitur",
+        breadcrumbs=["Katalog Fitur", feature.name], submit_label="Simpan perubahan",
+        redirect_name="feature-list", success_message=lambda saved: f"Fitur {saved.name} diperbarui.",
+    )
+
+
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+def plan_list(request):
+    all_plans = Plan.objects.order_by("sort_order", "monthly_price")
+    search = request.GET.get("q", "").strip()
+    plans = all_plans
+    if search:
+        plans = plans.filter(name__icontains=search)
+    page_obj = paginate(plans.prefetch_related("features"), request, page_size=10)
+    return render(request, "tenancy/plan_list.html", {
+        "page_title": "Paket Langganan", "breadcrumbs": ["Platform", "Paket"],
+        "plans": page_obj.object_list, "page_obj": page_obj, "search_query": search,
+        "metrics": {"total": all_plans.count(), "active": all_plans.filter(is_active=True).count(), "features": Feature.objects.filter(is_active=True).count()},
+    })
+
+
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+def plan_create(request):
+    return save_form(
+        request, PlanForm(request.POST or None), page_title="Tambah Paket",
+        breadcrumbs=["Paket", "Tambah"], submit_label="Simpan paket",
+        redirect_name="plan-list", success_message=lambda plan: f"Paket {plan.name} berhasil dibuat.",
+    )
+
+
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+def plan_edit(request, plan_id):
+    plan = get_object_or_404(Plan, pk=plan_id)
+    return save_form(
+        request, PlanForm(request.POST or None, instance=plan), page_title="Edit Paket",
+        breadcrumbs=["Paket", plan.name], submit_label="Simpan perubahan",
+        redirect_name="plan-list", success_message=lambda saved: f"Paket {saved.name} diperbarui.",
+    )
+
+
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+def tenant_features(request, tenant_id):
+    tenant = get_object_or_404(Tenant, pk=tenant_id)
+    if request.method == "POST":
+        feature = get_object_or_404(Feature, pk=request.POST.get("feature_id"), is_addon=True, is_active=True)
+        enabled = request.POST.get("is_enabled") == "1"
+        TenantFeatureAddon.objects.update_or_create(
+            tenant=tenant, feature=feature,
+            defaults={"is_enabled": enabled, "starts_at": timezone.now()},
+        )
+        messages.success(request, f"Add-on {feature.name} {'diaktifkan' if enabled else 'dinonaktifkan'} untuk {tenant.name}.")
+        return redirect("tenant-features", tenant_id=tenant.id)
+    subscription = tenant.current_subscription
+    plan_feature_ids = set(subscription.plan.features.values_list("id", flat=True)) if subscription else set()
+    grants = {grant.feature_id: grant for grant in TenantFeatureAddon.objects.filter(tenant=tenant)}
+    feature_query = Feature.objects.filter(is_active=True, is_addon=True).select_related("parent")
+    search = request.GET.get("q", "").strip()
+    if search:
+        feature_query = feature_query.filter(name__icontains=search)
+    catalog = [{"feature": feature, "included": feature.id in plan_feature_ids, "grant": grants.get(feature.id)} for feature in feature_query]
+    page_obj = paginate(catalog, request, page_size=10)
+    return render(request, "tenancy/tenant_features.html", {
+        "tenant_item": tenant, "page_title": "Add-on Tenant", "breadcrumbs": ["Admin Tenant", tenant.name, "Add-on"],
+        "catalog": page_obj.object_list, "page_obj": page_obj, "search_query": search,
+        "metrics": {"total": Feature.objects.filter(is_active=True, is_addon=True).count(), "active": _active_addons(TenantFeatureAddon.objects.filter(tenant=tenant)).count()},
+    })
+
+
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+def subscription_update(request, tenant_id):
+    tenant = get_object_or_404(Tenant, pk=tenant_id)
+    if request.method != "POST":
+        return redirect("tenant-admin")
+    plan = get_object_or_404(Plan, pk=request.POST.get("plan"), is_active=True)
+    status = request.POST.get("subscription_status", Subscription.Status.ACTIVE)
+    if status not in Subscription.Status.values:
+        messages.error(request, "Status langganan tidak valid.")
+        return redirect("tenant-admin")
+    Subscription.objects.filter(tenant=tenant, status__in=[Subscription.Status.ACTIVE, Subscription.Status.TRIALING, Subscription.Status.PAST_DUE]).update(status=Subscription.Status.CANCELLED)
+    Subscription.objects.create(tenant=tenant, plan=plan, status=status)
+    messages.success(request, f"Paket {tenant.name} diperbarui ke {plan.name}.")
+    return redirect("tenant-admin")

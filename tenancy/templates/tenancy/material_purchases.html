@@ -1,0 +1,114 @@
+{% extends 'tenancy/base.html' %}
+{% load number_format %}
+{% block title %}Pembelian Bahan · MP Mushroom{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+  <div><p class="text-xs text-fg-subtle">Persediaan bahan</p><h1 class="mt-1 text-2xl font-bold tracking-tight">Pembelian Bahan</h1><p class="mt-1 text-sm text-fg-muted">Buat draft, lalu terima barang untuk memperbarui stok dan biaya rata-rata.</p></div>
+  <a href="{% url 'material-list' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='chevron-left' size='h-4 w-4' %} Kembali ke stok material</a>
+</div>
+<section class="grid gap-4 sm:grid-cols-2">
+  <article class="metric-card motion-safe:animate-metric-enter transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:animate-none motion-reduce:transform-none"><div class="flex items-start justify-between gap-3"><p class="text-xs font-medium text-fg-muted">Draft menunggu penerimaan</p><span class="metric-icon grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary dark:bg-primary-soft/40" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='clock' size='h-4 w-4' %}</span></div><div class="mt-3 text-2xl font-bold">{{ draft_count|angka_ringkas }}</div><p class="mt-1 text-[11px] text-fg-subtle">Belum memengaruhi stok</p></article>
+  <article class="metric-card motion-safe:animate-metric-enter transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:animate-none motion-reduce:transform-none"><div class="flex items-start justify-between gap-3"><p class="text-xs font-medium text-fg-muted">Pembelian diterima</p><span class="metric-icon grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary dark:bg-primary-soft/40" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='check' size='h-4 w-4' %}</span></div><div class="mt-3 text-2xl font-bold">{{ received_count|angka_ringkas }}</div><p class="mt-1 text-[11px] text-fg-subtle">Sudah diposting ke ledger</p></article>
+</section>
+<section class="mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
+  <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-sm font-semibold">Aksi Pembelian</h2><p class="mt-1 text-xs text-fg-muted">Biaya tambahan dialokasikan menurut subtotal. Pemasok opsional.</p></div>
+    {% if can_manage %}<button type="button" class="btn-primary" data-modal-open="purchase-modal">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Catat pembelian</button>{% endif %}
+  </div>
+</section>
+<section class="mt-7">
+  <div class="mb-3"><h2 class="text-base font-bold">Riwayat pembelian</h2><p class="mt-1 text-xs text-fg-muted">Stok bertambah hanya ketika barang diterima.</p></div>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Tanggal pembelian</th><th>Nomor referensi</th><th>Pemasok</th><th>Baris</th><th>Total biaya</th><th>Status</th><th>Tanggal diterima</th><th>Aksi</th></tr></thead><tbody>
+  {% for purchase in purchases %}
+  <tr>
+    <td>{{ purchase.purchase_date|date:'d M Y' }}</td>
+    <td class="font-semibold">{% if purchase.reference %}{{ purchase.reference }}{% else %}Pembelian #{{ purchase.pk }}{% endif %}</td>
+    <td>{{ purchase.supplier.customer.name|default:'—' }}</td>
+    <td><details><summary class="cursor-pointer text-primary">{{ purchase.lines_list|length }} bahan</summary><div class="mt-2 space-y-1 text-xs">{% for line in purchase.lines_list %}<p>{{ line.material.name }}: {{ line.quantity|angka_ringkas }} {{ line.material.unit.code }} × {% if purchase.status == 'received' %}{{ line.effective_unit_cost|rupiah }}{% else %}{{ line.unit_cost|rupiah }}{% endif %}</p>{% endfor %}</div></details></td>
+    <td>{{ purchase.total|rupiah }}</td>
+    <td>{% if purchase.status == 'received' %}<span class="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700">Diterima</span>{% else %}<span class="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">Draft</span>{% endif %}</td>
+    <td>{{ purchase.received_date|date:'d M Y'|default:'—' }}</td>
+    <td>{% if can_manage and purchase.status == 'draft' %}<button type="button" class="btn-primary" data-modal-open="receive-modal-{{ purchase.pk }}">Terima barang</button>{% else %}<span class="text-xs text-fg-subtle">—</span>{% endif %}</td>
+  </tr>
+  {% empty %}<tr><td colspan="8" class="py-12 text-center text-fg-subtle">Belum ada transaksi pembelian.</td></tr>{% endfor %}
+  </tbody></table>{% include 'tenancy/partials/pagination.html' %}</div>
+</section>
+{% if can_manage %}
+<dialog id="purchase-modal" class="mp-form-dialog" aria-labelledby="purchase-title">
+  <form method="post" action="{% url 'material-purchase-create' %}" class="mp-form-dialog__body">{% csrf_token %}
+    <div class="mp-form-dialog__header" data-modal-header><div><h2 id="purchase-title" class="text-lg font-bold">Draft pembelian baru</h2><p class="mt-1 text-sm text-fg-muted">Draft belum menambah stok. Konfirmasi penerimaan dilakukan setelah barang tiba.</p></div><button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>
+    {% if purchase_form.non_field_errors %}<div class="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{{ purchase_form.non_field_errors }}</div>{% endif %}
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {% for field in purchase_form %}{% if field.name != 'note' %}<div><label for="{{ field.id_for_label }}" class="mb-1 block text-xs font-semibold">{{ field.label }}{% if field.field.required %} *{% endif %}</label>{{ field }}{% if field.help_text %}<p class="mt-1 text-[10px] text-fg-subtle">{{ field.help_text }}</p>{% endif %}{% for error in field.errors %}<p class="mt-1 text-xs text-rose-600" role="alert">{{ error }}</p>{% endfor %}</div>{% endif %}{% endfor %}
+    </div>
+    <div class="mt-5"><div class="mb-2 flex items-center justify-between gap-3"><label class="block text-xs font-semibold">Bahan yang dibeli *</label><button type="button" class="btn-secondary" id="add-purchase-line">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah baris</button></div>
+      <div id="purchase-lines" data-max-lines="20">
+      {% for line_form in purchase_line_forms %}
+      <div class="purchase-line mb-3 rounded-xl border border-line p-3">
+        {% if line_form.non_field_errors %}<p class="mb-2 text-xs text-rose-600" role="alert">{{ line_form.non_field_errors }}</p>{% endif %}
+        <div class="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">
+          {% for field in line_form %}<div><label for="{{ field.id_for_label }}" class="mb-1 block text-xs font-semibold">{{ field.label }}{% if field.field.required %} *{% endif %}</label>{{ field }}{% for error in field.errors %}<p class="mt-1 text-xs text-rose-600" role="alert">{{ error }}</p>{% endfor %}</div>{% endfor %}
+          <button type="button" class="btn-secondary remove-purchase-line" aria-label="Hapus baris">Hapus</button>
+        </div>
+      </div>
+      {% endfor %}
+      </div>
+      <template id="purchase-line-template"><div class="purchase-line mb-3 rounded-xl border border-line p-3"><div class="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">
+        {% for field in purchase_line_template %}<div><label for="{{ field.id_for_label }}" class="mb-1 block text-xs font-semibold">{{ field.label }}</label>{{ field }}</div>{% endfor %}
+        <button type="button" class="btn-secondary remove-purchase-line" aria-label="Hapus baris">Hapus</button>
+      </div></div></template>
+      <p class="mt-2 text-[11px] text-fg-muted">Masukkan jumlah sesuai satuan stok material. Harga aktual sebelum alokasi biaya tambahan. Maksimal 20 baris.</p>
+    </div>
+    <p class="mt-3 text-xs text-fg-muted">Nomor referensi dibuat otomatis saat draft disimpan.</p>
+    <div class="mt-5"><label for="{{ purchase_form.note.id_for_label }}" class="mb-1 block text-xs font-semibold">{{ purchase_form.note.label }}</label>{{ purchase_form.note }}{% for error in purchase_form.note.errors %}<p class="mt-1 text-xs text-rose-600">{{ error }}</p>{% endfor %}</div>
+    <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Simpan draft</button></div>
+  </form>
+</dialog>
+{% for purchase in purchases %}{% if purchase.status == 'draft' %}
+<dialog id="receive-modal-{{ purchase.pk }}" class="mp-confirm-dialog" aria-labelledby="receive-title-{{ purchase.pk }}">
+  <h2 id="receive-title-{{ purchase.pk }}" class="text-lg font-bold">Konfirmasi penerimaan</h2>
+  <p class="mt-2 text-sm text-fg-muted">Pastikan semua barang pada pembelian {% if purchase.reference %}{{ purchase.reference }}{% else %}#{{ purchase.pk }}{% endif %} sudah diterima. Stok akan bertambah dan transaksi dikunci.</p>
+  <form method="post" action="{% url 'material-purchase-receive' purchase.pk %}" class="mt-4 flex justify-end gap-2">{% csrf_token %}
+    <button type="button" class="btn-secondary" data-modal-close>Batal</button>
+    <button class="btn-primary">Konfirmasi terima</button>
+  </form>
+</dialog>
+{% endif %}{% endfor %}
+{% endif %}
+{% if can_manage %}<script>
+(()=>{
+  const list=document.getElementById('purchase-lines');
+  const template=document.getElementById('purchase-line-template');
+  const addButton=document.getElementById('add-purchase-line');
+  if(!list||!template||!addButton)return;
+  const max=Number(list.dataset.maxLines);
+  const renumberRows=()=>list.querySelectorAll('.purchase-line').forEach((row,index)=>{
+    const firstName=row.querySelector('[name]')?.name||'';
+    const oldPrefix=firstName.split('-').slice(0,2).join('-');
+    const newPrefix=`lines-${index}`;
+    row.querySelectorAll('[name]').forEach(input=>input.name=input.name.replace(oldPrefix,newPrefix));
+    row.querySelectorAll('[id]').forEach(input=>input.id=input.id.replace(oldPrefix.replace('lines-','id_lines-'),newPrefix.replace('lines-','id_lines-')));
+    row.querySelectorAll('label[for]').forEach(label=>label.htmlFor=label.htmlFor.replace(oldPrefix.replace('lines-','id_lines-'),newPrefix.replace('lines-','id_lines-')));
+  });
+  let nextIndex=list.querySelectorAll('.purchase-line').length;
+  const updateRemoveButtons=()=>{
+    const rows=[...list.querySelectorAll('.purchase-line')];
+    rows.forEach(buttonRow=>{const button=buttonRow.querySelector('.remove-purchase-line');button.disabled=rows.length===1;button.classList.toggle('opacity-50',button.disabled)});
+    addButton.disabled=rows.length>=max;
+    addButton.classList.toggle('opacity-50',addButton.disabled);
+  };
+  addButton.addEventListener('click',()=>{
+    const rows=list.querySelectorAll('.purchase-line');
+    if(rows.length>=max)return;
+    const html=template.innerHTML.replaceAll('__prefix__',String(nextIndex++));
+    const holder=document.createElement('div');holder.innerHTML=html.trim();
+    list.append(holder.firstElementChild);updateRemoveButtons();
+  });
+  list.addEventListener('click',event=>{
+    const button=event.target.closest('.remove-purchase-line');
+    if(button&&list.querySelectorAll('.purchase-line').length>1){button.closest('.purchase-line').remove();renumberRows();nextIndex=list.querySelectorAll('.purchase-line').length;updateRemoveButtons()}
+  });
+  updateRemoveButtons();
+})();
+</script>{% endif %}
+{% if purchase_modal_open %}<script>document.getElementById('purchase-modal')?.showModal()</script>{% endif %}
+{% endblock %}

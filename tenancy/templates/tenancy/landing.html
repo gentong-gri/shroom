@@ -1,0 +1,660 @@
+{% extends 'tenancy/base.html' %}
+{% load number_format %}
+{% block title %}MP Mushroom · Kelola Budidaya Jamur Lebih Terarah{% endblock %}
+
+{% block extra_head %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500;1,9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+{% endblock %}
+
+{% block guest_content %}
+<div class="landing-page min-h-screen overflow-x-clip" data-parallax-root>
+  <div class="landing-progress" data-landing-progress aria-hidden="true"></div>
+
+  <header class="landing-nav fixed inset-x-0 top-0 z-50" data-landing-nav>
+    <div class="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-3 px-5 lg:px-8">
+      <a href="{% url 'home' %}" class="group flex items-center gap-3">
+        <span class="grid h-10 w-10 place-items-center rounded-2xl bg-forest text-lime-200 shadow-lg shadow-forest/25 transition duration-300 group-hover:-rotate-6 group-hover:scale-105">
+          <svg class="h-6 w-6" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M5 15.2C5 9.1 9.9 4.8 16 4.8s11 4.3 11 10.4c0 1.7-1.3 2.6-3 2.6H8c-1.7 0-3-.9-3-2.6Z" fill="currentColor"/>
+            <path d="M12.6 18.4h6.8l1 7.1c.1 1-.7 1.7-1.7 1.7h-5.4c-1 0-1.8-.7-1.7-1.7l1-7.1Z" fill="currentColor" opacity=".55"/>
+            <circle cx="12" cy="12.5" r="1.2" fill="rgb(var(--forest))" opacity=".7"/>
+            <circle cx="18.5" cy="9.5" r=".9" fill="rgb(var(--forest))" opacity=".55"/>
+          </svg>
+        </span>
+        <span class="leading-none">
+          <span class="block text-[17px] font-extrabold tracking-tight text-ink dark:text-white">MP <span class="text-fern dark:text-lime-200">Mushroom</span></span>
+          <span class="mt-1 block text-[9px] font-bold uppercase tracking-[.24em] text-ink-muted dark:text-fg-subtle">Farm management</span>
+        </span>
+      </a>
+
+      <nav class="hidden items-center gap-1 rounded-full border border-fern/10 bg-surface-raised/50 p-1 text-sm font-semibold text-ink-soft backdrop-blur lg:flex dark:border-white/10 dark:bg-white/5 dark:text-fg-muted">
+        <a class="rounded-full px-4 py-2 transition hover:bg-surface-raised hover:text-forest hover:shadow-sm dark:hover:bg-white/10 dark:hover:text-white" href="#fitur">Fitur</a>
+        <a class="rounded-full px-4 py-2 transition hover:bg-surface-raised hover:text-forest hover:shadow-sm dark:hover:bg-white/10 dark:hover:text-white" href="#hpp">HPP</a>
+        <a class="rounded-full px-4 py-2 transition hover:bg-surface-raised hover:text-forest hover:shadow-sm dark:hover:bg-white/10 dark:hover:text-white" href="#cara-kerja">Cara kerja</a>
+        <a class="rounded-full px-4 py-2 transition hover:bg-surface-raised hover:text-forest hover:shadow-sm dark:hover:bg-white/10 dark:hover:text-white" href="#paket">Paket</a>
+      </nav>
+
+      <div class="flex items-center gap-2">
+        <button type="button" @click="dark = !dark" class="grid h-10 w-10 place-items-center rounded-full border border-fern/12 bg-surface-raised/60 text-ink-soft transition hover:bg-surface-raised dark:border-white/10 dark:bg-white/5 dark:text-fg-muted dark:hover:bg-white/10" aria-label="Ganti tema terang atau gelap">
+          <span x-show="!dark" x-cloak>{% include 'tenancy/partials/icon.html' with name='moon' size='h-4 w-4' %}</span>
+          <span x-show="dark" x-cloak>{% include 'tenancy/partials/icon.html' with name='sun' size='h-4 w-4' %}</span>
+        </button>
+        <a href="{% url 'login' %}" class="hidden rounded-full px-4 py-2.5 text-sm font-bold text-ink-soft transition hover:bg-surface-raised/70 sm:inline-flex dark:text-fg-muted dark:hover:bg-white/10">Masuk</a>
+        <a href="{% url 'register-tenant' %}" class="hidden items-center gap-1.5 rounded-full bg-forest px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-forest/20 transition hover:-translate-y-0.5 hover:bg-pine sm:inline-flex dark:bg-lime-200 dark:text-forest dark:hover:bg-lime-100">
+          Mulai daftar
+          {% include 'tenancy/partials/icon.html' with name='chevron-right' size='h-4 w-4' %}
+        </a>
+        <div class="relative lg:hidden" x-data="{ open: false }">
+          <button type="button" @click="open = !open" class="grid h-10 w-10 place-items-center rounded-full border border-fern/12 bg-surface-raised/60 text-ink-soft dark:border-white/10 dark:bg-white/5 dark:text-fg-muted" :aria-expanded="open" aria-label="Buka menu navigasi">
+            <span x-show="!open">{% include 'tenancy/partials/icon.html' with name='menu' size='h-5 w-5' %}</span>
+            <span x-show="open" x-cloak>{% include 'tenancy/partials/icon.html' with name='close' size='h-5 w-5' %}</span>
+          </button>
+          <div x-show="open" x-cloak x-transition.opacity class="absolute right-0 top-12 z-50 w-[min(88vw,20rem)] rounded-2xl border border-fern/10 bg-linen/95 p-2 shadow-xl backdrop-blur dark:border-white/10 dark:bg-shade/95">
+            <a @click="open = false" class="block rounded-xl px-4 py-3 text-sm font-bold text-ink-soft hover:bg-surface-raised dark:text-fg dark:hover:bg-white/5" href="#fitur">Fitur</a>
+            <a @click="open = false" class="block rounded-xl px-4 py-3 text-sm font-bold text-ink-soft hover:bg-surface-raised dark:text-fg dark:hover:bg-white/5" href="#hpp">HPP per lot</a>
+            <a @click="open = false" class="block rounded-xl px-4 py-3 text-sm font-bold text-ink-soft hover:bg-surface-raised dark:text-fg dark:hover:bg-white/5" href="#cara-kerja">Cara kerja</a>
+            <a @click="open = false" class="block rounded-xl px-4 py-3 text-sm font-bold text-ink-soft hover:bg-surface-raised dark:text-fg dark:hover:bg-white/5" href="#paket">Paket</a>
+            <a @click="open = false" class="mt-1 block rounded-xl bg-forest px-4 py-3 text-center text-sm font-bold text-white dark:bg-lime-200 dark:text-forest" href="{% url 'register-tenant' %}">Daftarkan usaha</a>
+            <a @click="open = false" class="mt-2 block rounded-xl border border-fern/20 px-4 py-3 text-center text-sm font-bold text-pine dark:border-white/15 dark:text-fg" href="{% url 'login' %}">Masuk ke workspace</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============ HERO PARALLAX ============ -->
+    <section class="landing-hero relative flex min-h-[100svh] items-center overflow-hidden pb-16 pt-28 lg:pb-24 lg:pt-32" data-parallax-scene data-parallax-mouse>
+      <div class="landing-grid-overlay pointer-events-none absolute inset-0" aria-hidden="true"></div>
+
+      <div class="parallax-layer landing-orb pointer-events-none absolute -left-24 top-[6%] h-[28rem] w-[28rem] bg-lime-300/50 dark:bg-lime-500/10" data-parallax-speed="0.14" data-parallax-range="140" data-mouse-speed="0.35" aria-hidden="true"></div>
+      <div class="parallax-layer landing-orb pointer-events-none absolute -right-16 top-[18%] h-[24rem] w-[24rem] bg-emerald-300/40 dark:bg-emerald-500/10" data-parallax-speed="-0.12" data-parallax-range="140" data-mouse-speed="-0.28" aria-hidden="true"></div>
+      <div class="parallax-layer landing-orb pointer-events-none absolute bottom-[-12%] left-[38%] h-[20rem] w-[20rem] bg-amber-200/40 dark:bg-amber-500/5" data-parallax-speed="0.2" data-parallax-range="120" data-mouse-speed="0.2" aria-hidden="true"></div>
+
+      <span class="parallax-layer landing-spore absolute left-[14%] top-[24%] h-2 w-2 rounded-full bg-leaf/70" data-parallax-speed="0.22" data-mouse-speed="0.8" style="--spore-delay: 0s" aria-hidden="true"></span>
+      <span class="parallax-layer landing-spore absolute left-[24%] top-[62%] h-1.5 w-1.5 rounded-full bg-fern/60" data-parallax-speed="0.18" data-mouse-speed="0.6" style="--spore-delay: 1.4s" aria-hidden="true"></span>
+      <span class="parallax-layer landing-spore absolute right-[12%] top-[30%] h-2.5 w-2.5 rounded-full bg-sage/70" data-parallax-speed="0.26" data-mouse-speed="-0.7" style="--spore-delay: 2.2s" aria-hidden="true"></span>
+      <span class="parallax-layer landing-spore absolute right-[30%] top-[70%] h-1.5 w-1.5 rounded-full bg-leaf/60" data-parallax-speed="0.16" data-mouse-speed="-0.5" style="--spore-delay: 3.1s" aria-hidden="true"></span>
+
+      <div class="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-16 px-5 lg:grid-cols-[1.04fr_.96fr] lg:px-8">
+        <div class="relative">
+          <div class="inline-flex items-center gap-2.5 rounded-full border border-fern/15 bg-surface-raised/70 px-3.5 py-1.5 text-[10px] font-extrabold uppercase tracking-[.18em] text-moss shadow-sm backdrop-blur dark:border-white/10 dark:bg-white/5 dark:text-lime-200">
+            <span class="relative flex h-2 w-2">
+              <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
+              <span class="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
+            </span>
+            Workspace budidaya jamur
+          </div>
+
+          <h1 class="landing-display mt-7 text-[2.35rem] font-semibold leading-[1.03] tracking-[-.025em] text-ink sm:text-6xl lg:text-[4.15rem] dark:text-white">
+            Dari baglog pertama<br>
+            sampai <span class="relative inline-block italic text-moss dark:text-lime-200">panen berikutnya
+              <svg class="absolute -bottom-1.5 left-0 h-3 w-full text-lime-400/80" viewBox="0 0 300 12" preserveAspectRatio="none" fill="none" aria-hidden="true">
+                <path d="M3 8.5C70 3.5 150 2.5 297 6.5" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+              </svg>
+            </span>.
+          </h1>
+
+          <p class="mt-7 max-w-xl text-base leading-7 text-ink-muted sm:text-[17px] dark:text-fg-muted">
+            Satu workspace untuk mencatat material, menghitung HPP per lot, melacak baglog dari mixing sampai kumbung, dan melayani pesanan pelanggan—tanpa spreadsheet yang berserakan.
+          </p>
+
+          <div class="mt-9 flex flex-col gap-3 sm:flex-row">
+            <a href="{% url 'register-tenant' %}" class="group inline-flex items-center justify-center gap-2 rounded-2xl bg-forest px-6 py-3.5 text-sm font-bold text-white shadow-xl shadow-forest/25 transition duration-300 hover:-translate-y-1 hover:bg-pine dark:bg-lime-200 dark:text-forest dark:hover:bg-lime-100">
+              Daftarkan usaha Anda
+              <span class="transition duration-300 group-hover:translate-x-1">{% include 'tenancy/partials/icon.html' with name='chevron-right' size='h-4 w-4' %}</span>
+            </a>
+            <a href="#fitur" class="inline-flex items-center justify-center gap-2 rounded-2xl border border-fern/20 bg-surface-raised/60 px-6 py-3.5 text-sm font-bold text-pine backdrop-blur transition hover:border-fern/40 hover:bg-surface-raised dark:border-white/15 dark:bg-white/5 dark:text-fg dark:hover:bg-white/10">
+              Jelajahi fitur
+              {% include 'tenancy/partials/icon.html' with name='chevron-down' size='h-4 w-4' %}
+            </a>
+          </div>
+
+          <div class="mt-10 grid max-w-md grid-cols-3 gap-4 border-t border-fern/15 pt-6 dark:border-white/10">
+            <div>
+              <p class="landing-display text-2xl font-semibold text-forest dark:text-lime-200">3</p>
+              <p class="mt-1 text-[11px] font-semibold leading-4 text-ink-muted dark:text-fg-subtle">Jenis jamur<br>didukung</p>
+            </div>
+            <div class="border-l border-fern/12 pl-4 dark:border-white/10">
+              <p class="landing-display text-2xl font-semibold text-forest dark:text-lime-200">Per lot</p>
+              <p class="mt-1 text-[11px] font-semibold leading-4 text-ink-muted dark:text-fg-subtle">HPP dihitung<br>transparan</p>
+            </div>
+            <div class="border-l border-fern/12 pl-4 dark:border-white/10">
+              <p class="landing-display text-2xl font-semibold text-forest dark:text-lime-200">1 alur</p>
+              <p class="mt-1 text-[11px] font-semibold leading-4 text-ink-muted dark:text-fg-subtle">Mixing sampai<br>pesanan</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="relative mx-auto w-full max-w-[34rem] lg:mr-0">
+          <div class="parallax-layer absolute -inset-8 rounded-[3rem] bg-gradient-to-br from-lime-200/60 via-emerald-200/30 to-transparent blur-3xl dark:from-lime-500/10 dark:via-emerald-500/5" data-parallax-speed="0.1" data-parallax-range="90" aria-hidden="true"></div>
+
+          <div class="parallax-layer absolute -left-20 top-2 w-52 opacity-90 sm:-left-24 sm:w-64" data-parallax-speed="0.28" data-parallax-range="120" data-mouse-speed="-0.55" aria-hidden="true">
+            <div class="landing-float-slow">
+              <svg viewBox="0 0 260 260" fill="none" class="w-full drop-shadow-2xl">
+                <defs>
+                  <linearGradient id="landingCap" x1="40" y1="30" x2="210" y2="190" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="rgb(var(--shell))"/>
+                    <stop offset=".5" stop-color="rgb(var(--mist))"/>
+                    <stop offset="1" stop-color="rgb(var(--lime-soft))"/>
+                  </linearGradient>
+                  <linearGradient id="landingStem" x1="120" y1="150" x2="160" y2="250" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="rgb(var(--shell))"/>
+                    <stop offset="1" stop-color="rgb(var(--straw))"/>
+                  </linearGradient>
+                </defs>
+                <g opacity=".75">
+                  <path d="M176 226c-4-30 1-52 12-70" stroke="url(#landingStem)" stroke-width="15" stroke-linecap="round"/>
+                  <path d="M122 160c-6-46 24-80 64-82 42-2 74 30 70 74-1 13-11 21-26 21l-82 4c-15 1-25-4-26-17Z" fill="url(#landingCap)"/>
+                </g>
+                <g>
+                  <path d="M96 240c-5-38 2-66 17-89" stroke="url(#landingStem)" stroke-width="21" stroke-linecap="round"/>
+                  <path d="M18 142C13 82 53 38 108 36c57-2 99 40 92 101-2 17-15 27-34 27l-114 4c-19 1-33-9-34-26Z" fill="url(#landingCap)"/>
+                  <path d="M48 152c20-7 40-9 60-9m-58 17c22-4 42-5 62-5m-58 15c22-2 40-2 60-2" stroke="rgb(var(--lime-soft))" stroke-width="2.5" stroke-linecap="round" opacity=".55"/>
+                  <ellipse cx="108" cy="38" rx="58" ry="12" fill="rgb(var(--shell))" opacity=".35"/>
+                </g>
+                <g opacity=".9">
+                  <path d="M26 228c-3-20 0-35 8-47" stroke="url(#landingStem)" stroke-width="11" stroke-linecap="round"/>
+                  <path d="M-12 180c-3-30 16-52 42-53 28-1 48 20 45 50-1 9-7 14-17 14l-56 2c-10 0-14-5-14-13Z" fill="url(#landingCap)"/>
+                </g>
+              </svg>
+            </div>
+          </div>
+
+          <div class="parallax-layer relative" data-parallax-speed="-0.08" data-parallax-range="90" aria-hidden="true">
+            <div class="landing-glass relative overflow-hidden rounded-[2rem] p-2.5">
+              <div class="overflow-hidden rounded-[1.55rem] border border-fern/10 bg-surface-raised shadow-inner dark:border-white/10 dark:bg-shade">
+                <div class="flex items-center justify-between border-b border-fern/10 px-4 py-3 dark:border-white/10">
+                  <div class="flex gap-1.5">
+                    <span class="h-2.5 w-2.5 rounded-full bg-rose-300"></span>
+                    <span class="h-2.5 w-2.5 rounded-full bg-amber-300"></span>
+                    <span class="h-2.5 w-2.5 rounded-full bg-emerald-300"></span>
+                  </div>
+                  <span class="rounded-full bg-sand px-3 py-1 text-[9px] font-semibold text-ink-muted dark:bg-white/5 dark:text-fg-subtle">mpmushroom.app/workspace</span>
+                  <span class="w-8"></span>
+                </div>
+
+                <div class="p-4 sm:p-5">
+                  <div class="flex items-start justify-between gap-3">
+                    <div>
+                      <p class="text-[9px] font-bold uppercase tracking-[.18em] text-ink-faint">Workspace</p>
+                      <p class="mt-1 text-sm font-extrabold text-ink dark:text-white">Kumbung A · Siklus #24</p>
+                    </div>
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[9px] font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                      <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> Operasional
+                    </span>
+                  </div>
+
+                  <div class="mt-4 grid grid-cols-3 gap-2">
+                    <div class="rounded-xl bg-sand p-2.5 dark:bg-white/5">
+                      <p class="text-[8px] font-bold uppercase tracking-[.12em] text-ink-faint">Baglog aktif</p>
+                      <p class="mt-1.5 text-base font-extrabold text-ink dark:text-white">1.240</p>
+                    </div>
+                    <div class="rounded-xl bg-sand p-2.5 dark:bg-white/5">
+                      <p class="text-[8px] font-bold uppercase tracking-[.12em] text-ink-faint">HPP / baglog</p>
+                      <p class="mt-1.5 text-base font-extrabold text-ink dark:text-white">Rp 2.480</p>
+                    </div>
+                    <div class="rounded-xl bg-sand p-2.5 dark:bg-white/5">
+                      <p class="text-[8px] font-bold uppercase tracking-[.12em] text-ink-faint">Panen minggu</p>
+                      <p class="mt-1.5 text-base font-extrabold text-ink dark:text-white">186 kg</p>
+                    </div>
+                  </div>
+
+                  <div class="mt-3 rounded-xl border border-fern/10 p-3 dark:border-white/10">
+                    <div class="flex items-center justify-between">
+                      <p class="text-[10px] font-bold text-ink-soft dark:text-fg-muted">Pergerakan stok</p>
+                      <span class="rounded-md bg-sand px-2 py-0.5 text-[8px] font-semibold text-ink-muted dark:bg-white/5 dark:text-fg-subtle">7 hari</span>
+                    </div>
+                    <div class="mt-3 flex h-16 items-end gap-1.5">
+                      <span class="h-[38%] flex-1 rounded-t bg-pale dark:bg-white/10"></span>
+                      <span class="h-[54%] flex-1 rounded-t bg-sage dark:bg-emerald-500/30"></span>
+                      <span class="h-[46%] flex-1 rounded-t bg-pale dark:bg-white/10"></span>
+                      <span class="h-[72%] flex-1 rounded-t bg-leaf dark:bg-emerald-500/40"></span>
+                      <span class="h-[58%] flex-1 rounded-t bg-sage dark:bg-emerald-500/30"></span>
+                      <span class="h-[88%] flex-1 rounded-t bg-fern dark:bg-lime-200"></span>
+                      <span class="h-[66%] flex-1 rounded-t bg-leaf dark:bg-emerald-500/40"></span>
+                    </div>
+                    <div class="mt-2 flex justify-between text-[7px] font-semibold uppercase tracking-wider text-ink-ghost">
+                      <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
+                    </div>
+                  </div>
+
+                  <div class="mt-3 space-y-2">
+                    <div class="flex items-center gap-2.5 rounded-lg bg-linen px-3 py-2 dark:bg-white/5">
+                      <span class="grid h-6 w-6 place-items-center rounded-md bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">{% include 'tenancy/partials/icon.html' with name='check' size='h-3.5 w-3.5' %}</span>
+                      <p class="flex-1 text-[10px] font-semibold text-ink-soft dark:text-fg-muted">Sterilisasi run #24 selesai</p>
+                      <span class="text-[8px] text-ink-ghost">08:40</span>
+                    </div>
+                    <div class="flex items-center gap-2.5 rounded-lg bg-linen px-3 py-2 dark:bg-white/5">
+                      <span class="grid h-6 w-6 place-items-center rounded-md bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">{% include 'tenancy/partials/icon.html' with name='clock' size='h-3.5 w-3.5' %}</span>
+                      <p class="flex-1 text-[10px] font-semibold text-ink-soft dark:text-fg-muted">Inkubasi rak B2 · hari ke-12</p>
+                      <span class="text-[8px] text-ink-ghost">H-6</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="parallax-layer absolute -left-4 bottom-14 z-20 sm:-left-8" data-parallax-speed="0.22" data-parallax-range="110" data-mouse-speed="0.75" aria-hidden="true">
+            <div class="landing-glass flex items-center gap-3 rounded-2xl px-4 py-3">
+              <span class="grid h-9 w-9 place-items-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">{% include 'tenancy/partials/icon.html' with name='check' size='h-4 w-4' %}</span>
+              <div>
+                <p class="text-[8px] font-bold uppercase tracking-[.14em] text-ink-faint">HPP terkunci</p>
+                <p class="text-sm font-extrabold text-ink dark:text-white">Rp 2.480 <span class="text-[9px] font-medium text-ink-ghost">/baglog</span></p>
+              </div>
+            </div>
+          </div>
+
+          <div class="parallax-layer absolute -right-2 top-10 z-20 sm:-right-6" data-parallax-speed="0.3" data-parallax-range="110" data-mouse-speed="-0.65" aria-hidden="true">
+            <div class="landing-glass rounded-2xl px-4 py-3">
+              <p class="text-[8px] font-bold uppercase tracking-[.14em] text-ink-faint">Reject lot</p>
+              <p class="mt-1 text-sm font-extrabold text-ink dark:text-white">40 baglog</p>
+              <div class="mt-1.5 h-1.5 w-24 overflow-hidden rounded-full bg-haze dark:bg-white/10">
+                <div class="h-full w-[12%] rounded-full bg-amber-500"></div>
+              </div>
+              <p class="mt-1.5 text-[8px] font-semibold text-ink-ghost">Dibagi ke unit selamat</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <a href="#fitur" class="absolute bottom-6 left-1/2 z-10 hidden -translate-x-1/2 flex-col items-center gap-2 text-[9px] font-bold uppercase tracking-[.22em] text-ink-muted transition hover:text-moss sm:flex dark:text-fg-subtle dark:hover:text-lime-200" data-hero-cue>
+        Gulir
+        <span class="grid h-8 w-5 place-items-start justify-center rounded-full border border-fern/25 pt-1.5 dark:border-white/20">
+          <span class="landing-scroll-dot h-1.5 w-1.5 rounded-full bg-fern dark:bg-lime-200"></span>
+        </span>
+      </a>
+    </section>
+
+    <!-- ============ MARQUEE ALUR ============ -->
+    <section class="border-y border-fern/12 bg-sand/80 py-5 dark:border-white/10 dark:bg-white/[.03]" aria-label="Alur budidaya yang didukung">
+      <div class="landing-marquee items-center">
+        <div class="flex shrink-0 items-center gap-10 pr-10 text-[11px] font-extrabold uppercase tracking-[.2em] text-ink-muted dark:text-fg-subtle">
+          <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-leaf"></span>Mixing</span>
+          <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-leaf"></span>Sterilisasi</span>
+          <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-leaf"></span>Inokulasi</span>
+          <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-leaf"></span>Inkubasi</span>
+          <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-leaf"></span>Kumbung</span>
+          <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-leaf"></span>Panen</span>
+          <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-leaf"></span>HPP per lot</span>
+          <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-leaf"></span>Pesanan</span>
+          <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-leaf"></span>Portal pelanggan</span>
+        </div>
+        <div class="flex shrink-0 items-center gap-10 pr-10 text-[11px] font-extrabold uppercase tracking-[.2em] text-ink-muted dark:text-fg-subtle" aria-hidden="true">
+          <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-leaf"></span>Mixing</span>
+          <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-leaf"></span>Sterilisasi</span>
+          <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-leaf"></span>Inokulasi</span>
+          <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-leaf"></span>Inkubasi</span>
+          <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-leaf"></span>Kumbung</span>
+          <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-leaf"></span>Panen</span>
+          <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-leaf"></span>HPP per lot</span>
+          <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-leaf"></span>Pesanan</span>
+          <span class="flex items-center gap-3"><span class="h-1.5 w-1.5 rounded-full bg-leaf"></span>Portal pelanggan</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ FITUR ============ -->
+    <section id="fitur" class="relative overflow-hidden py-24 lg:py-32" data-parallax-scene>
+      <div class="parallax-layer landing-orb pointer-events-none absolute -right-32 top-10 h-80 w-80 bg-lime-200/40 dark:bg-lime-500/5" data-parallax-speed="0.16" data-parallax-range="100" aria-hidden="true"></div>
+      <div class="parallax-layer landing-orb pointer-events-none absolute -left-24 bottom-0 h-72 w-72 bg-emerald-200/40 dark:bg-emerald-500/5" data-parallax-speed="-0.14" data-parallax-range="100" aria-hidden="true"></div>
+
+      <div class="relative mx-auto max-w-7xl px-5 lg:px-8">
+        <div class="mx-auto max-w-2xl text-center" data-reveal>
+          <span class="text-[10px] font-extrabold uppercase tracking-[.22em] text-fern dark:text-lime-200">Semua dalam satu alur</span>
+          <h2 class="landing-display mt-4 text-4xl font-semibold tracking-[-.02em] text-ink sm:text-5xl dark:text-white">Dari bahan baku sampai usaha berkembang</h2>
+          <p class="mt-5 text-sm leading-7 text-ink-muted sm:text-base dark:text-fg-subtle">Bangun visibilitas operasional dengan modul inti, lalu aktifkan kemampuan tambahan sesuai tahap usaha Anda.</p>
+        </div>
+
+        <div class="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {% for feature in features %}
+          <article class="group relative overflow-hidden rounded-[1.75rem] border p-7 transition duration-300 hover:-translate-y-1.5 {% if forloop.first %}border-forest bg-forest-deep text-white shadow-2xl shadow-forest-deep/25 lg:col-span-2{% else %}border-fern/12 bg-surface-raised/80 hover:border-fern/30 hover:shadow-xl hover:shadow-forest/5 dark:border-white/10 dark:bg-white/[.04]{% endif %}" data-reveal style="--reveal-delay: {{ forloop.counter0 }}00ms">
+            {% if forloop.first %}
+            <div class="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full border-[36px] border-lime-200/10" aria-hidden="true"></div>
+            <div class="pointer-events-none absolute -bottom-24 left-1/3 h-48 w-48 rounded-full bg-emerald-400/10 blur-3xl" aria-hidden="true"></div>
+            {% endif %}
+            <div class="relative flex items-start justify-between gap-4">
+              <span class="grid h-12 w-12 place-items-center rounded-2xl {% if forloop.first %}bg-lime-200/15 text-lime-200{% else %}bg-sand text-moss transition group-hover:bg-forest group-hover:text-lime-200 dark:bg-white/5{% endif %}">
+                {% if feature.code == 'dashboard' %}{% include 'tenancy/partials/icon.html' with name='home' size='h-6 w-6' %}
+                {% elif feature.code == 'stock-material' %}{% include 'tenancy/partials/icon.html' with name='boxes' size='h-6 w-6' %}
+                {% elif feature.code == 'settings' %}{% include 'tenancy/partials/icon.html' with name='settings' size='h-6 w-6' %}
+                {% elif feature.code == 'production-baglog' %}{% include 'tenancy/partials/icon.html' with name='warehouse' size='h-6 w-6' %}
+                {% elif feature.code == 'sales' %}{% include 'tenancy/partials/icon.html' with name='cart' size='h-6 w-6' %}
+                {% elif feature.code == 'hr' %}{% include 'tenancy/partials/icon.html' with name='users' size='h-6 w-6' %}
+                {% elif feature.code == 'customer' %}{% include 'tenancy/partials/icon.html' with name='customer' size='h-6 w-6' %}
+                {% else %}{% include 'tenancy/partials/icon.html' with name='sparkles' size='h-6 w-6' %}{% endif %}
+              </span>
+              {% if feature.is_core %}<span class="rounded-full px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider {% if forloop.first %}bg-lime-200/15 text-lime-200{% else %}bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300{% endif %}">Inti</span>{% endif %}
+            </div>
+            <h3 class="relative mt-6 text-lg font-extrabold tracking-tight {% if forloop.first %}text-white{% else %}text-ink dark:text-white{% endif %}">{{ feature.name }}</h3>
+            <p class="relative mt-2 max-w-xl text-sm leading-6 {% if forloop.first %}text-white/60{% else %}text-ink-muted dark:text-fg-subtle{% endif %}">{{ feature.description|default:"Modul siap pakai untuk merapikan pencatatan dan operasional harian." }}</p>
+            {% if feature.children.all %}
+            <div class="relative mt-5 flex flex-wrap gap-1.5">
+              {% for child in feature.children.all %}
+              <span class="rounded-full px-2.5 py-1 text-[9px] font-bold {% if forloop.parentloop.first %}bg-white/10 text-white/75{% else %}bg-sand text-ink-muted dark:bg-white/5 dark:text-fg-subtle{% endif %}">{{ child.name }}</span>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </article>
+          {% empty %}
+          <article class="rounded-[1.75rem] border border-fern/12 bg-surface-raised/80 p-7 sm:col-span-2 lg:col-span-3 dark:border-white/10 dark:bg-white/[.04]">
+            <p class="text-sm text-ink-muted dark:text-fg-subtle">Katalog fitur sedang disiapkan. Hubungi admin platform untuk informasi modul yang tersedia.</p>
+          </article>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ HPP / COSTING ============ -->
+    <section id="hpp" class="relative overflow-hidden bg-forest-deep py-24 text-white lg:py-32" data-parallax-scene>
+      <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_60%_at_15%_0%,rgba(163,196,168,.18),transparent_60%),radial-gradient(70%_60%_at_100%_100%,rgba(200,230,160,.12),transparent_60%)]" aria-hidden="true"></div>
+      <div class="parallax-layer pointer-events-none absolute -right-24 top-10 h-72 w-72 rounded-full border-[40px] border-white/5" data-parallax-speed="0.18" data-parallax-range="100" aria-hidden="true"></div>
+      <div class="parallax-layer pointer-events-none absolute -left-20 bottom-0 h-64 w-64 rounded-full border-[32px] border-white/5" data-parallax-speed="-0.16" data-parallax-range="100" aria-hidden="true"></div>
+
+      <div class="relative mx-auto grid max-w-7xl items-center gap-14 px-5 lg:grid-cols-[.92fr_1.08fr] lg:px-8">
+        <div data-reveal>
+          <span class="text-[10px] font-extrabold uppercase tracking-[.22em] text-lime-200">Costing yang bisa dihitung ulang</span>
+          <h2 class="landing-display mt-4 text-4xl font-semibold tracking-[-.02em] sm:text-5xl">HPP per lot,<br>bukan tebakan.</h2>
+          <p class="mt-5 max-w-lg text-sm leading-7 text-white/60 sm:text-base">Setiap rupiah yang keluar tercatat. Reject dan kontaminasi dibagi ke baglog yang selamat, sehingga biaya tidak hilang dan nilai kerugian tetap menjadi memo—tidak dihitung dua kali.</p>
+
+          <ul class="mt-8 space-y-4">
+            <li class="flex items-start gap-3">
+              <span class="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-lime-200/15 text-lime-200">{% include 'tenancy/partials/icon.html' with name='check' size='h-3.5 w-3.5' %}</span>
+              <p class="text-sm leading-6 text-white/75"><strong class="font-bold text-white">Ledger material</strong> mencatat pembelian dan pemakaian tanpa agregasi float.</p>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-lime-200/15 text-lime-200">{% include 'tenancy/partials/icon.html' with name='check' size='h-3.5 w-3.5' %}</span>
+              <p class="text-sm leading-6 text-white/75"><strong class="font-bold text-white">Overhead umum</strong> dialokasikan per baglog yang diproduksi pada bulan berjalan.</p>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-lime-200/15 text-lime-200">{% include 'tenancy/partials/icon.html' with name='check' size='h-3.5 w-3.5' %}</span>
+              <p class="text-sm leading-6 text-white/75"><strong class="font-bold text-white">Sterilisasi</strong> dirata-ratakan tertimbang per run, bukan ditebak per batch.</p>
+            </li>
+          </ul>
+
+          <a href="{% url 'register-tenant' %}" class="mt-9 inline-flex items-center gap-2 rounded-2xl bg-lime-200 px-6 py-3.5 text-sm font-bold text-forest shadow-xl shadow-black/20 transition hover:-translate-y-1 hover:bg-lime-100">
+            Mulai hitung HPP Anda
+            {% include 'tenancy/partials/icon.html' with name='chevron-right' size='h-4 w-4' %}
+          </a>
+        </div>
+
+        <div class="relative" data-reveal style="--reveal-delay: 150ms">
+          <div class="parallax-layer absolute -inset-6 rounded-[2.5rem] bg-gradient-to-br from-lime-200/10 to-transparent blur-2xl" data-parallax-speed="0.1" aria-hidden="true"></div>
+
+          <div class="relative rounded-[2rem] border border-white/12 bg-white/[.06] p-5 shadow-2xl shadow-black/30 backdrop-blur sm:p-7">
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <p class="text-[9px] font-bold uppercase tracking-[.2em] text-white/40">HPP Lot #24</p>
+                <p class="mt-1 text-sm font-extrabold">Tiram Putih · Mixing 12 Nov</p>
+              </div>
+              <span class="rounded-full bg-lime-200/15 px-3 py-1 text-[9px] font-extrabold uppercase tracking-wider text-lime-200">Final</span>
+            </div>
+
+            <div class="mt-6 rounded-2xl bg-shade p-5">
+              <p class="text-[9px] font-bold uppercase tracking-[.18em] text-white/40">HPP per baglog</p>
+              <div class="mt-2 flex flex-wrap items-end gap-2">
+                <p class="landing-display text-4xl font-semibold text-lime-200 sm:text-5xl">Rp 2.480</p>
+                <span class="pb-1 text-xs text-white/40">/ baglog selamat</span>
+              </div>
+              <p class="mt-2 text-[11px] text-white/45">2.040 dicetak · 40 reject · 2.000 selamat</p>
+            </div>
+
+            <div class="mt-5 space-y-4">
+              <div>
+                <div class="flex items-center justify-between text-[11px]"><span class="text-white/65">Bahan baku</span><span class="font-bold">Rp 3.075.200</span></div>
+                <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10"><div class="h-full w-[62%] rounded-full bg-lime-200"></div></div>
+              </div>
+              <div>
+                <div class="flex items-center justify-between text-[11px]"><span class="text-white/65">Sterilisasi</span><span class="font-bold">Rp 694.400</span></div>
+                <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10"><div class="h-full w-[14%] rounded-full bg-emerald-300"></div></div>
+              </div>
+              <div>
+                <div class="flex items-center justify-between text-[11px]"><span class="text-white/65">Tenaga kerja</span><span class="font-bold">Rp 793.600</span></div>
+                <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10"><div class="h-full w-[16%] rounded-full bg-sage"></div></div>
+              </div>
+              <div>
+                <div class="flex items-center justify-between text-[11px]"><span class="text-white/65">Overhead umum</span><span class="font-bold">Rp 396.800</span></div>
+                <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10"><div class="h-full w-[8%] rounded-full bg-amber-300"></div></div>
+              </div>
+            </div>
+
+            <div class="mt-5 flex items-center justify-between border-t border-white/10 pt-4">
+              <p class="text-[10px] text-white/45">Total biaya lot</p>
+              <p class="text-sm font-extrabold">Rp 4.960.000</p>
+            </div>
+          </div>
+
+          <div class="parallax-layer absolute -bottom-6 -left-3 z-20 sm:-left-8" data-parallax-speed="0.24" data-parallax-range="90">
+            <div class="flex items-center gap-3 rounded-2xl border border-white/15 bg-shade/90 px-4 py-3 shadow-xl backdrop-blur">
+              <span class="grid h-9 w-9 place-items-center rounded-xl bg-amber-300/15 text-amber-300">{% include 'tenancy/partials/icon.html' with name='receipt' size='h-4 w-4' %}</span>
+              <div>
+                <p class="text-[8px] font-bold uppercase tracking-[.14em] text-white/40">Memo kerugian</p>
+                <p class="text-sm font-extrabold text-white">Rp 99.200</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ CARA KERJA ============ -->
+    <section id="cara-kerja" class="relative overflow-hidden py-24 lg:py-32" data-parallax-scene>
+      <div class="parallax-layer landing-orb pointer-events-none absolute -left-32 top-1/3 h-72 w-72 bg-lime-200/40 dark:bg-lime-500/5" data-parallax-speed="0.14" data-parallax-range="90" aria-hidden="true"></div>
+      <div class="mx-auto max-w-7xl px-5 lg:px-8">
+        <div class="mx-auto max-w-2xl text-center" data-reveal>
+          <span class="text-[10px] font-extrabold uppercase tracking-[.22em] text-fern dark:text-lime-200">Mulai dengan mudah</span>
+          <h2 class="landing-display mt-4 text-4xl font-semibold tracking-[-.02em] text-ink sm:text-5xl dark:text-white">Akun Anda. Workspace Anda.</h2>
+          <p class="mt-5 text-sm leading-7 text-ink-muted sm:text-base dark:text-fg-subtle">Anda menentukan password sendiri. Tim platform meninjau permohonan sebelum workspace diaktifkan.</p>
+        </div>
+
+        <div class="relative mt-16">
+          <div class="landing-line absolute left-6 top-0 hidden h-full w-px md:left-0 md:top-[52px] md:h-px md:w-full lg:block" aria-hidden="true"></div>
+          <div class="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+            <article class="relative rounded-[1.75rem] border border-fern/12 bg-surface-raised/80 p-6 dark:border-white/10 dark:bg-white/[.04]" data-reveal style="--reveal-delay: 0ms">
+              <div class="parallax-layer landing-display pointer-events-none absolute right-5 top-3 text-5xl font-semibold text-fern/10 dark:text-white/5" data-parallax-speed="0.12" data-parallax-range="40" aria-hidden="true">01</div>
+              <span class="relative grid h-11 w-11 place-items-center rounded-2xl bg-forest text-sm font-extrabold text-lime-200">01</span>
+              <h3 class="relative mt-6 text-base font-extrabold text-ink dark:text-white">Daftarkan usaha</h3>
+              <p class="relative mt-2 text-sm leading-6 text-ink-muted dark:text-fg-subtle">Isi data tenant, email, username, dan buat password rahasia Anda sendiri.</p>
+            </article>
+            <article class="relative rounded-[1.75rem] border border-fern/12 bg-surface-raised/80 p-6 dark:border-white/10 dark:bg-white/[.04]" data-reveal style="--reveal-delay: 100ms">
+              <div class="parallax-layer landing-display pointer-events-none absolute right-5 top-3 text-5xl font-semibold text-fern/10 dark:text-white/5" data-parallax-speed="0.14" data-parallax-range="40" aria-hidden="true">02</div>
+              <span class="relative grid h-11 w-11 place-items-center rounded-2xl bg-pine text-sm font-extrabold text-lime-200">02</span>
+              <h3 class="relative mt-6 text-base font-extrabold text-ink dark:text-white">Tinjauan admin</h3>
+              <p class="relative mt-2 text-sm leading-6 text-ink-muted dark:text-fg-subtle">Permohonan diperiksa. Anda tetap dapat masuk untuk melihat status registrasi.</p>
+            </article>
+            <article class="relative rounded-[1.75rem] border border-fern/12 bg-surface-raised/80 p-6 dark:border-white/10 dark:bg-white/[.04]" data-reveal style="--reveal-delay: 200ms">
+              <div class="parallax-layer landing-display pointer-events-none absolute right-5 top-3 text-5xl font-semibold text-fern/10 dark:text-white/5" data-parallax-speed="0.16" data-parallax-range="40" aria-hidden="true">03</div>
+              <span class="relative grid h-11 w-11 place-items-center rounded-2xl bg-fern text-sm font-extrabold text-lime-200">03</span>
+              <h3 class="relative mt-6 text-base font-extrabold text-ink dark:text-white">Setup produksi</h3>
+              <p class="relative mt-2 text-sm leading-6 text-ink-muted dark:text-fg-subtle">Tentukan jenis jamur, ruang kumbung, rak, dan pengaturan biaya awal.</p>
+            </article>
+            <article class="relative rounded-[1.75rem] border border-fern/12 bg-surface-raised/80 p-6 dark:border-white/10 dark:bg-white/[.04]" data-reveal style="--reveal-delay: 300ms">
+              <div class="parallax-layer landing-display pointer-events-none absolute right-5 top-3 text-5xl font-semibold text-fern/10 dark:text-white/5" data-parallax-speed="0.18" data-parallax-range="40" aria-hidden="true">04</div>
+              <span class="relative grid h-11 w-11 place-items-center rounded-2xl bg-lime-200 text-sm font-extrabold text-forest">04</span>
+              <h3 class="relative mt-6 text-base font-extrabold text-ink dark:text-white">Operasional harian</h3>
+              <p class="relative mt-2 text-sm leading-6 text-ink-muted dark:text-fg-subtle">Catat proses, pantau stok, hitung HPP, dan layani pesanan dari satu tempat.</p>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PAKET ============ -->
+    <section id="paket" class="relative overflow-hidden bg-sand py-24 lg:py-32 dark:bg-night-soft" data-parallax-scene>
+      <div class="parallax-layer pointer-events-none absolute left-1/2 top-0 ml-[-21rem] h-72 w-[42rem] rounded-full bg-surface-raised/50 blur-3xl dark:bg-emerald-500/5" data-parallax-speed="0.1" data-parallax-range="80" aria-hidden="true"></div>
+      <div class="relative mx-auto max-w-7xl px-5 lg:px-8">
+        <div class="mx-auto max-w-2xl text-center" data-reveal>
+          <span class="text-[10px] font-extrabold uppercase tracking-[.22em] text-fern dark:text-lime-200">Paket langganan</span>
+          <h2 class="landing-display mt-4 text-4xl font-semibold tracking-[-.02em] text-ink sm:text-5xl dark:text-white">Pilih ruang untuk bertumbuh</h2>
+          <p class="mt-5 text-sm leading-7 text-ink-muted sm:text-base dark:text-fg-subtle">Setiap paket mencakup Dashboard, Stock Material, dan Pengaturan. Detail langganan ditetapkan saat proses persetujuan.</p>
+        </div>
+
+        <div class="mx-auto mt-14 grid max-w-5xl gap-5 md:grid-cols-3">
+          {% for plan in plans %}
+          <article class="relative flex flex-col rounded-[1.9rem] border p-6 transition duration-300 hover:-translate-y-1.5 sm:p-7 {% if plan.code == 'pro' %}landing-plan-pop border-fern bg-surface-raised ring-1 ring-fern dark:border-lime-200/60 dark:bg-shade dark:ring-lime-200/40{% else %}border-fern/15 bg-surface-raised/80 hover:border-fern/35 dark:border-white/10 dark:bg-white/[.04]{% endif %}" data-reveal style="--reveal-delay: {{ forloop.counter0 }}00ms">
+            {% if plan.code == 'pro' %}
+            <span class="absolute -top-3 left-6 rounded-full bg-forest px-3 py-1 text-[9px] font-extrabold uppercase tracking-wider text-lime-200 dark:bg-lime-200 dark:text-forest">Pilihan populer</span>
+            {% endif %}
+            <div>
+              <h3 class="text-xl font-extrabold text-ink dark:text-white">{{ plan.name }}</h3>
+              <p class="mt-2 min-h-10 text-xs leading-5 text-ink-muted dark:text-fg-subtle">{{ plan.description }}</p>
+              <div class="mt-5">
+                {% if plan.monthly_price %}
+                <span class="landing-display text-3xl font-semibold text-ink dark:text-white">{{ plan.monthly_price|rupiah }}</span>
+                <span class="text-xs text-ink-ghost"> / bulan</span>
+                {% else %}
+                <span class="text-base font-bold text-ink dark:text-white">Detail harga saat persetujuan</span>
+                {% endif %}
+              </div>
+              <p class="mt-1 text-[11px] text-ink-ghost">Maks. {{ plan.max_users }} pengguna</p>
+            </div>
+
+            <div class="my-5 border-t border-fern/10 dark:border-white/10"></div>
+            <p class="text-[9px] font-extrabold uppercase tracking-[.18em] text-ink-ghost">Modul yang termasuk</p>
+            <ul class="mt-3 flex-1 space-y-2.5">
+              {% for feature in plan.features.all %}
+              <li class="flex items-start gap-2 text-xs text-ink-muted dark:text-fg-muted">
+                <span class="mt-px text-emerald-600 dark:text-lime-200">{% include 'tenancy/partials/icon.html' with name='check' size='h-4 w-4' %}</span>
+                <span>{{ feature.name }}</span>
+              </li>
+              {% empty %}
+              <li class="text-xs text-ink-ghost">Modul ditentukan saat persetujuan.</li>
+              {% endfor %}
+            </ul>
+            <a href="{% url 'register-tenant' %}" class="mt-6 inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold transition {% if plan.code == 'pro' %}bg-forest text-white hover:bg-pine dark:bg-lime-200 dark:text-forest dark:hover:bg-lime-100{% else %}border border-fern/20 text-pine hover:bg-sand dark:border-white/15 dark:text-fg dark:hover:bg-white/5{% endif %}">
+              Pilih {{ plan.name }}
+              {% include 'tenancy/partials/icon.html' with name='chevron-right' size='h-4 w-4' %}
+            </a>
+          </article>
+          {% empty %}
+          <article class="rounded-[1.9rem] border border-fern/15 bg-surface-raised/80 p-8 md:col-span-3 dark:border-white/10 dark:bg-white/[.04]">
+            <p class="text-center text-sm text-ink-muted dark:text-fg-subtle">Katalog paket sedang disiapkan. Silakan hubungi admin platform untuk pilihan langganan.</p>
+          </article>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ FAQ ============ -->
+    <section id="faq" class="relative overflow-hidden py-24 lg:py-32" data-parallax-scene>
+      <div class="parallax-layer landing-orb pointer-events-none absolute -right-28 top-1/4 h-64 w-64 bg-emerald-200/40 dark:bg-emerald-500/5" data-parallax-speed="-0.14" data-parallax-range="90" aria-hidden="true"></div>
+      <div class="mx-auto grid max-w-7xl gap-12 px-5 lg:grid-cols-[.8fr_1.2fr] lg:items-start lg:px-8">
+        <div data-reveal>
+          <span class="text-[10px] font-extrabold uppercase tracking-[.22em] text-fern dark:text-lime-200">Pertanyaan umum</span>
+          <h2 class="landing-display mt-4 text-4xl font-semibold tracking-[-.02em] text-ink sm:text-5xl dark:text-white">Sebelum<br>memulai.</h2>
+          <p class="mt-5 max-w-sm text-sm leading-7 text-ink-muted dark:text-fg-subtle">Belum menemukan jawaban? Daftarkan akun dan tim platform akan membantu saat peninjauan.</p>
+        </div>
+
+        <div class="landing-faq space-y-3" data-reveal style="--reveal-delay: 120ms">
+          <details class="group rounded-2xl border border-fern/12 bg-surface-raised/80 px-5 py-4 dark:border-white/10 dark:bg-white/[.04]">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-bold text-ink dark:text-white">
+              Apakah data usaha saya terpisah dari tenant lain?
+              <span class="landing-faq-icon grid h-7 w-7 shrink-0 place-items-center rounded-full bg-sand text-fern dark:bg-white/5 dark:text-lime-200">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %}</span>
+            </summary>
+            <p class="mt-3 pr-10 text-sm leading-6 text-ink-muted dark:text-fg-subtle">Ya. Setiap data operasional melekat pada tenant dan hanya dapat diakses anggota workspace yang berhak. Isolasi tenant diperiksa berlapis, termasuk pada setiap halaman baru.</p>
+          </details>
+          <details class="group rounded-2xl border border-fern/12 bg-surface-raised/80 px-5 py-4 dark:border-white/10 dark:bg-white/[.04]">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-bold text-ink dark:text-white">
+              Apakah saya bisa memakai sebagian modul saja?
+              <span class="landing-faq-icon grid h-7 w-7 shrink-0 place-items-center rounded-full bg-sand text-fern dark:bg-white/5 dark:text-lime-200">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %}</span>
+            </summary>
+            <p class="mt-3 pr-10 text-sm leading-6 text-ink-muted dark:text-fg-subtle">Bisa. Paket menentukan modul yang tampil di sidebar dan dapat diakses. Modul di luar paket tidak akan muncul, sehingga workspace tetap fokus pada kebutuhan usaha Anda.</p>
+          </details>
+          <details class="group rounded-2xl border border-fern/12 bg-surface-raised/80 px-5 py-4 dark:border-white/10 dark:bg-white/[.04]">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-bold text-ink dark:text-white">
+              Bagaimana HPP dihitung saat ada reject?
+              <span class="landing-faq-icon grid h-7 w-7 shrink-0 place-items-center rounded-full bg-sand text-fern dark:bg-white/5 dark:text-lime-200">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %}</span>
+            </summary>
+            <p class="mt-3 pr-10 text-sm leading-6 text-ink-muted dark:text-fg-subtle">Biaya yang sudah keluar tidak dihapus. Reject dan kontaminasi dibagi ke unit yang selamat, sehingga HPP per baglog naik secara wajar. Nilai kerugian dicatat sebagai memo dan tidak dijumlahkan dua kali.</p>
+          </details>
+          <details class="group rounded-2xl border border-fern/12 bg-surface-raised/80 px-5 py-4 dark:border-white/10 dark:bg-white/[.04]">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-bold text-ink dark:text-white">
+              Apakah pelanggan bisa melihat stok dan pesanan?
+              <span class="landing-faq-icon grid h-7 w-7 shrink-0 place-items-center rounded-full bg-sand text-fern dark:bg-white/5 dark:text-lime-200">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %}</span>
+            </summary>
+            <p class="mt-3 pr-10 text-sm leading-6 text-ink-muted dark:text-fg-subtle">Pelanggan dapat diberi akses portal terbatas untuk melihat stok jamur, pesanan, dan histori transaksi. Portal tidak menampilkan HPP, lot internal, reject, atau overhead.</p>
+          </details>
+          <details class="group rounded-2xl border border-fern/12 bg-surface-raised/80 px-5 py-4 dark:border-white/10 dark:bg-white/[.04]">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-bold text-ink dark:text-white">
+              Berapa lama proses aktivasi workspace?
+              <span class="landing-faq-icon grid h-7 w-7 shrink-0 place-items-center rounded-full bg-sand text-fern dark:bg-white/5 dark:text-lime-200">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %}</span>
+            </summary>
+            <p class="mt-3 pr-10 text-sm leading-6 text-ink-muted dark:text-fg-subtle">Setelah mendaftar, permohonan ditinjau admin platform. Anda tetap bisa masuk untuk memantau status. Workspace aktif setelah permohonan disetujui dan paket ditetapkan.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ CTA PARALLAX ============ -->
+    <section class="px-5 pb-20 lg:px-8" data-parallax-scene>
+      <div class="relative mx-auto max-w-7xl overflow-hidden rounded-[2.25rem] bg-forest-deep px-6 py-16 text-center text-white shadow-2xl shadow-forest-deep/30 sm:px-12 sm:py-20" data-parallax-mouse>
+        <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(70%_80%_at_50%_0%,rgba(200,230,160,.18),transparent_60%)]" aria-hidden="true"></div>
+        <div class="parallax-layer pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border-[40px] border-white/5" data-parallax-speed="0.2" data-parallax-range="90" data-mouse-speed="-0.4" aria-hidden="true"></div>
+        <div class="parallax-layer pointer-events-none absolute -bottom-32 -left-16 h-72 w-72 rounded-full border-[40px] border-white/5" data-parallax-speed="-0.18" data-parallax-range="90" data-mouse-speed="0.4" aria-hidden="true"></div>
+        <div class="parallax-layer pointer-events-none absolute left-1/2 top-1/2 ml-[-8rem] mt-[-8rem] h-64 w-64 rounded-full bg-lime-200/10 blur-3xl" data-parallax-speed="0.08" data-parallax-range="50" aria-hidden="true"></div>
+
+        <div class="relative" data-reveal>
+          <p class="text-[10px] font-extrabold uppercase tracking-[.24em] text-lime-200">Langkah pertama dimulai dari sini</p>
+          <h2 class="landing-display mx-auto mt-4 max-w-2xl text-4xl font-semibold tracking-[-.02em] sm:text-5xl">Siap merapikan operasional budidaya?</h2>
+          <p class="mx-auto mt-5 max-w-xl text-sm leading-7 text-white/60">Daftarkan tenant Anda, buat kredensial sendiri, dan pantau status permohonan dengan transparan.</p>
+          <div class="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+            <a href="{% url 'register-tenant' %}" class="inline-flex items-center justify-center gap-2 rounded-2xl bg-lime-200 px-6 py-3.5 text-sm font-bold text-forest shadow-xl shadow-black/20 transition hover:-translate-y-1 hover:bg-lime-100">
+              Daftarkan tenant
+              {% include 'tenancy/partials/icon.html' with name='chevron-right' size='h-4 w-4' %}
+            </a>
+            <a href="{% url 'login' %}" class="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/25 px-6 py-3.5 text-sm font-bold text-white transition hover:bg-white/10">
+              Sudah punya akun? Masuk
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-fern/12 dark:border-white/10">
+    <div class="mx-auto grid max-w-7xl gap-10 px-5 py-12 lg:grid-cols-[1.4fr_.6fr_.6fr_.6fr] lg:px-8">
+      <div>
+        <a href="{% url 'home' %}" class="flex items-center gap-3">
+          <span class="grid h-9 w-9 place-items-center rounded-xl bg-forest text-lime-200">
+            <svg class="h-5 w-5" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path d="M5 15.2C5 9.1 9.9 4.8 16 4.8s11 4.3 11 10.4c0 1.7-1.3 2.6-3 2.6H8c-1.7 0-3-.9-3-2.6Z" fill="currentColor"/>
+              <path d="M12.6 18.4h6.8l1 7.1c.1 1-.7 1.7-1.7 1.7h-5.4c-1 0-1.8-.7-1.7-1.7l1-7.1Z" fill="currentColor" opacity=".55"/>
+            </svg>
+          </span>
+          <span class="text-[17px] font-extrabold tracking-tight text-ink dark:text-white">MP <span class="text-fern dark:text-lime-200">Mushroom</span></span>
+        </a>
+        <p class="mt-4 max-w-xs text-xs leading-6 text-ink-muted dark:text-fg-subtle">Platform manajemen budidaya jamur untuk tiram putih, tiram coklat, dan jamur kuping.</p>
+      </div>
+      <div>
+        <p class="text-[9px] font-extrabold uppercase tracking-[.2em] text-ink-ghost">Produk</p>
+        <div class="mt-3 space-y-2 text-xs font-semibold text-ink-muted dark:text-fg-subtle">
+          <a class="block transition hover:text-forest dark:hover:text-lime-200" href="#fitur">Fitur</a>
+          <a class="block transition hover:text-forest dark:hover:text-lime-200" href="#hpp">HPP per lot</a>
+          <a class="block transition hover:text-forest dark:hover:text-lime-200" href="#paket">Paket</a>
+        </div>
+      </div>
+      <div>
+        <p class="text-[9px] font-extrabold uppercase tracking-[.2em] text-ink-ghost">Mulai</p>
+        <div class="mt-3 space-y-2 text-xs font-semibold text-ink-muted dark:text-fg-subtle">
+          <a class="block transition hover:text-forest dark:hover:text-lime-200" href="{% url 'register-tenant' %}">Daftar tenant</a>
+          <a class="block transition hover:text-forest dark:hover:text-lime-200" href="{% url 'login' %}">Masuk</a>
+          <a class="block transition hover:text-forest dark:hover:text-lime-200" href="#faq">Pertanyaan umum</a>
+        </div>
+      </div>
+      <div>
+        <p class="text-[9px] font-extrabold uppercase tracking-[.2em] text-ink-ghost">Badan usaha</p>
+        <p class="mt-3 text-xs font-semibold leading-6 text-ink-muted dark:text-fg-subtle">Miselia Perkasa<br>Mushroom</p>
+      </div>
+    </div>
+    <div class="border-t border-fern/10 dark:border-white/10">
+      <div class="mx-auto flex max-w-7xl flex-col gap-2 px-5 py-6 text-[11px] text-ink-ghost sm:flex-row sm:items-center sm:justify-between lg:px-8">
+        <p>© {% now "Y" %} MP Mushroom · Miselia Perkasa Mushroom</p>
+        <p>Dibangun untuk pembudidaya yang menghitung, bukan menebak.</p>
+      </div>
+    </div>
+  </footer>
+</div>
+{% endblock %}

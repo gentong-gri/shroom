@@ -1,0 +1,11 @@
+{
+  "name": "shroomery",
+  "private": true,
+  "scripts": {
+    "build:css": "tailwindcss -i ./tenancy/static/tenancy/input.css -o ./tenancy/static/tenancy/app.css --minify",
+    "watch:css": "tailwindcss -i ./tenancy/static/tenancy/input.css -o ./tenancy/static/tenancy/app.css --watch"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.0"
+  }
+}

@@ -1,0 +1,27 @@
+{% extends 'tenancy/base.html' %}
+{% block title %}Pengguna Tenant · ShroomFlow{% endblock %}
+{% block content %}
+<div class="mb-6"><p class="text-xs text-fg-subtle">Workspace {{ tenant.name }}</p><h1 class="mt-1 text-2xl font-bold tracking-tight">Pengguna Tenant</h1><p class="mt-1 text-sm text-fg-muted">Kelola akun dan tingkat hak akses anggota tenant.</p></div>
+<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{% include 'tenancy/partials/metric.html' with label='Total anggota' value=metrics.total detail='Akun yang terdaftar pada tenant' icon='users' %}{% include 'tenancy/partials/metric.html' with label='Anggota aktif' value=metrics.active detail='Dapat mengakses workspace' icon='check' %}{% include 'tenancy/partials/metric.html' with label='Role tersedia' value=role_choices|length detail='Owner, admin, manager, operator, viewer' icon='layers' %}{% include 'tenancy/partials/metric.html' with label='Paket aktif' value=tenant.current_subscription.plan.name|default:'—' detail='Batas user mengikuti paket tenant' icon='sparkles' %}</section>
+<section class="mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10"><div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h2 class="text-sm font-semibold">Akses anggota</h2><p class="mt-1 text-xs text-fg-muted">Tambahkan pengguna baru atau perbarui role dan status akses.</p></div><a href="{% url 'member-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah pengguna</a></div></section>
+<section class="mt-7"><div class="mb-3"><h2 class="text-base font-bold">Daftar anggota</h2><p class="mt-1 text-xs text-fg-muted">Perubahan hak akses langsung berlaku untuk tenant ini.</p></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Pengguna</th><th>Email</th><th>Role</th><th>Status</th><th>Bergabung</th><th>Aksi</th></tr></thead><tbody>{% for membership in members %}
+<dialog id="member-modal-{{ membership.id }}" class="mp-form-dialog" aria-labelledby="member-modal-title-{{ membership.id }}">
+  <form method="post" action="{% url 'member-update' membership.id %}" class="mp-form-dialog__body">{% csrf_token %}
+    <div class="mp-form-dialog__header" data-modal-header><div><h2 id="member-modal-title-{{ membership.id }}" class="text-lg font-bold">Ubah akses {{ membership.user.get_full_name|default:membership.user.username }}</h2><p class="mt-1 text-sm text-fg-muted">Perubahan langsung berlaku untuk tenant ini.</p></div><button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>
+    <div class="grid gap-4">
+      <div>
+        <label for="member-role-{{ membership.id }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Role</label>
+        <select id="member-role-{{ membership.id }}" name="role" class="form-field">{% for value,label in role_choices %}<option value="{{ value }}" {% if membership.role == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      </div>
+      <div>
+        <label for="member-status-{{ membership.id }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Status</label>
+        <select id="member-status-{{ membership.id }}" name="is_active" class="form-field"><option value="1" {% if membership.is_active %}selected{% endif %}>Aktif</option><option value="0" {% if not membership.is_active %}selected{% endif %}>Nonaktif</option></select>
+      </div>
+    </div>
+    <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Simpan</button></div>
+  </form>
+</dialog>
+
+<tr><td><div class="font-semibold">{{ membership.user.get_full_name|default:membership.user.username }}</div><div class="text-[11px] text-fg-subtle">@{{ membership.user.username }}</div></td><td>{{ membership.user.email|default:'—' }}</td><td>{{ membership.get_role_display }}</td><td>{% if membership.is_active %}<span class="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700">Aktif</span>{% else %}<span class="rounded-full bg-surface-muted px-2 py-1 text-[10px] font-semibold text-fg-muted">Nonaktif</span>{% endif %}</td><td>{{ membership.joined_at|date:'d M Y' }}</td><td><button type="button" class="btn-secondary py-1.5 text-xs" data-modal-open="member-modal-{{ membership.id }}">Ubah</button></td></tr>{% empty %}<tr><td colspan="6" class="py-12 text-center text-fg-subtle">Belum ada pengguna dalam tenant ini.</td></tr>{% endfor %}</tbody></table>{% include 'tenancy/partials/pagination.html' %}</div></section>
+<footer class="mt-8 flex justify-between border-t border-line pt-4 text-[11px] text-fg-subtle"><span>© {% now 'Y' %} ShroomFlow · Administrasi akses</span><span>{{ tenant.name }}</span></footer>
+{% endblock %}

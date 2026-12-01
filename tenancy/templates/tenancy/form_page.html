@@ -1,0 +1,15 @@
+{% extends 'tenancy/base.html' %}
+{% block title %}{{ page_title }} · MP Mushroom{% endblock %}
+{% block content %}
+<div class="mb-6"><p class="text-xs text-fg-subtle">{% for crumb in breadcrumbs %}{% if not forloop.first %} / {% endif %}{{ crumb }}{% endfor %}</p><h1 class="mt-1 text-2xl font-bold tracking-tight">{{ page_title }}</h1><p class="mt-1 text-sm text-fg-muted">Form operasional dibuka dalam modal agar konteks halaman tetap jelas.</p></div>
+<dialog id="operational-form-modal" class="mp-form-dialog" aria-labelledby="operational-form-title">
+  <form method="post" class="mp-form-dialog__body" novalidate>{% csrf_token %}
+    <div class="mp-form-dialog__header" data-modal-header><div><h2 id="operational-form-title" class="text-lg font-bold">{{ page_title }}</h2><p class="mt-1 text-sm text-fg-muted">Lengkapi informasi berikut untuk melanjutkan.</p></div><a href="javascript:history.back()" class="mp-form-dialog__close" aria-label="Tutup formulir">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</a></div>
+    {% if form.non_field_errors %}<div class="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="grid gap-5 sm:grid-cols-2">{% for field in form %}<div class="{% if field.name == 'address' %}sm:col-span-2{% endif %}"><label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-rose-500"> *</span>{% endif %}</label>{{ field }}{% if field.help_text %}<p class="mt-1 text-[11px] text-fg-subtle">{{ field.help_text|safe }}</p>{% endif %}{% for error in field.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}</div>{% endfor %}</div>
+    <div class="mp-form-dialog__footer flex items-center justify-between"><a href="javascript:history.back()" class="btn-secondary">Batal</a><button type="submit" class="btn-primary">{{ submit_label|default:'Simpan' }} <span>{% include 'tenancy/partials/icon.html' with name='chevron-right' size='h-4 w-4' %}</span></button></div>
+  </form>
+</dialog>
+<script>document.getElementById('operational-form-modal')?.showModal()</script>
+<footer class="mt-8 border-t border-line pt-4 text-[11px] text-fg-subtle">© {% now 'Y' %} MP Mushroom · Data dikelola dengan aman per tenant</footer>
+{% endblock %}

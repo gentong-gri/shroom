@@ -1,0 +1,56 @@
+# ShroomFlow — manajemen budidaya jamur tiram
+
+Fondasi aplikasi multi-tenant dengan Django: UI web server-rendered, endpoint REST untuk aplikasi Android Kotlin, TailwindCSS, AlpineJS, HTMX, dan Cleave-Zen untuk pemformatan angka.
+
+## Jalankan lokal (SQLite)
+
+```bash
+python -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py seed_catalog
+python manage.py createsuperuser
+python manage.py runserver
+```
+
+UI tersedia di `http://127.0.0.1:8000/`; registrasi publik di `/register/`, login di `/accounts/login/`, dan tinjauan registrasi oleh Admin Platform di `/platform/tenants/`. Registrant menentukan password sendiri; akun pemilik menjadi anggota tenant berstatus Menunggu dan tidak mendapat akses workspace/API sampai admin menyetujui serta memilih paket. Admin dapat menyetujui, menangguhkan, menolak, atau mengarsipkan tenant. Django Admin untuk konfigurasi katalog dan paket tersedia di `/django-admin/`.
+
+### Verifikasi email registrant
+
+Untuk mode saat ini, persetujuan admin menjadi gerbang utama dan `REGISTRATION_EMAIL_VERIFICATION_REQUIRED=0` (default). Dukungan verifikasi email telah disiapkan melalui tautan bertanda tangan yang kedaluwarsa, endpoint verifikasi, dan kirim ulang tautan. Sebelum produksi, putuskan apakah verifikasi email akan diwajibkan (`REGISTRATION_EMAIL_VERIFICATION_REQUIRED=1`), pilih dan konfigurasi provider/SMTP tepercaya (`DJANGO_EMAIL_BACKEND`, `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_USER`, `DJANGO_EMAIL_PASSWORD`, `DJANGO_EMAIL_USE_TLS`, `DJANGO_DEFAULT_FROM_EMAIL`), masa berlaku tautan (`REGISTRATION_EMAIL_VERIFICATION_MAX_AGE`, default 86400 detik), serta kebijakan pemulihan dan pengiriman ulang. Jangan mewajibkan verifikasi di produksi sebelum pengiriman email keluar benar-benar dikonfigurasi dan diuji; ketika diwajibkan, backend email default produksi adalah SMTP dan approval ditolak sampai email pemilik terverifikasi. Pengaturan tersebut adalah catatan keputusan produksi dan belum terhubung ke provider email eksternal tertentu.
+
+## Produksi MariaDB
+
+Instal dependensi yang sama, lalu set environment:
+
+```bash
+DB_ENGINE=mariadb
+DB_NAME=shroom
+DB_USER=shroom
+DB_PASSWORD='...'
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DJANGO_SECRET_KEY='...'
+DJANGO_DEBUG=0
+DJANGO_ALLOWED_HOSTS=app.example.com
+DJANGO_SECURE_SSL_REDIRECT=1
+DJANGO_SECURE_HSTS_SECONDS=31536000
+```
+
+Jika TLS diterminasi di reverse proxy, set `DJANGO_SECURE_PROXY_SSL_HEADER=1` hanya bila proxy tepercaya menghapus nilai `X-Forwarded-Proto` dari request masuk dan menetapkannya sendiri. Jalankan `python manage.py migrate` sebelum start server. Jangan memakai SQLite untuk multi-process produksi.
+
+## API Android
+
+- `POST /api/auth/token/` — memperoleh DRF token dari kredensial Django.
+- `GET /api/tenant/` — tenant dan role aktif.
+- `GET/POST /api/materials/` — daftar / tambah material tenant.
+- `GET/PUT/PATCH/DELETE /api/materials/{id}/` — pengelolaan material; delete bersifat soft-disable.
+
+Sertakan `Authorization: Token <token>` untuk token auth dan `X-Tenant-ID: <id>` untuk memilih tenant secara eksplisit. Server tetap memeriksa membership; header tenant bukan bukti akses.
+
+## Batas skema saat ini
+
+Berkas `db/` adalah SQL kanonik PostgreSQL 16+, memuat RLS dan fitur PostgreSQL lain. Implementasi Django ini menggunakan ORM lintas SQLite/MariaDB untuk fondasi tenant, paket, fitur/add-on, membership, serta stok material. Domain budidaya lain dari skema kanonik belum dipindahkan dan harus diport bertahap; SQL PostgreSQL tersebut tidak dieksekusi oleh migrasi Django.
+
+TailwindCSS, AlpineJS, HTMX 2.0.11, dan Cleave-Zen dimuat dari CDN pada fondasi UI ini; HTMX menggunakan versi tetap dan Subresource Integrity (SRI). Untuk deployment produksi, pin versi dan gunakan asset build/self-host sesuai kebijakan deployment.

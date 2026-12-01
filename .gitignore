@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.sqlite3
+.venv/
+.env
+staticfiles/
+.preview-server.log
+.preview-server.pid
+
+# Dependensi & cache build
+node_modules/
+.pytest_cache/
+
+# Berkas lokal/rahasia
+cookies.txt
+*.log
+.opencode/

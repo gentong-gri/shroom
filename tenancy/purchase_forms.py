@@ -1,0 +1,73 @@
+from decimal import Decimal
+
+from django import forms
+from django.utils import timezone
+
+from .angka_fields import AngkaDecimalField, AngkaInput
+from .models import Material, TenantCustomer
+
+
+MAX_PURCHASE_LINES = 20
+
+
+class MaterialPurchaseForm(forms.Form):
+    purchase_date = forms.DateField(
+        label="Tanggal pembelian", initial=timezone.localdate,
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    supplier = forms.ModelChoiceField(label="Pemasok", queryset=TenantCustomer.objects.none(), required=False)
+    extra_cost = AngkaDecimalField(
+        label="Biaya tambahan pembelian", min_value=0, required=False,
+        max_digits=19, decimal_places=4,
+        widget=AngkaInput(attrs={"placeholder": "0"}, preset="rupiah"),
+        help_text="Dialokasikan ke baris bahan menurut proporsi nilai pembelian.",
+    )
+    note = forms.CharField(label="Catatan", required=False, max_length=240)
+
+    def __init__(self, *args, tenant=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "form-field"
+        self.tenant = tenant
+        self.fields["supplier"].queryset = TenantCustomer.objects.filter(
+            tenant=tenant, is_supplier=True, is_active=True,
+        ).select_related("customer") if tenant else TenantCustomer.objects.none()
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("extra_cost") is not None and cleaned["extra_cost"] < 0:
+            self.add_error("extra_cost", "Biaya tambahan tidak boleh negatif.")
+        cleaned["extra_cost"] = cleaned.get("extra_cost") or Decimal("0")
+        return cleaned
+
+
+class MaterialPurchaseLineForm(forms.Form):
+    material = forms.ModelChoiceField(label="Material", queryset=Material.objects.none(), required=False)
+    quantity = AngkaDecimalField(
+        label="Jumlah diterima", required=False, min_value=Decimal("0.0001"), max_digits=15,
+        decimal_places=4,
+        widget=AngkaInput(attrs={"placeholder": "0"}, preset="qty"),
+    )
+    unit_cost = AngkaDecimalField(
+        label="Harga aktual / satuan", required=False, min_value=0, max_digits=19, decimal_places=4,
+        widget=AngkaInput(attrs={"placeholder": "0"}, preset="rupiah"),
+    )
+
+    def __init__(self, *args, tenant=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "form-field"
+        self.fields["material"].queryset = Material.objects.filter(
+            tenant=tenant, is_active=True,
+        ).select_related("unit") if tenant else Material.objects.none()
+
+    def clean(self):
+        cleaned = super().clean()
+        for field_name in ("quantity", "unit_cost"):
+            value = cleaned.get(field_name)
+            if value is not None and ((field_name == "quantity" and value <= 0) or (field_name == "unit_cost" and value < 0)):
+                self.add_error(field_name, "Nilai harus sesuai batas yang ditentukan.")
+        values = [cleaned.get("material"), cleaned.get("quantity"), cleaned.get("unit_cost")]
+        if any(values) and not all(value is not None for value in values):
+            raise forms.ValidationError("Lengkapi material, jumlah, dan harga pada baris ini.")
+        return cleaned
