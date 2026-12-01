@@ -375,6 +375,11 @@ class MaterialForm(forms.ModelForm):
         max_digits=19, decimal_places=4,
         widget=AngkaInput(preset="rupiah"),
     )
+    quantity_per_baglog = AngkaDecimalField(
+        label="Jumlah per baglog", required=False, min_value=0,
+        max_digits=15, decimal_places=4,
+        widget=AngkaInput(preset="qty"),
+    )
     opening_stock = AngkaDecimalField(
         label="Jumlah Stock Awal", required=False, min_value=0,
         max_digits=15, decimal_places=4,
@@ -383,7 +388,7 @@ class MaterialForm(forms.ModelForm):
 
     class Meta:
         model = Material
-        fields = ["name", "kind", "unit", "material_use", "production_phase", "seed_variety", "opening_stock", "minimum_stock", "unit_price"]
+        fields = ["name", "kind", "unit", "material_use", "production_phase", "seed_variety", "follows_baglog_count", "quantity_per_baglog", "opening_stock", "minimum_stock", "unit_price"]
         widgets = {
             "minimum_stock": AngkaInput(preset="qty"),
             "unit_price": AngkaInput(preset="rupiah"),
@@ -404,6 +409,10 @@ class MaterialForm(forms.ModelForm):
         self.fields["seed_variety"].label = "Jenis jamur untuk bibit F2"
         self.fields["seed_variety"].required = False
         self.fields["seed_variety"].help_text = "Opsional. Jika dipilih, bibit akan terkunci pada alokasi jenis jamur tersebut di form Inokulasi."
+        self.fields["follows_baglog_count"].label = "Jumlah mengikuti baglog aktual"
+        self.fields["follows_baglog_count"].help_text = "Centang jika pemakaian bahan Logging ini dihitung otomatis dari Jumlah Baglog Aktual."
+        self.fields["quantity_per_baglog"].label = "Jumlah per baglog"
+        self.fields["quantity_per_baglog"].help_text = "Contoh: 1 untuk cincin, 0,005 kg untuk majun, atau 0,25 meter untuk tali."
         if tenant:
             self.fields["unit"].queryset = UnitOfMeasure.objects.filter(tenant=tenant, is_active=True)
             self.fields["material_use"].queryset = MaterialUse.objects.filter(tenant=tenant)
@@ -434,6 +443,24 @@ class MaterialForm(forms.ModelForm):
             self.add_error("production_phase", "Pilih satu fase untuk bahan yang digunakan dalam produksi.")
         if cleaned.get("production_phase") and not cleaned.get("material_use"):
             self.add_error("material_use", "Pilih pemakaian produksi untuk bahan yang memiliki fase.")
+        follows_baglog_count = cleaned.get("follows_baglog_count")
+        quantity_per_baglog = cleaned.get("quantity_per_baglog")
+        if follows_baglog_count:
+            if (
+                cleaned.get("kind") != Material.Kind.RAW
+                or not cleaned.get("material_use")
+                or cleaned["material_use"].code not in (MaterialUse.Kind.BAGLOG, MaterialUse.Kind.BOTH)
+                or not cleaned.get("production_phase")
+                or cleaned["production_phase"].code != MaterialPhase.Code.LOGGING
+            ):
+                self.add_error(
+                    "follows_baglog_count",
+                    "Aturan jumlah per baglog hanya berlaku untuk bahan baku Baglog/Keduanya pada fase Logging.",
+                )
+            if quantity_per_baglog is None or quantity_per_baglog <= 0:
+                self.add_error("quantity_per_baglog", "Isi jumlah per baglog lebih besar dari nol.")
+        elif quantity_per_baglog is None or quantity_per_baglog <= 0:
+            cleaned["quantity_per_baglog"] = Decimal("1")
         variety = cleaned.get("seed_variety")
         if variety and (
             cleaned.get("kind") != Material.Kind.RAW

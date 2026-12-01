@@ -93,6 +93,8 @@ def logging_home(request):
                 if hasattr(material, "balance") and material.balance.on_hand > 0
                 else material.unit_price
             ),
+            "follows_baglog_count": material.follows_baglog_count,
+            "quantity_per_baglog": str(material.quantity_per_baglog),
         }
         for material in materials
     ]
@@ -151,6 +153,7 @@ def logging_home(request):
         "modal_open": modal_open,
         "can_record_logging": can_record_logging,
         "material_picker_options": material_picker_options,
+        "auto_baglog_materials": [material.name for material in materials if material.follows_baglog_count],
         "initial_picker_rows": initial_rows,
         "available_batches": available_batches,
         "show_logging_form": can_record_logging and (bool(available_batches) or modal_open),

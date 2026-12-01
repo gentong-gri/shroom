@@ -6,6 +6,7 @@ from django.db import IntegrityError, transaction
 
 from core.machine_costing import estimate_machine_cost
 
+from .material_rules import baglog_quantity_for_material
 from .material_stock import post_material_movement
 from .models import (
     BaglogLogging,
@@ -61,7 +62,8 @@ def create_baglog_logging(*, tenant, user, process_date, mixing_batch_id, baglog
         if locked_material is None:
             raise ValueError("Bahan tidak tersedia untuk Logging tenant ini.")
         balance, _ = MaterialBalance.objects.select_for_update().get_or_create(material=locked_material)
-        quantity = Decimal(quantity)
+        auto_quantity = baglog_quantity_for_material(locked_material, baglog_count)
+        quantity = auto_quantity if auto_quantity is not None else Decimal(quantity)
         if quantity <= 0:
             raise ValueError("Jumlah bahan Logging harus lebih besar dari nol.")
         if balance.on_hand < quantity:

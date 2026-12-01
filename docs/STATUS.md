@@ -7,7 +7,7 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 
 ```bash
 python -m pytest                                # 9 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test      # 122 tes Django, 15–25 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 124 tes Django, 15–25 detik
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -15,7 +15,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-01
 
-- Suite Django: **122 tes, semua lulus** (18 detik dengan hasher cepat pada mesin ini).
+- Suite Django: **124 tes, semua lulus** (17 detik dengan hasher cepat pada mesin ini).
 - Suite core: **9 tes, semua lulus**.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.
@@ -79,6 +79,12 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Riwayat singkat
 
+- 2026-12-01: aturan pemakaian bahan Logging tidak lagi dikunci ke nama
+  "Cincin Baglog". Setiap bahan baku Logging dapat ditandai
+  `follows_baglog_count` dengan faktor `quantity_per_baglog` (mis. 1
+  cincin/baglog, 0,005 kg majun/baglog, atau 0,25 m tali/baglog); jumlah
+  dihitung ulang di server dan inputnya terkunci di UI. Migrasi data menandai
+  bahan Cincin Baglog lama secara otomatis. Jumlah tes Django menjadi 124.
 - 2026-12-01: Mixing mendukung mode manual tanpa resep dengan field estimasi
   jumlah baglog wajib; mode resep mengunci jumlah bahan non-acuan. Overhead
   mixer/press kini hanya membebankan mesin yang dipilih, dan bahan bakar

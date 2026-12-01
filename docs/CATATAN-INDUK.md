@@ -200,6 +200,12 @@ Prinsip biaya **[KEPUTUSAN]**:
     terpilih, overhead 0. Jumlah baglog tetap satu-satunya variabel.
 11. Bahan bakar steamer dicatat sebagai material `energy` dan masuk
     `material_cost` run Sterilisasi, bukan overhead mesin.
+12. Pada Logging, bahan baku fase Logging dapat ditandai
+    `follows_baglog_count` dengan faktor `quantity_per_baglog`. Jumlahnya
+    dihitung server dari Jumlah Baglog Aktual, bukan dari nama bahan; cincin,
+    majun, tali, atau bahan lain memakai aturan yang sama. Faktor per baglog
+    menangani satuan berbeda (mis. 0,005 kg majun/baglog atau 0,25 m
+    tali/baglog).
 
 ### Contoh angka emas
 

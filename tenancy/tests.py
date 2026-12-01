@@ -207,6 +207,31 @@ class TenantApplicationTests(TestCase):
         self.assertFalse(form.fields["production_phase"].required)
         self.assertNotIn(other_use, form.fields["material_use"].queryset)
 
+    def test_material_form_accepts_per_baglog_rule_only_for_logging_raw_material(self):
+        from .forms import MaterialForm
+
+        use = MaterialUse.objects.create(tenant=self.tenant, code="baglog", name="Baglog")
+        logging_phase = MaterialPhase.objects.create(tenant=self.tenant, code="logging", name="Logging")
+        mixing_phase = MaterialPhase.objects.create(tenant=self.tenant, code="mixing", name="Mixing")
+        data = {
+            "name": "Majun", "kind": Material.Kind.RAW, "unit": str(self.unit.pk),
+            "material_use": str(use.pk), "production_phase": str(logging_phase.pk),
+            "follows_baglog_count": "on", "quantity_per_baglog": "0,005",
+            "minimum_stock": "0", "unit_price": "0",
+        }
+        form = MaterialForm(data, tenant=self.tenant)
+        self.assertTrue(form.is_valid(), form.errors)
+        material = form.save(commit=False)
+        material.tenant = self.tenant
+        material.save()
+        self.assertTrue(material.follows_baglog_count)
+        self.assertEqual(material.quantity_per_baglog, Decimal("0.0050"))
+
+        invalid = {**data, "name": "Majun Salah Fase", "production_phase": str(mixing_phase.pk)}
+        form = MaterialForm(invalid, tenant=self.tenant)
+        self.assertFalse(form.is_valid())
+        self.assertIn("follows_baglog_count", form.errors)
+
     def test_material_seed_variety_mapping_is_tenant_scoped_and_inoculation_locks_match(self):
         from .inoculation_forms import InoculationRunForm
 
@@ -388,12 +413,15 @@ class TenantApplicationTests(TestCase):
         material = Material(
             tenant=self.tenant, name="Serbuk uji", unit=self.unit,
             minimum_stock=Decimal("1.2300"), unit_price=Decimal("1234.5000"),
+            quantity_per_baglog=Decimal("0.0050"),
         )
         material_form = MaterialForm(instance=material, tenant=self.tenant)
         self.assertIn('value="1,23"', str(material_form["minimum_stock"]))
         self.assertIn('data-angka="qty"', str(material_form["minimum_stock"]))
         self.assertIn('value="1.234,5"', str(material_form["unit_price"]))
         self.assertIn('data-angka="rupiah"', str(material_form["unit_price"]))
+        self.assertIn('value="0,005"', str(material_form["quantity_per_baglog"]))
+        self.assertIn('data-angka="qty"', str(material_form["quantity_per_baglog"]))
 
         plan_form = PlanForm(instance=Plan(monthly_price=Decimal("1234.00"), yearly_price=Decimal("0.00")))
         self.assertIn('value="1.234"', str(plan_form["monthly_price"]))
@@ -533,7 +561,7 @@ class TenantApplicationTests(TestCase):
         self.client.force_login(self.owner)
         form_response = self.client.get("/stock/materials/new/")
         self.assertEqual(form_response.status_code, 200)
-        self.assertEqual(list(form_response.context["form"].fields), ["name", "kind", "unit", "material_use", "production_phase", "seed_variety", "opening_stock", "minimum_stock", "unit_price"])
+        self.assertEqual(list(form_response.context["form"].fields), ["name", "kind", "unit", "material_use", "production_phase", "seed_variety", "follows_baglog_count", "quantity_per_baglog", "opening_stock", "minimum_stock", "unit_price"])
         self.assertContains(form_response, "Jumlah Stock Awal")
         self.assertNotContains(form_response, "Aktif")
         response = self.client.post("/stock/materials/new/", {
@@ -2186,6 +2214,78 @@ class TenantApplicationTests(TestCase):
         self.assertContains(history, batch.batch_number)
         self.assertContains(history, "Rp 4.000")
         self.assertContains(history, "Rp 82")
+
+    def test_logging_auto_baglog_materials_use_configured_factor(self):
+        from .logging_forms import BaglogLoggingForm
+
+        version, _ = self._make_mixing_recipe()
+        batch = MixingBatch.objects.create(
+            tenant=self.tenant, recipe_version=version, estimated_baglog_count=100,
+            total_cost=Decimal("1000"),
+        )
+        use = self.tenant.material_uses.get_or_create(code="baglog", defaults={"name": "Baglog"})[0]
+        phase = self.tenant.material_phases.get_or_create(code="logging", defaults={"name": "Logging"})[0]
+        majun = Material.objects.create(
+            tenant=self.tenant, name="Majun", kind=Material.Kind.RAW, unit=self.unit,
+            material_use=use, production_phase=phase,
+            follows_baglog_count=True, quantity_per_baglog=Decimal("0.005"),
+        )
+        tali = Material.objects.create(
+            tenant=self.tenant, name="Tali Pengikat", kind=Material.Kind.RAW, unit=self.unit,
+            material_use=use, production_phase=phase,
+            follows_baglog_count=True, quantity_per_baglog=Decimal("0.25"),
+        )
+        MaterialBalance.objects.create(
+            material=majun, on_hand=Decimal("100"), average_unit_cost=Decimal("100"),
+            inventory_value=Decimal("10000"),
+        )
+        MaterialBalance.objects.create(
+            material=tali, on_hand=Decimal("100"), average_unit_cost=Decimal("50"),
+            inventory_value=Decimal("5000"),
+        )
+
+        submitted = {
+            "action": "save_logging", "process_date": timezone.localdate().isoformat(),
+            "mixing_batch_id": str(batch.pk), "baglog_count": "40",
+            "material_id_1": str(majun.pk), "material_qty_1": "",
+            "material_id_2": str(tali.pk), "material_qty_2": "",
+        }
+        form = BaglogLoggingForm(submitted, tenant=self.tenant)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(
+            {material.pk: quantity for material, quantity in form.material_lines},
+            {majun.pk: Decimal("0.2000"), tali.pk: Decimal("10.0000")},
+        )
+
+        self.client.force_login(self.owner)
+        page = self.client.get("/production/baglog/logging/")
+        options = {item["id"]: item for item in page.context["material_picker_options"]}
+        self.assertTrue(options[majun.pk]["follows_baglog_count"])
+        self.assertEqual(options[majun.pk]["quantity_per_baglog"], "0.0050")
+        self.assertTrue(options[tali.pk]["follows_baglog_count"])
+        self.assertEqual(page.context["auto_baglog_materials"], ["Majun", "Tali Pengikat"])
+        self.assertContains(page, "Majun, Tali Pengikat")
+        self.assertContains(page, 'data-logging-auto-quantity="loggingQuantityLocked(row)', html=False)
+
+        response = self.client.post("/production/baglog/logging/", {
+            **submitted, "material_qty_1": "1", "material_qty_2": "2",
+        })
+        self.assertRedirects(response, "/production/baglog/logging/")
+        record = BaglogLogging.objects.get(tenant=self.tenant)
+        lines = {line.material_id: line for line in BaglogLoggingMaterial.objects.filter(logging=record)}
+        self.assertEqual(lines[majun.pk].quantity, Decimal("0.2000"))
+        self.assertEqual(lines[majun.pk].line_cost, Decimal("20.0000"))
+        self.assertEqual(lines[tali.pk].quantity, Decimal("10.0000"))
+        self.assertEqual(lines[tali.pk].line_cost, Decimal("500.0000"))
+        self.assertEqual(record.material_cost, Decimal("520.0000"))
+        self.assertEqual(record.cost_per_baglog, Decimal("13.0000"))
+        movements = {
+            movement.material_id: movement.quantity_delta
+            for movement in MaterialMovement.objects.filter(
+                kind=MaterialMovement.Kind.CONSUMPTION, note__contains=record.log_number,
+            )
+        }
+        self.assertEqual(movements, {majun.pk: Decimal("-0.2000"), tali.pk: Decimal("-10.0000")})
 
     def test_logging_rejects_insufficient_stock_without_partial_writes(self):
         version, _ = self._make_mixing_recipe()

@@ -577,7 +577,7 @@ document.addEventListener('alpine:init',()=>{
         if(recipe)this.recipeBaseLines=recipe.lines.map(line=>({materialId:String(line.material_id),quantity:String(line.quantity)}));
         this.$nextTick(()=>this.totalCost());
       }else if(this.loggingMode){
-        this.$nextTick(()=>this.updateLoggingCostPreview());
+        this.$nextTick(()=>{this.syncLoggingBaglogCount();this.totalCost()});
       }else if(this.sterilizationMode){
         this.$nextTick(()=>this.totalCost());
       }
@@ -599,6 +599,34 @@ document.addEventListener('alpine:init',()=>{
       return this.materials.filter(item=>!selected.includes(String(item.id))||String(item.id)===String(row.materialId));
     },
     unitFor(row){return this.materials.find(item=>String(item.id)===String(row.materialId))?.unit_code||''},
+    autoBaglogMaterial(row){
+      return this.materials.find(item=>String(item.id)===String(row.materialId)&&item.follows_baglog_count);
+    },
+    loggingQuantityLocked(row){return this.loggingMode&&Boolean(this.autoBaglogMaterial(row))},
+    syncLoggingBaglogCount(){
+      if(!this.loggingMode)return;
+      const root=this.$root.closest('#logging-batch-modal');
+      const raw=root?.querySelector('[name="baglog_count"]')?.value||'';
+      const parsed=window.Angka.parse(raw);
+      const count=parsed!==null&&/^\d+$/.test(parsed)?BigInt(parsed):null;
+      this.rows.forEach((row,index)=>{
+        const material=this.autoBaglogMaterial(row);
+        if(!material)return;
+        let quantity='';
+        if(count!==null){
+          const factor=this.toScaledInteger(material.quantity_per_baglog||'1',4);
+          if(factor>0n){
+            const scaled=count*factor;
+            const whole=scaled/10000n;
+            const fraction=(scaled%10000n).toString().padStart(4,'0').replace(/0+$/,'');
+            quantity=fraction?`${whole}.${fraction}`:whole.toString();
+          }
+        }
+        row.quantity=quantity;
+        const input=root?.querySelector(`[name="material_qty_${index+1}"]`);
+        if(input)input.value=quantity;
+      });
+    },
     rowCost(row){
       const material=this.materials.find(item=>String(item.id)===String(row.materialId));
       return material?window.Angka.multiplyRounded(row.quantity,material.unit_cost):0n;
@@ -882,7 +910,10 @@ document.addEventListener('alpine:init',()=>{
         const duplicates=this.rows.filter(item=>item!==row&&String(item.materialId)===String(row.materialId));
         if(duplicates.length)row.materialId='';
       }
-      if(this.loggingMode||this.sterilizationMode)this.totalCost();
+      if(this.loggingMode){
+        this.syncLoggingBaglogCount();
+        this.totalCost();
+      }else if(this.sterilizationMode)this.totalCost();
     }
   }));
 });

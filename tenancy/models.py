@@ -1,6 +1,7 @@
 import re
 import unicodedata
 import uuid
+from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -348,6 +349,17 @@ class Material(models.Model):
     material_use = models.ForeignKey(MaterialUse, null=True, blank=True, on_delete=models.PROTECT, related_name="materials")
     production_phase = models.ForeignKey(MaterialPhase, null=True, blank=True, on_delete=models.PROTECT, related_name="materials")
     seed_variety = models.ForeignKey(Variety, null=True, blank=True, on_delete=models.PROTECT, related_name="seed_materials")
+    follows_baglog_count = models.BooleanField(
+        default=False,
+        verbose_name="Jumlah mengikuti baglog aktual",
+        help_text="Hitung pemakaian bahan ini otomatis dari Jumlah Baglog Aktual pada Logging.",
+    )
+    quantity_per_baglog = models.DecimalField(
+        max_digits=15, decimal_places=4, default=1,
+        validators=[MinValueValidator(Decimal("0.0001"))],
+        verbose_name="Jumlah per baglog",
+        help_text="Faktor pemakaian per baglog. Contoh: 1 untuk cincin, 0,005 kg untuk majun, atau 0,25 meter untuk tali.",
+    )
     minimum_stock = models.DecimalField(max_digits=15, decimal_places=4, default=0, validators=[MinValueValidator(0)])
     unit_price = models.DecimalField(max_digits=19, decimal_places=4, default=0, validators=[MinValueValidator(0)])
     is_active = models.BooleanField(default=True)
@@ -380,6 +392,16 @@ class Material(models.Model):
                 or self.production_phase.code != MaterialPhase.Code.INOCULATION
             ):
                 raise ValueError("Jenis jamur hanya dapat ditetapkan pada bahan baku bibit fase Inokulasi.")
+        if self.follows_baglog_count:
+            if (
+                self.kind != self.Kind.RAW or not self.material_use_id
+                or self.material_use.code not in (MaterialUse.Kind.BAGLOG, MaterialUse.Kind.BOTH)
+                or not self.production_phase_id
+                or self.production_phase.code != MaterialPhase.Code.LOGGING
+            ):
+                raise ValueError("Aturan jumlah per baglog hanya berlaku untuk bahan baku fase Logging.")
+            if self.quantity_per_baglog is None or Decimal(self.quantity_per_baglog) < Decimal("0.0001"):
+                raise ValueError("Jumlah per baglog harus minimal 0,0001.")
         super().save(*args, **kwargs)
 
     @property

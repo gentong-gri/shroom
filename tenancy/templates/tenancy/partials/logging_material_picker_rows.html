@@ -12,7 +12,7 @@
           <option value="">Pilih bahan Logging…</option>
           <template x-for="material in optionsFor(row)" :key="material.id"><option :value="String(material.id)" x-text="material.name"></option></template>
         </select>
-        <input class="form-field min-w-0" type="text" inputmode="decimal" data-angka="qty" :name="'material_qty_' + (index + 1)" placeholder="0" :value="row.quantity" @input="recalculate(row,$event.target.value)" @angka:input="recalculate(row,$event.target.value)" required :aria-invalid="row.quantityError ? 'true' : null" :aria-describedby="row.quantityError ? 'logging-qty-error-' + index : null">
+        <input class="form-field min-w-0" type="text" inputmode="decimal" data-angka="qty" :name="'material_qty_' + (index + 1)" placeholder="0" :value="row.quantity" @input="recalculate(row,$event.target.value)" @angka:input="recalculate(row,$event.target.value)" :readonly="loggingQuantityLocked(row)" :data-logging-auto-quantity="loggingQuantityLocked(row) ? 'true' : 'false'" :class="loggingQuantityLocked(row) ? 'qty-locked' : ''" :aria-readonly="loggingQuantityLocked(row) ? 'true' : 'false'" :tabindex="loggingQuantityLocked(row) ? -1 : 0" :title="loggingQuantityLocked(row) ? 'Jumlah mengikuti Jumlah Baglog Aktual sesuai faktor per baglog.' : null" required :aria-invalid="row.quantityError ? 'true' : null" :aria-describedby="row.quantityError ? 'logging-qty-error-' + index : null">
       </div>
       <div class="grid grid-cols-3 items-center gap-2">
         <span class="truncate text-sm text-fg-muted" x-text="unitFor(row) || '—'"></span>

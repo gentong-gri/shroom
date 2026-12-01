@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from .angka_fields import AngkaDecimalField, AngkaInput
 from .material_filters import logging_materials
+from .material_rules import baglog_quantity_for_material
 from .models import BaglogLogging, MixingBatch
 
 
@@ -72,6 +73,7 @@ class BaglogLoggingForm(forms.Form):
         if batch_id and batch is None:
             self.add_error("mixing_batch_id", "Hasil Mixing tidak tersedia atau sudah dicatat Logging.")
         cleaned["mixing_batch"] = batch
+        baglog_count = cleaned.get("baglog_count")
 
         submitted = {}
         for key in self.data:
@@ -90,6 +92,13 @@ class BaglogLoggingForm(forms.Form):
             if material is None:
                 self.add_error(key, "Bahan tidak tersedia untuk fase Logging tenant ini.")
                 continue
+            if material.pk in submitted:
+                self.add_error(key, "Setiap bahan hanya boleh dipilih satu kali.")
+                continue
+            auto_quantity = baglog_quantity_for_material(material, baglog_count) if isinstance(baglog_count, int) else None
+            if auto_quantity is not None:
+                submitted[material.pk] = (material, auto_quantity)
+                continue
             if not raw_quantity:
                 self.add_error(f"material_qty_{index}", "Jumlah bahan wajib diisi.")
                 continue
@@ -97,9 +106,6 @@ class BaglogLoggingForm(forms.Form):
                 quantity = AngkaDecimalField(max_digits=15, decimal_places=4, min_value=Decimal("0.0001")).clean(raw_quantity)
             except forms.ValidationError as error:
                 self.add_error(f"material_qty_{index}", error)
-                continue
-            if material.pk in submitted:
-                self.add_error(key, "Setiap bahan hanya boleh dipilih satu kali.")
                 continue
             submitted[material.pk] = (material, quantity)
         self.material_lines = list(submitted.values())
