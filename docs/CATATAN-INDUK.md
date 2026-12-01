@@ -221,8 +221,12 @@ Prinsip biaya **[KEPUTUSAN]**:
     administrasi, dan lain-lain. Listrik mesin tidak boleh dimasukkan lagi
     karena sudah dihitung pada run produksi. Tutup bulan dilakukan owner,
     memerlukan minimal satu item dan satu Logging, lalu membagi pool ke qty
-    Logging. Periode `final` mengunci item dan Logging bulan itu; tidak ada
-    reopen pada v1. True-up/late cost belum diimplementasikan.
+    Logging. Sebelum tutup, HPP memakai tarif final terakhir sebagai
+    provisional; bulan pertama memakai 0. Saat tutup, selisih pool final
+    terhadap provisional disimpan sebagai true-up per periode dan per
+    Logging. HPP final memakai nominal aktual, bukan provisional ditambah
+    true-up. Periode `final` mengunci item dan Logging bulan itu; tidak ada
+    reopen pada v1. Ledger late cost/penyesuaian nilai stok belum ada.
 
 ### Contoh angka emas
 
@@ -372,7 +376,7 @@ Superadmin tetap bisa membuka Django Admin lewat menu.
 | M1–M2 alur lot & layar produksi | selesai |
 | M3 bahan/resep/overhead | selesai, divalidasi dogfooding |
 | M4 bibit F0/F1/F2 | backend + UI selesai |
-| M5 panen/penjualan/laporan | sebagian; laporan HPP, input draft overhead, dan tutup bulan overhead selesai; true-up belum |
+| M5 panen/penjualan/laporan | sebagian; laporan HPP, input draft overhead, tutup bulan, tarif provisional, dan snapshot true-up HPP selesai; ledger late cost belum |
 | M5b portal & pesanan | sebagian |
 | M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
 | M5c kepegawaian, absensi, payroll | belum; desain & keputusan tercatat |

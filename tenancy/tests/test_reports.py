@@ -33,6 +33,7 @@ class HppReportTests(_TenantApplicationTestCase):
         self.assertEqual(response.context["summary"].total_cost, Decimal("100000"))
         self.assertEqual(response.context["summary"].cost_per_baglog, Decimal("1000"))
         self.assertEqual(response.context["rows"][0].source_cost, Decimal("100000"))
+        self.assertEqual(response.context["rows"][0].overhead_cost, Decimal("0"))
 
     def test_final_overhead_is_added_to_lot_hpp(self):
         _, allocation, _ = self._make_ready_baglog_stock(
@@ -77,6 +78,46 @@ class HppReportTests(_TenantApplicationTestCase):
         lots = load_workbook(BytesIO(excel.content))["HPP Lot"]
         self.assertEqual(lots["K6"].value, 100000)
         self.assertEqual(lots["L6"].value, 200000)
+
+    def test_provisional_overhead_uses_latest_final_rate_until_closed(self):
+        _, allocation, _ = self._make_ready_baglog_stock(
+            count=100, process_date=date(2026, 12, 10),
+        )
+        logging = self._make_logging_lot(
+            number="LOG-PROV", baglog_count=100, mixing_cost="100000",
+            logging_cost="100000", process_date=date(2026, 12, 10),
+        )
+        SterilizationInput.objects.create(
+            run=allocation.run.source_run, logging=logging,
+            loaded_count=100, reject_count=0, good_count=100,
+            source_cost_per_baglog=Decimal("1000"),
+            input_cost=Decimal("100000"),
+        )
+        ProductionOverheadPeriod.objects.create(
+            tenant=self.tenant, period=date(2026, 10, 1),
+            status=ProductionOverheadPeriod.Status.FINAL,
+            baglog_count=100, total_cost=Decimal("100000"),
+            rate_per_baglog=Decimal("1000"), finalized_by=self.owner,
+        )
+        period = ProductionOverheadPeriod.objects.create(
+            tenant=self.tenant, period=date(2026, 12, 1),
+        )
+        ProductionOverheadItem.objects.create(
+            tenant=self.tenant, period=period, category=ProductionOverheadItem.Category.RENT,
+            description="Sewa Desember", amount=Decimal("150000"), created_by=self.owner,
+        )
+        self.client.force_login(self.owner)
+
+        before = self.client.get(self.report_url, {"month": "2026-12"})
+        self.assertEqual(before.context["rows"][0].overhead_cost, Decimal("100000.0000"))
+        self.assertEqual(before.context["rows"][0].total_cost, Decimal("200000.0000"))
+        self.assertContains(before, "provisional")
+
+        self.client.post(reverse("production-overhead-close"), {"month": "2026-12"})
+        after = self.client.get(self.report_url, {"month": "2026-12"})
+        self.assertEqual(after.context["rows"][0].overhead_cost, Decimal("150000.0000"))
+        self.assertEqual(after.context["rows"][0].total_cost, Decimal("250000.0000"))
+        self.assertEqual(after.context["summary"].cost_per_baglog, Decimal("2500.0000"))
 
     def test_monthly_average_is_weighted_by_good_baglogs(self):
         _, allocation, _ = self._make_ready_baglog_stock(

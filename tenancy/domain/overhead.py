@@ -91,13 +91,30 @@ def _month_loggings(tenant, month_start):
     )
 
 
+def previous_final_period(tenant, month_start):
+    """Periode final terakhir sebelum bulan terkait, bila ada."""
+    return ProductionOverheadPeriod.objects.filter(
+        tenant=tenant, period__lt=month_start,
+        status=ProductionOverheadPeriod.Status.FINAL,
+    ).order_by("-period").first()
+
+
+def provisional_overhead_amount(logging, rate):
+    """Overhead provisional satu Logging dari tarif final terakhir."""
+    if not rate:
+        return ZERO
+    return (Decimal(logging.baglog_count) * rate).quantize(
+        MONEY_PLACES, rounding=ROUND_HALF_UP,
+    )
+
+
 def _rate(total, baglog_count):
     if not baglog_count:
         return ZERO
     return (total / Decimal(baglog_count)).quantize(RATE_PLACES, rounding=ROUND_HALF_UP)
 
 
-def _allocation_rows(loggings, total):
+def _allocation_rows(loggings, total, provisional_rate=ZERO):
     """Bagi pool proporsional dengan residu pembulatan di Logging terakhir."""
     if not loggings:
         return []
@@ -117,7 +134,13 @@ def _allocation_rows(loggings, total):
             ).quantize(MONEY_PLACES, rounding=ROUND_HALF_UP)
             amount = cumulative - allocated
             allocated = cumulative
-        rows.append({"logging": logging, "amount": amount})
+        provisional_amount = provisional_overhead_amount(logging, provisional_rate)
+        rows.append({
+            "logging": logging,
+            "amount": amount,
+            "provisional_amount": provisional_amount,
+            "true_up_amount": amount - provisional_amount,
+        })
     return rows
 
 
@@ -126,6 +149,9 @@ def overhead_close_preview(tenant, month_start):
     period = ProductionOverheadPeriod.objects.filter(
         tenant=tenant, period=month_start,
     ).first()
+    previous_period = previous_final_period(tenant, month_start)
+    previous_rate = previous_period.rate_per_baglog if previous_period else ZERO
+
     if period and period.status == ProductionOverheadPeriod.Status.FINAL:
         allocations = list(
             period.allocations.select_related("logging").order_by(
@@ -138,8 +164,17 @@ def overhead_close_preview(tenant, month_start):
             "total": period.total_cost,
             "baglog_count": period.baglog_count,
             "rate": period.rate_per_baglog,
+            "previous_period": previous_period,
+            "previous_rate": period.provisional_rate_per_baglog,
+            "provisional_total": period.provisional_total,
+            "true_up_total": period.true_up_total,
             "rows": [
-                {"logging": allocation.logging, "amount": allocation.amount}
+                {
+                    "logging": allocation.logging,
+                    "amount": allocation.amount,
+                    "provisional_amount": allocation.provisional_amount,
+                    "true_up_amount": allocation.true_up_amount,
+                }
                 for allocation in allocations
             ],
             "can_close": False,
@@ -150,6 +185,8 @@ def overhead_close_preview(tenant, month_start):
     total = sum((item.amount for item in items), ZERO)
     loggings = _month_loggings(tenant, month_start)
     baglog_count = sum(logging.baglog_count for logging in loggings)
+    rows = _allocation_rows(loggings, total, previous_rate)
+    provisional_total = sum((row["provisional_amount"] for row in rows), ZERO)
     reason = ""
     if not items:
         reason = "Belum ada item overhead pada bulan ini."
@@ -161,7 +198,11 @@ def overhead_close_preview(tenant, month_start):
         "total": total,
         "baglog_count": baglog_count,
         "rate": _rate(total, baglog_count),
-        "rows": _allocation_rows(loggings, total),
+        "previous_period": previous_period,
+        "previous_rate": previous_rate,
+        "provisional_total": provisional_total,
+        "true_up_total": total - provisional_total,
+        "rows": rows,
         "can_close": bool(items and loggings and total > 0),
         "reason": reason,
     }
@@ -196,15 +237,23 @@ def close_overhead_month(*, tenant, user, month_start):
 
         baglog_count = sum(logging.baglog_count for logging in loggings)
         rate = _rate(total, baglog_count)
-        rows = _allocation_rows(loggings, total)
+        previous_period = previous_final_period(tenant, month_start)
+        provisional_rate = previous_period.rate_per_baglog if previous_period else ZERO
+        rows = _allocation_rows(loggings, total, provisional_rate)
+        provisional_total = sum((row["provisional_amount"] for row in rows), ZERO)
+        true_up_total = total - provisional_total
         period.status = ProductionOverheadPeriod.Status.FINAL
         period.baglog_count = baglog_count
         period.total_cost = total
         period.rate_per_baglog = rate
+        period.provisional_rate_per_baglog = provisional_rate
+        period.provisional_total = provisional_total
+        period.true_up_total = true_up_total
         period.finalized_by = user
         period.finalized_at = timezone.now()
         period.save(update_fields=[
             "status", "baglog_count", "total_cost", "rate_per_baglog",
+            "provisional_rate_per_baglog", "provisional_total", "true_up_total",
             "finalized_by", "finalized_at", "updated_at",
         ])
         for row in rows:
@@ -215,6 +264,9 @@ def close_overhead_month(*, tenant, user, month_start):
                 baglog_count=row["logging"].baglog_count,
                 rate_per_baglog=rate,
                 amount=row["amount"],
+                provisional_rate_per_baglog=provisional_rate,
+                provisional_amount=row["provisional_amount"],
+                true_up_amount=row["true_up_amount"],
                 created_by=user,
             )
     return period

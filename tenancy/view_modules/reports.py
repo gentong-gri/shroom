@@ -21,8 +21,9 @@ REPORT_ROLES = (Membership.Role.OWNER, Membership.Role.ADMIN, Membership.Role.MA
 FORBIDDEN_MESSAGE = "Fitur Laporan HPP belum aktif untuk tenant ini."
 REPORT_NOTE = (
     "HPP per lot adalah snapshot biaya saat Inokulasi selesai ditambah "
-    "alokasi overhead produksi bila periodenya sudah final. Tenaga kerja "
-    "manual dan biaya setelah Inokulasi belum termasuk."
+    "alokasi overhead produksi final; bila periode belum final, dipakai "
+    "tarif final terakhir sebagai provisional. Tenaga kerja manual dan biaya "
+    "setelah Inokulasi belum termasuk."
 )
 
 

@@ -7,7 +7,7 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 
 ```bash
 python -m pytest                                # 16 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test      # 165 tes (termasuk 16 tes core), sekitar 25 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 169 tes (termasuk 16 tes core), sekitar 25 detik
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -15,7 +15,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-01
 
-- Suite Django penuh: **165 tes, semua lulus** (sekitar 25 detik dengan hasher cepat pada mesin ini; termasuk 16 tes core, 5 di antaranya mesin).
+- Suite Django penuh: **169 tes, semua lulus** (sekitar 25 detik dengan hasher cepat pada mesin ini; termasuk 16 tes core, 5 di antaranya mesin).
 - Suite core via pytest: **16 tes, semua lulus**.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.
@@ -34,7 +34,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 | M1–M2 alur lot & layar produksi | selesai |
 | M3 bahan/resep/overhead | selesai, divalidasi dogfooding |
 | M4 bibit F0/F1/F2 | backend + UI selesai |
-| M5 panen/penjualan/laporan | sebagian; laporan HPP per lot (HTML/PDF/Excel), input draft overhead, dan tutup bulan overhead selesai; true-up belum |
+| M5 panen/penjualan/laporan | sebagian; laporan HPP per lot (HTML/PDF/Excel), input draft overhead, tutup bulan, tarif provisional, dan snapshot true-up HPP selesai; ledger late cost belum |
 | M5b portal & pesanan | sebagian |
 | M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
 | M7 aplikasi Android native & QR | belum; API baru sebagian |
@@ -75,13 +75,21 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 ## Langkah terdekat
 
 1. Fase 1 sisa: push, buka PR, aktifkan branch protection + CI wajib.
-2. Fase 3: selesaikan pembayaran pembelian dan true-up/late cost HPP (tutup bulan overhead sudah ada).
+2. Fase 3: selesaikan pembayaran pembelian dan ledger late cost/penyesuaian nilai stok (tutup bulan dan true-up HPP sudah ada).
 3. Fase 4: PostgreSQL, backup, dan monitoring.
 4. Fase 5: kepegawaian, absensi BYOD, dan payroll; uji protokol mesin lebih
    awal agar lead time tidak menahan fase ini.
 5. Fase 8: lengkapi REST API untuk aplikasi Android native (Kotlin).
 
 ## Riwayat singkat
+
+- 2026-12-01: **Tarif provisional dan true-up HPP**. Sebelum tutup bulan,
+  HPP memakai tarif final terakhir sebelum bulan (bulan pertama 0). Saat
+  tutup, periode menyimpan tarif/total provisional dan true-up; tiap alokasi
+  Logging menyimpan nominal provisional dan true-up. HPP final memakai nominal
+  aktual, bukan provisional ditambah true-up. Halaman overhead menampilkan
+  metrik dan rincian provisional/true-up. Ledger late cost dan penyesuaian
+  nilai stok belum ada. Migrasi 0047; 4 tes baru, total 169 tes Django.
 
 - 2026-12-01: **Overhead Produksi** di `/production/overhead/`
   (owner/admin, fitur `production-overhead`) mencakup input item draft per
@@ -92,8 +100,8 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
   Logging terakhir, lalu mengunci periode dan Logging bulan itu. Snapshot
   alokasi disimpan di `ProductionOverheadAllocation`; laporan HPP menambahkan
   porsi overhead lewat Logging sumber tanpa mengubah snapshot Inokulasi.
-  True-up dan reopening belum ada. Migrasi 0046; 5 tes baru, total 165 tes
-  Django.
+  Saat itu true-up dan reopening belum ada. Migrasi 0046; 5 tes baru, total
+  165 tes Django.
 
 - 2026-12-01: laporan HPP read-only ditambahkan di `/reports/hpp/` dengan
   filter bulan, rincian biaya per lot, rekap 12 bulan dalam tab aksesibel,
