@@ -213,7 +213,7 @@ class UiAndFormattingTests(_TenantApplicationTestCase):
         self.assertNotContains(response, 'id="mixing-batch-modal"', html=False)
         navigation = response.context["nav_features"]
         baglog_menu = next(item for item in navigation if item["feature"].code == "production-baglog")
-        self.assertEqual([child["feature"].code for child in baglog_menu["children"]], ["mixing", "logging", "sterilization", "inoculation"])
+        self.assertEqual([child["feature"].code for child in baglog_menu["children"]], ["mixing", "logging", "sterilization", "inoculation", "hpp-report"])
         self.client.force_login(self.other_owner)
         self.assertEqual(self.client.get("/production/baglog/mixing/").status_code, 200)
         stranger = self.User.objects.create_user("mixing-stranger", password="SecurePass123!")

@@ -1,0 +1,94 @@
+{% extends 'tenancy/base.html' %}
+{% load number_format %}
+{% block title %}Laporan HPP · MP Mushroom{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+  <div>
+    <p class="text-xs text-fg-subtle">Produksi / Laporan</p>
+    <h1 class="mt-1 text-2xl font-bold tracking-tight">Laporan HPP</h1>
+    <p class="mt-1 text-sm text-fg-muted">Rekap snapshot HPP per lot Inokulasi dan rata-rata tertimbang per bulan.</p>
+  </div>
+  <div class="no-print flex flex-wrap gap-2">
+    <button type="button" class="btn-secondary" onclick="window.print()">Cetak</button>
+    <a href="{% url 'hpp-report-pdf' %}?month={{ month_value }}" class="btn-secondary">PDF</a>
+    <a href="{% url 'hpp-report-excel' %}?month={{ month_value }}" class="btn-primary">Excel</a>
+  </div>
+</div>
+
+<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+  {% include 'tenancy/partials/metric.html' with label='Total HPP bulan' value=summary.total_cost|rupiah detail=month_label icon='stock-value' %}
+  {% include 'tenancy/partials/metric.html' with label='HPP rata-rata/baglog' value=summary.cost_per_baglog|rupiah detail='Rata-rata tertimbang baglog baik' icon='receipt' %}
+  {% include 'tenancy/partials/metric.html' with label='Baglog baik' value=summary.good_count detail='Dari total baglog yang diinokulasi' icon='boxes' %}
+  {% include 'tenancy/partials/metric.html' with label='Reject (memo)' value=summary.reject_count detail=summary.reject_memo|rupiah icon='!' %}
+</section>
+
+<section class="no-print mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
+  <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+    <div>
+      <h2 class="text-sm font-semibold">Periode laporan</h2>
+      <p class="mt-1 text-xs text-fg-muted">Pilih bulan produksi Inokulasi yang ingin ditinjau.</p>
+    </div>
+    <form method="get" class="flex flex-wrap items-end gap-2">
+      <label class="text-xs font-medium" for="hpp-month">Bulan</label>
+      <input id="hpp-month" type="month" name="month" value="{{ month_value }}" class="form-field w-auto py-2">
+      <button class="btn-secondary">Tampilkan</button>
+      <a href="?month={{ current_month_value }}" class="btn-secondary">Bulan ini</a>
+    </form>
+  </div>
+</section>
+
+<section class="mt-7">
+  <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h2 class="text-base font-bold">HPP per lot — {{ month_label }}</h2>
+      <p class="mt-1 text-xs text-fg-muted">Biaya sumber, bibit, bahan pendukung, dan overhead mesin sesuai snapshot saat Inokulasi.</p>
+    </div>
+    <div class="no-print flex items-center gap-2 text-xs">
+      <a href="?month={{ previous_month_value }}" class="btn-secondary py-1.5">← Bulan lalu</a>
+      <a href="?month={{ next_month_value }}" class="btn-secondary py-1.5">Bulan depan →</a>
+    </div>
+  </div>
+  {% include 'tenancy/reports/_hpp_table.html' %}
+</section>
+
+<section class="mt-8">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Rekap 12 bulan</h2>
+    <p class="mt-1 text-xs text-fg-muted">Dihitung dari total HPP dibagi total baglog baik pada bulan tersebut.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Bulan</th><th class="text-right">Baglog baik</th><th class="text-right">Reject</th><th class="text-right">Total HPP</th><th class="text-right">HPP/Baglog</th></tr></thead>
+      <tbody>
+        {% for month in months %}
+          <tr>
+            <td class="font-medium">{{ month.label }}</td>
+            <td class="text-right">{{ month.totals.good_count|angka_ringkas }}</td>
+            <td class="text-right">{{ month.totals.reject_count|angka_ringkas }}</td>
+            <td class="text-right whitespace-nowrap">{{ month.totals.total_cost|rupiah }}</td>
+            <td class="text-right">{{ month.totals.cost_per_baglog|rupiah }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="py-6 text-center text-sm text-fg-muted">Belum ada data HPP.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<p class="mt-5 text-xs text-fg-muted">{{ report_note }}</p>
+<p class="mt-1 text-[11px] text-fg-subtle">Dibuat {{ generated_at|date:"d M Y H:i" }} · {{ tenant.name }}</p>
+
+<style>
+@media print {
+  .app-sidebar, header, .no-print, #toast-host { display: none !important; }
+  .app-content { margin-left: 0 !important; }
+  main { max-width: none !important; padding: 0 !important; }
+  .table-wrap { overflow: visible !important; }
+  .hpp-table { font-size: 10px !important; }
+  .hpp-table th, .hpp-table td { padding: 4px !important; }
+  body { background: #fff !important; }
+}
+@page { size: A4 landscape; margin: 10mm; }
+</style>
+{% endblock %}

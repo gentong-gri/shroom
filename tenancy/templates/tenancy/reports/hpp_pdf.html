@@ -1,0 +1,93 @@
+{% load number_format %}
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <title>Laporan HPP {{ month_label }} · {{ tenant.name }}</title>
+  <style>
+    @page {
+      size: A4 landscape;
+      margin: 10mm 9mm 12mm;
+      @bottom-right { content: "Halaman " counter(page) " dari " counter(pages); font-size: 7pt; color: #5c6b5f; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #16281d; font-family: "DejaVu Sans", Arial, sans-serif; font-size: 8pt; }
+    h1 { margin: 0; font-size: 16pt; letter-spacing: -0.02em; }
+    h2 { margin: 14pt 0 5pt; font-size: 10pt; }
+    p { margin: 2pt 0; }
+    .muted { color: #5c6b5f; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2pt solid #1d3a27; padding-bottom: 6pt; }
+    .brand { font-size: 8pt; font-weight: bold; letter-spacing: .12em; text-transform: uppercase; color: #1d3a27; }
+    .meta { text-align: right; color: #5c6b5f; }
+    .summary { display: flex; gap: 5pt; margin: 8pt 0; }
+    .summary div { flex: 1; border: .5pt solid #d8e3d4; background: #f4f7ef; padding: 5pt 6pt; }
+    .summary span { display: block; color: #5c6b5f; font-size: 6.5pt; text-transform: uppercase; letter-spacing: .05em; }
+    .summary strong { display: block; margin-top: 2pt; font-size: 10pt; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th, td { border: .5pt solid #d8e3d4; padding: 2.6pt 3pt; vertical-align: top; }
+    th { background: #e8efe2; font-size: 6.4pt; text-align: left; }
+    td { font-size: 6.6pt; }
+    tfoot td { background: #f4f7ef; font-weight: bold; }
+    thead { display: table-header-group; }
+    tr { page-break-inside: avoid; }
+    .text-right { text-align: right; }
+    .font-semibold { font-weight: bold; }
+    .whitespace-nowrap { white-space: nowrap; }
+    .note { margin-top: 8pt; padding-top: 5pt; border-top: .5pt solid #d8e3d4; font-size: 6.8pt; color: #5c6b5f; }
+    .hpp-table th:nth-child(1) { width: 7%; }
+    .hpp-table th:nth-child(2) { width: 13%; }
+    .hpp-table th:nth-child(3) { width: 10%; }
+    .hpp-table th:nth-child(4), .hpp-table th:nth-child(5), .hpp-table th:nth-child(6) { width: 5%; }
+    .hpp-table th:nth-child(7), .hpp-table th:nth-child(9), .hpp-table th:nth-child(10) { width: 9%; }
+    .hpp-table th:nth-child(8) { width: 7%; }
+    .hpp-table th:nth-child(11) { width: 10%; }
+    .hpp-table th:nth-child(12) { width: 8%; }
+    .hpp-table th:nth-child(13) { width: 9%; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="brand">MP Mushroom</div>
+      <h1>Laporan HPP Produksi</h1>
+      <p class="muted">{{ tenant.name }} · {{ month_label }}</p>
+    </div>
+    <div class="meta">
+      <p>Dibuat {{ generated_at|date:"d M Y H:i" }}</p>
+      <p>Snapshot biaya per lot Inokulasi</p>
+    </div>
+  </div>
+
+  <div class="summary">
+    <div><span>Total HPP</span><strong>{{ summary.total_cost|rupiah }}</strong></div>
+    <div><span>HPP rata-rata/baglog</span><strong>{{ summary.cost_per_baglog|rupiah }}</strong></div>
+    <div><span>Baglog baik</span><strong>{{ summary.good_count|angka_ringkas }}</strong></div>
+    <div><span>Reject</span><strong>{{ summary.reject_count|angka_ringkas }}</strong></div>
+    <div><span>Memo reject</span><strong>{{ summary.reject_memo|rupiah }}</strong></div>
+  </div>
+
+  <h2>HPP per lot</h2>
+  {% include "tenancy/reports/_hpp_table.html" %}
+
+  <h2>Rekap 12 bulan</h2>
+  <table>
+    <thead><tr><th>Bulan</th><th class="text-right">Baglog baik</th><th class="text-right">Reject</th><th class="text-right">Total HPP</th><th class="text-right">HPP/Baglog</th></tr></thead>
+    <tbody>
+      {% for month in months %}
+        <tr>
+          <td>{{ month.label }}</td>
+          <td class="text-right">{{ month.totals.good_count|angka_ringkas }}</td>
+          <td class="text-right">{{ month.totals.reject_count|angka_ringkas }}</td>
+          <td class="text-right">{{ month.totals.total_cost|rupiah }}</td>
+          <td class="text-right">{{ month.totals.cost_per_baglog|rupiah }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="note">
+    <p>{{ report_note }}</p>
+    <p>HPP per lot diambil dari snapshot Inokulasi; perubahan harga material setelahnya tidak mengubah laporan ini.</p>
+  </div>
+</body>
+</html>

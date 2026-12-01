@@ -335,6 +335,7 @@ overhead.
 | Produksi baglog | `/production/baglog/{mixing,logging,sterilization,inoculation}/` | sesuai fitur |
 | Stok/inkubasi/kumbung | `/production/baglog/{stock,incubation,kumbung}/` | sesuai fitur |
 | Penjualan baglog | `/production/baglog/sales/` | sesuai fitur |
+| Laporan HPP | `/reports/hpp/`, `/reports/hpp/pdf/`, `/reports/hpp/excel/` | owner/admin/manager, fitur `hpp-report` |
 | API | `/api/` | token |
 
 URL lama yang muncul di dokumen sebelumnya (`/dashboard/`, `/login/`,

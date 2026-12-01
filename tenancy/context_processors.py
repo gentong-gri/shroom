@@ -17,6 +17,7 @@ def _get_nav_features(request, tenant):
         "logging": "logging-home",
         "sterilization": "sterilization-home",
         "inoculation": "inoculation-home",
+        "hpp-report": "hpp-report",
     }
     features = Feature.objects.filter(is_active=True, parent__isnull=True).prefetch_related("children").order_by("sort_order", "name")
     nav_features = []

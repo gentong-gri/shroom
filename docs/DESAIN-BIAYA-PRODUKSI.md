@@ -1023,7 +1023,22 @@ Catatan implementasi:
 ### 15.6 Format angka
 
 Semua input uang memakai `AngkaInput`/`data-angka` dengan `preset="rupiah"`.
-Tampilan memakai filter `rp`. Tidak ada formatter lokal.
+Tampilan memakai filter `rupiah`. Tidak ada formatter lokal.
+
+### 15.7 Laporan HPP per lot (implementasi awal)
+
+- Rute `/reports/hpp/` menampilkan HPP per lot untuk satu bulan, dengan
+  filter `?month=YYYY-MM`, rekap 12 bulan, tombol cetak, PDF server-side, dan
+  Excel. PDF dan Excel memakai data yang sama dengan halaman.
+- Sumber angka adalah snapshot `InoculationAllocation`: biaya sumber
+  Sterilisasi, bibit, bahan pendukung, overhead mesin, total HPP, HPP per
+  baglog baik, dan memo reject. Harga material saat laporan dibuka tidak
+  dipakai untuk menghitung ulang.
+- Akses hanya owner/admin/manager dan memerlukan fitur `hpp-report`.
+- Cakupan ini **belum** memasukkan pool Overhead Produksi bulanan, tenaga
+  kerja, penyusutan, atau late cost. HPP yang tampil adalah HPP per lot yang
+  sudah tersimpan, bukan HPP final tutup bulan.
+- Laporan tidak mengubah data produksi maupun stok.
 
 ---
 

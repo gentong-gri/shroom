@@ -38,9 +38,10 @@ dibatasi; perubahan status tenant tercatat.
 ## Fase 3 — Fitur inti: pembelian dan laporan HPP (minggu 2–3)
 
 - Selesaikan alur pembelian: faktur → penerimaan → stok → pembayaran.
-- Laporan HPP per lot dan per bulan: halaman cetak, PDF server-side
-  (WeasyPrint dengan CSS khusus, bukan Tailwind), dan Excel.
-- Tutup bulan menampilkan HPP sementara vs final.
+- [x] Laporan HPP per lot dan per bulan: halaman cetak, PDF server-side
+  (WeasyPrint dengan CSS khusus, bukan Tailwind), dan Excel. Cakupan saat ini
+  snapshot biaya Inokulasi; pool overhead bulanan belum masuk.
+- [ ] Tutup bulan menampilkan HPP sementara vs final.
 
 **Kriteria keluar:** pemilik bisa menutup satu bulan dan mencetak HPP tanpa
 hitung manual; tes memakai angka hitung tangan.
