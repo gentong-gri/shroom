@@ -819,6 +819,12 @@ document.addEventListener('alpine:init',()=>{
       const estimate=(BigInt(recipe.standard_baglog_count)*quantity+base/2n)/base;
       return estimate>0n?estimate:1n;
     },
+    quantityLocked(row){
+      if(!this.batchMode||!this.recipeApplied)return false;
+      const recipe=this.selectedRecipe();
+      if(!recipe)return false;
+      return String(row.materialId)!==String(recipe.reference_material_id);
+    },
     recalculate(row,value){
       if(!row)return;
       row.quantity=value;
