@@ -28,6 +28,17 @@ class ProductionOverheadTests(_TenantApplicationTestCase):
             description=description, amount=Decimal(amount), created_by=self.owner,
         )
 
+    def _final_period(self, *, rate="1000", month=date(2026, 10, 1), tenant=None):
+        tenant = tenant or self.tenant
+        period = self._period(month, tenant=tenant)
+        period.status = ProductionOverheadPeriod.Status.FINAL
+        period.baglog_count = 100
+        period.total_cost = Decimal(rate) * 100
+        period.rate_per_baglog = Decimal(rate)
+        period.finalized_by = self.owner
+        period.save()
+        return period
+
     def _post_save(self, **overrides):
         data = {
             "action": "save_overhead",
@@ -168,9 +179,14 @@ class ProductionOverheadTests(_TenantApplicationTestCase):
         self.assertEqual(period.baglog_count, 150)
         self.assertEqual(period.total_cost, Decimal("1500000.0000"))
         self.assertEqual(period.rate_per_baglog, Decimal("10000.00000000"))
+        self.assertEqual(period.provisional_rate_per_baglog, Decimal("0.00000000"))
+        self.assertEqual(period.provisional_total, Decimal("0.0000"))
+        self.assertEqual(period.true_up_total, Decimal("1500000.0000"))
         allocations = list(period.allocations.order_by("logging__process_date"))
         self.assertEqual([row.amount for row in allocations], [Decimal("1000000.0000"), Decimal("500000.0000")])
         self.assertEqual(sum((row.amount for row in allocations), Decimal("0")), period.total_cost)
+        self.assertTrue(all(row.provisional_amount == 0 for row in allocations))
+        self.assertTrue(all(row.true_up_amount == row.amount for row in allocations))
 
         page = self.client.get(self.url, {"month": "2026-12"})
         self.assertContains(page, "Final · terkunci")
@@ -181,6 +197,58 @@ class ProductionOverheadTests(_TenantApplicationTestCase):
                 number="LOG-3", baglog_count=10, mixing_cost="10000",
                 logging_cost="10000", process_date=date(2026, 12, 15),
             )
+
+    def test_preview_uses_latest_final_rate_as_provisional(self):
+        self._make_logging_lot(
+            number="LOG-PROV", baglog_count=100, mixing_cost="100000",
+            logging_cost="100000", process_date=date(2026, 12, 5),
+        )
+        self._item(description="Sewa Desember", amount="150000")
+        self._final_period(rate="1000", month=date(2026, 10, 1))
+        self.client.force_login(self.owner)
+
+        page = self.client.get(self.url, {"month": "2026-12"})
+
+        preview = page.context["preview"]
+        self.assertEqual(preview["previous_rate"], Decimal("1000.00000000"))
+        self.assertEqual(preview["provisional_total"], Decimal("100000.0000"))
+        self.assertEqual(preview["true_up_total"], Decimal("50000.0000"))
+        self.assertEqual(preview["rows"][0]["provisional_amount"], Decimal("100000.0000"))
+        self.assertContains(page, "True-up")
+
+    def test_close_stores_provisional_and_true_up(self):
+        self._make_logging_lot(
+            number="LOG-TU", baglog_count=100, mixing_cost="100000",
+            logging_cost="100000", process_date=date(2026, 12, 5),
+        )
+        self._item(description="Sewa Desember", amount="150000")
+        self._final_period(rate="1000", month=date(2026, 10, 1))
+        self.client.force_login(self.owner)
+
+        self.client.post(reverse("production-overhead-close"), {"month": "2026-12"})
+
+        period = ProductionOverheadPeriod.objects.get(tenant=self.tenant, period=date(2026, 12, 1))
+        allocation = period.allocations.get()
+        self.assertEqual(period.provisional_rate_per_baglog, Decimal("1000.00000000"))
+        self.assertEqual(period.provisional_total, Decimal("100000.0000"))
+        self.assertEqual(period.true_up_total, Decimal("50000.0000"))
+        self.assertEqual(allocation.provisional_amount, Decimal("100000.0000"))
+        self.assertEqual(allocation.true_up_amount, Decimal("50000.0000"))
+
+    def test_true_up_can_be_negative_when_provisional_exceeds_final(self):
+        self._make_logging_lot(
+            number="LOG-NEG", baglog_count=100, mixing_cost="100000",
+            logging_cost="100000", process_date=date(2026, 12, 5),
+        )
+        self._item(description="Sewa Desember", amount="150000")
+        self._final_period(rate="2000", month=date(2026, 10, 1))
+        self.client.force_login(self.owner)
+
+        self.client.post(reverse("production-overhead-close"), {"month": "2026-12"})
+
+        period = ProductionOverheadPeriod.objects.get(tenant=self.tenant, period=date(2026, 12, 1))
+        self.assertEqual(period.provisional_total, Decimal("200000.0000"))
+        self.assertEqual(period.true_up_total, Decimal("-50000.0000"))
 
     def test_close_requires_logging_and_owner_role(self):
         self._item(description="Sewa Desember", amount="1500000")

@@ -4,8 +4,9 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 
-from ..models import InoculationAllocation
+from ..models import InoculationAllocation, ProductionOverheadPeriod
 from .months import month_label, month_value, parse_month, shift_month
+from .overhead import provisional_overhead_amount
 
 COST_QUANTUM = Decimal("0.0001")
 ZERO = Decimal("0")
@@ -93,17 +94,43 @@ class HppReport:
     months: list[HppMonth]
 
 
-def _sterilization_overhead_per_good(sterilization_run):
+def _overhead_rate_data(tenant):
+    """Tarif final per bulan dan bulan yang sudah ditutup, sekali per laporan."""
+    rows = ProductionOverheadPeriod.objects.filter(
+        tenant=tenant, status=ProductionOverheadPeriod.Status.FINAL,
+    ).values_list("period", "rate_per_baglog")
+    rates = {}
+    final_months = set()
+    for month_start, rate in rows:
+        rates[month_start] = rate
+        final_months.add(month_start)
+    return rates, final_months
+
+
+def _rate_before(rates, month_start):
+    earlier = [period for period in rates if period < month_start]
+    return rates[max(earlier)] if earlier else ZERO
+
+
+def _logging_overhead_amount(logging, rates, final_months):
+    allocation = getattr(logging, "overhead_allocation", None)
+    if allocation is not None:
+        return allocation.amount
+    logging_month = logging.process_date.replace(day=1)
+    if logging_month in final_months:
+        return ZERO
+    return provisional_overhead_amount(logging, _rate_before(rates, logging_month))
+
+
+def _sterilization_overhead_per_good(sterilization_run, rates, final_months):
     """Overhead per baglog baik yang terserap ke satu run Sterilisasi."""
     if not sterilization_run.good_count:
         return ZERO
     total = ZERO
     for item in sterilization_run.inputs.all():
-        allocation = getattr(item.logging, "overhead_allocation", None)
-        if allocation is None:
-            continue
+        amount = _logging_overhead_amount(item.logging, rates, final_months)
         total += (
-            allocation.amount * Decimal(item.loaded_count)
+            amount * Decimal(item.loaded_count)
             / Decimal(item.logging.baglog_count)
         )
     return (total / Decimal(sterilization_run.good_count)).quantize(
@@ -111,7 +138,7 @@ def _sterilization_overhead_per_good(sterilization_run):
     )
 
 
-def overhead_for_allocation(allocation):
+def overhead_for_allocation(allocation, rates, final_months):
     """Bagian overhead Logging sumber yang menempel pada satu lot Inokulasi."""
     run = allocation.run
     if not run.baglog_count:
@@ -119,21 +146,23 @@ def overhead_for_allocation(allocation):
     source_links = list(run.sources.all())
     if source_links:
         total = sum((
-            _sterilization_overhead_per_good(link.sterilization_run)
+            _sterilization_overhead_per_good(link.sterilization_run, rates, final_months)
             * Decimal(link.baglog_count)
             for link in source_links
         ), ZERO)
     else:
         total = (
-            _sterilization_overhead_per_good(run.source_run)
+            _sterilization_overhead_per_good(run.source_run, rates, final_months)
             * Decimal(run.baglog_count)
         )
     share = Decimal(allocation.baglog_count) / Decimal(run.baglog_count)
     return (total * share).quantize(COST_QUANTUM, rounding=ROUND_HALF_UP)
 
 
-def hpp_lots(tenant, month_start):
+def hpp_lots(tenant, month_start, rates=None, final_months=None):
     """Ambil snapshot HPP lot yang selesai pada bulan tertentu."""
+    if rates is None or final_months is None:
+        rates, final_months = _overhead_rate_data(tenant)
     next_month = shift_month(month_start, 1)
     allocations = (
         InoculationAllocation.objects.filter(
@@ -149,7 +178,9 @@ def hpp_lots(tenant, month_start):
         .order_by("run__process_date", "lot_number", "id")
     )
     return [
-        HppLot.from_allocation(allocation, overhead_for_allocation(allocation))
+        HppLot.from_allocation(
+            allocation, overhead_for_allocation(allocation, rates, final_months),
+        )
         for allocation in allocations
     ]
 
@@ -173,11 +204,12 @@ def summarize_lots(rows):
 
 
 def build_report(tenant, month_start, *, month_count=12):
-    rows = hpp_lots(tenant, month_start)
+    rates, final_months = _overhead_rate_data(tenant)
+    rows = hpp_lots(tenant, month_start, rates, final_months)
     months = []
     for offset in range(month_count):
         start = shift_month(month_start, -offset)
-        month_rows = rows if offset == 0 else hpp_lots(tenant, start)
+        month_rows = rows if offset == 0 else hpp_lots(tenant, start, rates, final_months)
         months.append(HppMonth(
             month_start=start,
             label=month_label(start),
