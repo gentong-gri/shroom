@@ -82,9 +82,9 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 ## Riwayat singkat
 
 - 2026-12-01: laporan HPP read-only ditambahkan di `/reports/hpp/` dengan
-  filter bulan, rincian biaya per lot, rekap 12 bulan, cetak, PDF WeasyPrint,
-  dan Excel. Angka diambil dari snapshot `InoculationAllocation`, bukan harga
-  saat laporan dibuka. Akses dibatasi owner/admin/manager lewat fitur
+  filter bulan, rincian biaya per lot, rekap 12 bulan dalam tab aksesibel,
+  cetak, PDF WeasyPrint, dan Excel. Angka diambil dari snapshot
+  `InoculationAllocation`, bukan harga saat laporan dibuka. Akses dibatasi owner/admin/manager lewat fitur
   `hpp-report`; overhead bulanan, tenaga kerja, dan late cost belum termasuk.
   Migrasi 0044. Jumlah tes Django menjadi 150.
 

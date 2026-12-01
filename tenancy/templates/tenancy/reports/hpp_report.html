@@ -2,17 +2,10 @@
 {% load number_format %}
 {% block title %}Laporan HPP · MP Mushroom{% endblock %}
 {% block content %}
-<div class="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-  <div>
-    <p class="text-xs text-fg-subtle">Produksi / Laporan</p>
-    <h1 class="mt-1 text-2xl font-bold tracking-tight">Laporan HPP</h1>
-    <p class="mt-1 text-sm text-fg-muted">Rekap snapshot HPP per lot Inokulasi dan rata-rata tertimbang per bulan.</p>
-  </div>
-  <div class="no-print flex flex-wrap gap-2">
-    <button type="button" class="btn-secondary" onclick="window.print()">Cetak</button>
-    <a href="{% url 'hpp-report-pdf' %}?month={{ month_value }}" class="btn-secondary">PDF</a>
-    <a href="{% url 'hpp-report-excel' %}?month={{ month_value }}" class="btn-primary">Excel</a>
-  </div>
+<div class="mb-6">
+  <p class="text-xs text-fg-subtle">Produksi / Laporan</p>
+  <h1 class="mt-1 text-2xl font-bold tracking-tight">Laporan HPP</h1>
+  <p class="mt-1 text-sm text-fg-muted">Rekap snapshot HPP per lot Inokulasi dan rata-rata tertimbang per bulan.</p>
 </div>
 
 <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -25,59 +18,139 @@
 <section class="no-print mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
   <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
     <div>
-      <h2 class="text-sm font-semibold">Periode laporan</h2>
-      <p class="mt-1 text-xs text-fg-muted">Pilih bulan produksi Inokulasi yang ingin ditinjau.</p>
+      <h2 class="text-sm font-semibold">Aksi Laporan</h2>
+      <p class="mt-1 text-xs text-fg-muted">Pilih periode, lalu cetak atau unduh laporan HPP.</p>
     </div>
-    <form method="get" class="flex flex-wrap items-end gap-2">
-      <label class="text-xs font-medium" for="hpp-month">Bulan</label>
-      <input id="hpp-month" type="month" name="month" value="{{ month_value }}" class="form-field w-auto py-2">
-      <button class="btn-secondary">Tampilkan</button>
-      <a href="?month={{ current_month_value }}" class="btn-secondary">Bulan ini</a>
-    </form>
+    <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+      <form method="get" class="flex flex-wrap items-end gap-2">
+        <label class="text-xs font-medium" for="hpp-month">Bulan</label>
+        <input id="hpp-month" type="month" name="month" value="{{ month_value }}" class="form-field w-auto py-2">
+        <button class="btn-secondary">Tampilkan</button>
+        <a href="?month={{ current_month_value }}" class="btn-secondary">Bulan ini</a>
+      </form>
+      <div class="flex flex-wrap gap-2 sm:border-l sm:border-primary-line sm:pl-3">
+        <button type="button" class="btn-secondary" onclick="window.print()">Cetak</button>
+        <a href="{% url 'hpp-report-pdf' %}?month={{ month_value }}" class="btn-secondary">PDF</a>
+        <a href="{% url 'hpp-report-excel' %}?month={{ month_value }}" class="btn-primary">Excel</a>
+      </div>
+    </div>
   </div>
 </section>
 
-<section class="mt-7">
+<section
+  class="mt-7"
+  x-data="{ tab: 'lot', setTab(value) { this.tab = value; this.$nextTick(() => { const el = this.$refs['tab-' + value]; if (el) el.focus(); }); } }"
+>
   <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h2 class="text-base font-bold">HPP per lot — {{ month_label }}</h2>
-      <p class="mt-1 text-xs text-fg-muted">Biaya sumber, bibit, bahan pendukung, dan overhead mesin sesuai snapshot saat Inokulasi.</p>
+      <h2 class="text-base font-bold">Rincian HPP</h2>
+      <p class="mt-1 text-xs text-fg-muted">Rincian per lot dan rekap 12 bulan untuk periode yang dipilih.</p>
     </div>
     <div class="no-print flex items-center gap-2 text-xs">
       <a href="?month={{ previous_month_value }}" class="btn-secondary py-1.5">← Bulan lalu</a>
       <a href="?month={{ next_month_value }}" class="btn-secondary py-1.5">Bulan depan →</a>
     </div>
   </div>
-  {% include 'tenancy/reports/_hpp_table.html' %}
-</section>
 
-<section class="mt-8">
-  <div class="mb-3">
-    <h2 class="text-base font-bold">Rekap 12 bulan</h2>
-    <p class="mt-1 text-xs text-fg-muted">Dihitung dari total HPP dibagi total baglog baik pada bulan tersebut.</p>
+  <div class="border-b border-line" role="tablist" aria-label="Data laporan HPP" aria-orientation="horizontal">
+    <button
+      type="button"
+      id="hpp-lot-tab"
+      x-ref="tab-lot"
+      role="tab"
+      aria-controls="hpp-lot-panel"
+      aria-selected="true"
+      tabindex="0"
+      :aria-selected="tab === 'lot' ? 'true' : 'false'"
+      :tabindex="tab === 'lot' ? 0 : -1"
+      @click="setTab('lot')"
+      @keydown.arrow-right.prevent="setTab('months')"
+      @keydown.arrow-left.prevent="setTab('months')"
+      @keydown.home.prevent="setTab('lot')"
+      @keydown.end.prevent="setTab('months')"
+      class="tab-button"
+    >
+      HPP per lot
+      <span class="ml-1 rounded-full bg-surface-muted px-1.5 py-0.5 text-[10px]">{{ rows|length }}</span>
+    </button>
+    <button
+      type="button"
+      id="hpp-months-tab"
+      x-ref="tab-months"
+      role="tab"
+      aria-controls="hpp-months-panel"
+      aria-selected="false"
+      tabindex="-1"
+      :aria-selected="tab === 'months' ? 'true' : 'false'"
+      :tabindex="tab === 'months' ? 0 : -1"
+      @click="setTab('months')"
+      @keydown.arrow-right.prevent="setTab('lot')"
+      @keydown.arrow-left.prevent="setTab('lot')"
+      @keydown.home.prevent="setTab('lot')"
+      @keydown.end.prevent="setTab('months')"
+      class="tab-button"
+    >
+      Rekap 12 bulan
+      <span class="ml-1 rounded-full bg-surface-muted px-1.5 py-0.5 text-[10px]">{{ months|length }}</span>
+    </button>
   </div>
-  <div class="table-wrap">
-    <table class="data-table">
-      <thead><tr><th>Bulan</th><th class="text-right">Baglog baik</th><th class="text-right">Reject</th><th class="text-right">Total HPP</th><th class="text-right">HPP/Baglog</th></tr></thead>
-      <tbody>
-        {% for month in months %}
-          <tr>
-            <td class="font-medium">{{ month.label }}</td>
-            <td class="text-right">{{ month.totals.good_count|angka_ringkas }}</td>
-            <td class="text-right">{{ month.totals.reject_count|angka_ringkas }}</td>
-            <td class="text-right whitespace-nowrap">{{ month.totals.total_cost|rupiah }}</td>
-            <td class="text-right">{{ month.totals.cost_per_baglog|rupiah }}</td>
-          </tr>
-        {% empty %}
-          <tr><td colspan="5" class="py-6 text-center text-sm text-fg-muted">Belum ada data HPP.</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
+
+  <div
+    id="hpp-lot-panel"
+    role="tabpanel"
+    aria-labelledby="hpp-lot-tab"
+    x-show="tab === 'lot'"
+    tabindex="0"
+    class="mt-3"
+  >
+    <div class="mb-3">
+      <h3 class="text-sm font-bold">HPP per lot — {{ month_label }}</h3>
+      <p class="mt-1 text-xs text-fg-muted">Biaya sumber, bibit, bahan pendukung, dan overhead mesin sesuai snapshot saat Inokulasi.</p>
+    </div>
+    {% include 'tenancy/reports/_hpp_table.html' %}
+  </div>
+
+  <div
+    id="hpp-months-panel"
+    role="tabpanel"
+    aria-labelledby="hpp-months-tab"
+    x-show="tab === 'months'"
+    x-cloak
+    tabindex="0"
+    class="mt-3"
+  >
+    <div class="mb-3">
+      <h3 class="text-sm font-bold">Rekap 12 bulan</h3>
+      <p class="mt-1 text-xs text-fg-muted">Dihitung dari total HPP dibagi total baglog baik pada bulan tersebut.</p>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Bulan</th><th class="text-right">Baglog baik</th><th class="text-right">Reject</th><th class="text-right">Total HPP</th><th class="text-right">HPP/Baglog</th></tr></thead>
+        <tbody>
+          {% for month in months %}
+            <tr>
+              <td class="font-medium">{{ month.label }}</td>
+              <td class="text-right">{{ month.totals.good_count|angka_ringkas }}</td>
+              <td class="text-right">{{ month.totals.reject_count|angka_ringkas }}</td>
+              <td class="text-right whitespace-nowrap">{{ month.totals.total_cost|rupiah }}</td>
+              <td class="text-right">{{ month.totals.cost_per_baglog|rupiah }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" class="py-6 text-center text-sm text-fg-muted">Belum ada data HPP.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
 </section>
 
 <p class="mt-5 text-xs text-fg-muted">{{ report_note }}</p>
 <p class="mt-1 text-[11px] text-fg-subtle">Dibuat {{ generated_at|date:"d M Y H:i" }} · {{ tenant.name }}</p>
+
+<footer class="mt-8 flex justify-between border-t border-line pt-4 text-[11px] text-fg-subtle">
+  <span>© {% now 'Y' %} MP Mushroom · Miselia Perkasa Mushroom</span>
+  <span>{{ tenant.name }} · Laporan HPP</span>
+</footer>
 
 <style>
 @media print {
@@ -87,6 +160,9 @@
   .table-wrap { overflow: visible !important; }
   .hpp-table { font-size: 10px !important; }
   .hpp-table th, .hpp-table td { padding: 4px !important; }
+  [role="tablist"] { display: none !important; }
+  #hpp-lot-panel, #hpp-months-panel { display: block !important; }
+  #hpp-months-panel { break-before: page; }
   body { background: #fff !important; }
 }
 @page { size: A4 landscape; margin: 10mm; }
