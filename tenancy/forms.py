@@ -1,6 +1,8 @@
+import hashlib
 from decimal import Decimal
 
 from django import forms
+from django.core.cache import cache
 from django.forms import BaseFormSet, formset_factory
 from django.utils.text import slugify
 from django.conf import settings
@@ -28,9 +30,38 @@ class TenantForm(forms.ModelForm):
         style_fields(self)
 
 
+def login_throttle_keys(request, username):
+    """Kunci cache per IP dan per kombinasi IP+username."""
+    ip = ((request.META.get("REMOTE_ADDR", "") if request else "") or "unknown").strip()
+    digest = lambda value: hashlib.sha256(value.encode()).hexdigest()
+    return [
+        f"login-fail:ip:{digest(ip)}",
+        f"login-fail:user:{digest(ip + '|' + username.strip().lower())}",
+    ]
+
+
 class TenantLoginForm(AuthenticationForm):
     def clean(self):
-        cleaned = super().clean()
+        username = str(self.data.get("username", "")).strip()
+        keys = login_throttle_keys(self.request, username)
+        max_attempts = settings.LOGIN_MAX_ATTEMPTS
+        if any(cache.get(key, 0) >= max_attempts for key in keys):
+            minutes = max(1, settings.LOGIN_LOCKOUT_SECONDS // 60)
+            raise forms.ValidationError(
+                f"Terlalu banyak percobaan masuk. Coba lagi dalam {minutes} menit.",
+                code="login-throttled",
+            )
+        try:
+            cleaned = super().clean()
+        except forms.ValidationError:
+            for key in keys:
+                try:
+                    cache.incr(key)
+                except ValueError:
+                    cache.set(key, 1, settings.LOGIN_LOCKOUT_SECONDS)
+            raise
+        for key in keys:
+            cache.delete(key)
         user = getattr(self, "user_cache", None)
         if user and settings.REGISTRATION_EMAIL_VERIFICATION_REQUIRED:
             pending = Tenant.objects.filter(memberships__user=user, status=Tenant.Status.PENDING, email_verified_at__isnull=True).exists()

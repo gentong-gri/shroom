@@ -1,7 +1,9 @@
 """Regresi domain multi-tenant yang direkonstruksi dari kontrak aplikasi."""
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -422,3 +424,57 @@ class TenantApiRegressionTests(TestCase):
         self.assertEqual(deleted.status_code, 204)
         created.refresh_from_db()
         self.assertFalse(created.is_active)
+
+class LoginThrottleTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        TenantRegressionTests.setUp(self)
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_five_failures_lock_login_even_with_correct_password(self):
+        for _ in range(5):
+            response = self.client.post("/accounts/login/", {"username": self.owner.username, "password": "salah"})
+            self.assertEqual(response.status_code, 200)
+        response = self.client.post("/accounts/login/", {"username": self.owner.username, "password": "SecurePass123!"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Terlalu banyak percobaan")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_successful_login_resets_counter(self):
+        for _ in range(4):
+            self.client.post("/accounts/login/", {"username": self.owner.username, "password": "salah"})
+        response = self.client.post("/accounts/login/", {"username": self.owner.username, "password": "SecurePass123!"})
+        self.assertEqual(response.status_code, 302)
+        self.client.logout()
+        for _ in range(4):
+            self.client.post("/accounts/login/", {"username": self.owner.username, "password": "salah"})
+        response = self.client.post("/accounts/login/", {"username": self.owner.username, "password": "SecurePass123!"})
+        self.assertEqual(response.status_code, 302)
+
+
+class ApiTokenExpiryTests(TestCase):
+    def setUp(self):
+        TenantRegressionTests.setUp(self)
+
+    def test_fresh_token_is_accepted(self):
+        token, _ = Token.objects.get_or_create(user=self.owner)
+        api = APIClient()
+        api.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        response = api.get("/api/tenant/", HTTP_X_TENANT_ID=str(self.tenant.pk))
+        self.assertEqual(response.status_code, 200)
+
+    def test_expired_token_is_rejected_and_login_rotates_it(self):
+        token, _ = Token.objects.get_or_create(user=self.owner)
+        Token.objects.filter(pk=token.pk).update(created=timezone.now() - timedelta(days=31))
+        api = APIClient()
+        api.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        response = api.get("/api/tenant/", HTTP_X_TENANT_ID=str(self.tenant.pk))
+        self.assertEqual(response.status_code, 401)
+        fresh = self.client.post("/api/auth/token/", {"username": self.owner.username, "password": "SecurePass123!"})
+        self.assertEqual(fresh.status_code, 200)
+        self.assertNotEqual(fresh.json()["token"], token.key)
+        api.credentials(HTTP_AUTHORIZATION=f"Token {fresh.json()['token']}")
+        response = api.get("/api/tenant/", HTTP_X_TENANT_ID=str(self.tenant.pk))
+        self.assertEqual(response.status_code, 200)

@@ -7,7 +7,7 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 
 ```bash
 python -m pytest                                # 9 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test      # 114 tes Django, 15–25 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 118 tes Django, 15–25 detik
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -15,27 +15,28 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-01
 
-- Suite Django: **114 tes, semua lulus** (25 detik dengan hasher cepat pada mesin ini).
+- Suite Django: **118 tes, semua lulus** (24 detik dengan hasher cepat pada mesin ini).
 - Suite core: **9 tes, semua lulus**.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.
 - Git: repo diinisialisasi 2026-12-01, commit baseline `09b8a41`.
   `cookies.txt`, `.env`, `*.sqlite3`, `.venv`, dan `node_modules` ter-ignore.
-- **Belum ada CI**: `.github/workflows/` tidak ada.
-- Remote: `origin` → `github.com/gentong-gri/shroom`. Cabang kerja 2 commit
-  di depan `origin/master` dan belum di-push.
+- CI: `.github/workflows/ci.yml` menjalankan pytest, cek migrasi, dan suite
+  Django pada push ke `master` dan pull request.
+- Remote: `origin` → `github.com/gentong-gri/shroom`. Status push cabang kerja
+  dilihat dengan `git status -sb`.
 
 ## Status milestone
 
 | Tahap | Keadaan |
 |---|---|
-| M0 fondasi | praktis selesai; CI belum ada |
+| M0 fondasi | selesai; CI dasar ada |
 | M1–M2 alur lot & layar produksi | selesai |
 | M3 bahan/resep/overhead | selesai, divalidasi dogfooding |
 | M4 bibit F0/F1/F2 | backend + UI selesai |
 | M5 panen/penjualan/laporan | sebagian; laporan PDF/Excel belum |
 | M5b portal & pesanan | sebagian |
-| M6 siap pilot | sebagian; rate limit, email, backup belum |
+| M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
 | M7 UI/PWA/QR | sebagian |
 | M8–M10 | belum (PostgreSQL, IoT, pilot) |
 
@@ -47,8 +48,10 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 - `Customer` sengaja global; `CustomerForm` menolak perubahan identitas bila
   customer juga dipakai tenant lain, jadi tidak ada pengambilalihan data.
 - 39 tes menyebut isolasi lintas tenant; belum ada tes generik per view.
-- Sisa celah: `select_for_update()` tidak efektif di SQLite; belum ada throttle
-  login; token API tidak kedaluwarsa.
+- Celah yang ditutup 2026-12-01: throttle login (5 kegagalan / 15 menit per IP
+  dan per IP+username) dan token API kedaluwarsa 30 hari.
+- Sisa celah: `select_for_update()` tidak efektif di SQLite; penghitung throttle
+  memakai cache per proses sampai ada cache bersama (Redis).
 
 ## Risiko terbuka
 
@@ -59,12 +62,15 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Langkah terdekat
 
-1. Fase 1: CI minimal + remote repo (lihat ROADMAP).
-2. Fase 2: audit isolasi tenant per view, throttle login, perbaikan cache/seed.
+1. Fase 1 sisa: push, buka PR, aktifkan branch protection + CI wajib.
+2. Fase 2 sisa: cache bersama untuk throttle, tes lintas tenant generik.
 3. Fase 3: selesaikan pembelian dan laporan HPP.
 
 ## Riwayat singkat
 
+- 2026-12-01: throttle login (5 gagal/15 menit per IP dan per IP+username) dan
+  token API berumur 30 hari ditambahkan beserta tes; merek template diseragamkan
+  menjadi MP Mushroom; pesan error login kini menampilkan pesan sebenarnya.
 - 2026-12-01: enam tes yang tertinggal dari refactor UI diselaraskan (ikon
   `+` pada tombol, partial ringkasan biaya, formatter `display`), elemen rumus
   biaya dikembalikan, `pytest.ini` dan hasher tes ditambahkan, dokumen
