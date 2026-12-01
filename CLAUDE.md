@@ -53,6 +53,9 @@ Formatter angka ada di `tenancy/static/tenancy/app.js` (`window.Angka`).
 - Portal pelanggan: Stok Jamur, Pesanan, histori transaksi, harga per
   pelanggan. Tidak menampilkan HPP, lot internal, reject, atau overhead;
   isolasi dua lapis (tenant dan pelanggan).
+- UI mobile: aplikasi **Android native (Kotlin)** di atas REST API `/api/...`;
+  web server-rendered tetap untuk desktop/admin. PWA bukan jalur utama. iOS
+  belum diputuskan.
 - QR di level rak, bukan per batch.
 - Istilah **kumbung** (bukan “kebun”); modul **Manajemen Baglog** (bukan
   “Stok Baglog”).
@@ -104,7 +107,7 @@ Formatter angka ada di `tenancy/static/tenancy/app.js` (`window.Angka`).
 
 ```bash
 python -m pytest                                # tes core (pytest.ini: testpaths=core)
-DJANGO_FAST_HASHER=1 python manage.py test      # 114 tes Django, 15–25 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 118 tes Django, 15–25 detik
 python manage.py test                           # tanpa hasher cepat, ~287 detik
 python manage.py makemigrations && python manage.py migrate
 python manage.py seed_catalog                   # katalog fitur & paket (idempoten)
@@ -118,3 +121,4 @@ python manage.py seed_catalog                   # katalog fitur & paket (idempot
 - Verifikasi email wajib atau cukup approval admin.
 - Konkurensi, antrean tugas (Celery/Redis), dan hosting bersama.
 - PostgreSQL: kapan migrasi dari SQLite.
+- Platform iOS, strategi token aplikasi native, cakupan layar native.

@@ -34,13 +34,21 @@ pada HPP per lot dan pelacakan baglog dari mixing sampai kumbung, bukan ERP
 umum. Jenis jamur awal: Tiram Putih, Tiram Coklat, Jamur Kuping. Model bisnis:
 klien mendaftar, admin platform menyetujui, lalu memakai server bersama.
 
+### Keputusan UI mobile
+
+**[KEPUTUSAN] UI mobile memakai aplikasi Android native (Kotlin)**, bukan PWA.
+Web server-rendered tetap menjadi UI untuk desktop, admin tenant, dan platform.
+Aplikasi native memakai REST API `/api/...` (token + `X-Tenant-ID`), sehingga
+kelengkapan dan kestabilan API menjadi prasyarat. Pengembangan masuk Fase 7
+ROADMAP; iOS belum diputuskan.
+
 Ditunda sampai tahap utama selesai: absensi fingerprint, payroll, akuntansi
 umum, aplikasi native, dan analitik ad-hoc.
 
 ## 2. Stack dan struktur
 
 - **Backend:** Django 5.2.x (`requirements.txt`: `>=5.2,<6.0`), Django REST
-  Framework untuk API Android.
+  Framework untuk API aplikasi Android native (Kotlin).
 - **Frontend:** Django Templates, AlpineJS, TailwindCSS, HTMX, cleave-zen.
   Formatter angka ada di `tenancy/static/tenancy/app.js` (`window.Angka`).
 - **Database:** SQLite default; MariaDB/MySQL opsional lewat `DB_ENGINE`.
@@ -307,7 +315,7 @@ Superadmin tetap bisa membuka Django Admin lewat menu.
 | M5 panen/penjualan/laporan | sebagian; laporan PDF/Excel belum |
 | M5b portal & pesanan | sebagian |
 | M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
-| M7 UI/PWA/QR | sebagian |
+| M7 aplikasi Android native & QR | belum; API baru sebagian |
 | M8–M10 | belum (PostgreSQL, IoT, pilot) |
 
 Rincian dan bukti ada di STATUS.md; urutan langkah ada di ROADMAP.md.
@@ -334,6 +342,9 @@ Belum diputuskan:
   ditutup).
 - Row-Level Security PostgreSQL sebagai lapisan kedua isolasi.
 - Login berbasis email (sekarang `username` diisi email).
+- Platform iOS: menyusul atau Android saja.
+- Strategi token aplikasi native: login ulang tiap 30 hari atau refresh token.
+- Cakupan layar native: staf lapangan (rak/produksi) dulu atau termasuk penjualan.
 - Verifikasi email wajib atau cukup approval admin (saran: approval dulu).
 - Konkurensi/antrean tugas (Celery/Redis) dan hosting server bersama.
 - IoT kumbung (ESP32 → MQTT → TimescaleDB) sebagai layanan terpisah.

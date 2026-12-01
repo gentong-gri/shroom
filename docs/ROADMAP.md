@@ -11,7 +11,7 @@ dan tes hijau. Jangan mulai fitur besar sebelum fondasi dan keamanan beres.
 
 - Backup `db.sqlite3`, hapus/rotasi cookie sesi lama, git init + commit baseline.
 - Dokumen dirapikan: satu sumber kebenaran, dokumen usang dihapus.
-- Suite tes hijau (114 Django + 9 core), `pytest.ini`, hasher cepat untuk tes.
+- Suite tes hijau (118 Django + 9 core), `pytest.ini`, hasher cepat untuk tes.
 
 **Kriteria keluar:** suite hijau < 30 detik; dokumen cocok dengan kode;
 working tree bersih di cabang.
@@ -68,12 +68,16 @@ internal; 3–5 calon pengguna memintanya.
 
 **Kriteria keluar:** keputusan pemilik tertulis; HPP bibit vs beli terbanding.
 
-## Fase 7 — PWA, mobile, dan QR rak
+## Fase 7 — Aplikasi Android native dan QR rak
 
-- Service worker, build Tailwind produksi, uji perangkat Android/iOS.
-- Scan QR rak → modal aksi (pindah, panen, afkir) dengan login staf.
+- Lengkapi REST API untuk kebutuhan aplikasi: auth, tenant, material,
+  produksi, penjualan, dan QR rak.
+- Aplikasi Android native (Kotlin): login, pilih tenant, alur rak (pindah,
+  panen, afkir), dan layar operasional lapangan.
+- Scan QR rak dengan kamera; validasi dan aturan tetap di server.
 
-**Kriteria keluar:** alur rak selesai di ponsel tanpa regresi desktop.
+**Kriteria keluar:** staf menyelesaikan alur rak di Android tanpa membuka web;
+endpoint yang dipakai punya tes lintas tenant. PWA bukan jalur utama.
 
 ## Fase 8 — IoT kumbung
 
@@ -98,9 +102,10 @@ internal; 3–5 calon pengguna memintanya.
 | 4 | Tanggal migrasi PostgreSQL dan penyedia hosting |
 | 5 | Portal dijual di paket mana |
 | 6 | Produksi bibit dijadwalkan atau ditunda |
+| 7 | Platform iOS menyusul atau Android saja; strategi token native |
 | 8 | Anggaran dan vendor perangkat IoT |
 
 ## Tidak dikerjakan sekarang
 
-Absensi fingerprint, payroll penuh, akuntansi umum, aplikasi native, dan
-analitik ad-hoc. Ditinjau kembali setelah pilot.
+Absensi fingerprint, payroll penuh, akuntansi umum, dan analitik ad-hoc.
+Aplikasi Android native direncanakan di Fase 7, bukan dikerjakan sekarang.

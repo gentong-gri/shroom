@@ -37,7 +37,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 | M5 panen/penjualan/laporan | sebagian; laporan PDF/Excel belum |
 | M5b portal & pesanan | sebagian |
 | M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
-| M7 UI/PWA/QR | sebagian |
+| M7 aplikasi Android native & QR | belum; API baru sebagian |
 | M8–M10 | belum (PostgreSQL, IoT, pilot) |
 
 ## Audit isolasi tenant (2026-12-01)
@@ -59,15 +59,20 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
   dilewati dan penulisan bersamaan belum aman.
 - Belum ada backup terjadwal, staging, atau monitoring.
 - Isolasi tenant masih eksplisit per query; belum ada audit menyeluruh.
+- API baru mencakup tenant dan material; aplikasi Android native di Fase 7
+  membutuhkan API produksi, penjualan, dan QR.
 
 ## Langkah terdekat
 
 1. Fase 1 sisa: push, buka PR, aktifkan branch protection + CI wajib.
 2. Fase 2 sisa: cache bersama untuk throttle, tes lintas tenant generik.
 3. Fase 3: selesaikan pembelian dan laporan HPP.
+4. Fase 7: lengkapi REST API untuk aplikasi Android native (Kotlin).
 
 ## Riwayat singkat
 
+- 2026-12-01: keputusan UI mobile native Android (Kotlin) dicatat; PWA bukan
+  jalur utama, iOS masih terbuka.
 - 2026-12-01: throttle login (5 gagal/15 menit per IP dan per IP+username) dan
   token API berumur 30 hari ditambahkan beserta tes; merek template diseragamkan
   menjadi MP Mushroom; pesan error login kini menampilkan pesan sebenarnya.
