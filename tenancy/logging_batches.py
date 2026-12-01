@@ -28,7 +28,7 @@ def _money(value):
 
 
 @transaction.atomic
-def create_baglog_logging(*, tenant, user, process_date, mixing_batch_id, baglog_count, material_lines):
+def create_baglog_logging(*, tenant, user, process_date, mixing_batch_id, baglog_count, material_lines, machine_ids=()):
     """Simpan Logging, snapshot biaya, dan konsumsi bahan dalam satu transaksi."""
     Tenant.objects.select_for_update().get(pk=tenant.pk)
     batch = MixingBatch.objects.select_for_update().filter(tenant=tenant, pk=mixing_batch_id).first()
@@ -72,22 +72,30 @@ def create_baglog_logging(*, tenant, user, process_date, mixing_batch_id, baglog
         snapshots.append((locked_material, quantity, unit_cost, line_cost))
 
     machine_overhead = Decimal("0")
-    machines = ProductionMachine.objects.select_for_update().filter(
-        tenant=tenant, is_active=True, category=ProductionMachine.Category.BAGLOG_PRESS,
-    )
-    for machine in machines:
-        rate = MachineEnergyRate.objects.select_for_update().filter(
-            tenant=tenant, energy_type=machine.energy_type, effective_from__lte=process_date,
-        ).order_by("-effective_from", "-id").first()
-        if rate is None:
-            continue
-        estimate = estimate_machine_cost(
-            standard_consumption=machine.standard_consumption,
-            basis_baglogs=machine.basis_baglogs,
-            baglog_quantity=baglog_count,
-            rate_per_unit=rate.rate_per_unit,
-        )
-        machine_overhead += estimate["total_cost"]
+    try:
+        selected_machine_ids = {int(machine_id) for machine_id in machine_ids if str(machine_id).strip()}
+    except (TypeError, ValueError) as error:
+        raise ValueError("Pilihan mesin tidak valid.") from error
+    if selected_machine_ids:
+        machines = list(ProductionMachine.objects.select_for_update().filter(
+            tenant=tenant, is_active=True, category=ProductionMachine.Category.BAGLOG_PRESS,
+            pk__in=selected_machine_ids,
+        ))
+        if len(machines) != len(selected_machine_ids):
+            raise ValueError("Mesin press yang dipilih tidak tersedia untuk tenant aktif.")
+        for machine in machines:
+            rate = MachineEnergyRate.objects.select_for_update().filter(
+                tenant=tenant, energy_type=machine.energy_type, effective_from__lte=process_date,
+            ).order_by("-effective_from", "-id").first()
+            if rate is None:
+                continue
+            estimate = estimate_machine_cost(
+                standard_consumption=machine.standard_consumption,
+                basis_baglogs=machine.basis_baglogs,
+                baglog_quantity=baglog_count,
+                rate_per_unit=rate.rate_per_unit,
+            )
+            machine_overhead += estimate["total_cost"]
 
     material_cost = _money(material_cost)
     machine_overhead = _money(machine_overhead)

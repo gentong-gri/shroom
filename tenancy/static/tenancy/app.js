@@ -629,12 +629,17 @@ document.addEventListener('alpine:init',()=>{
       root.querySelector('[data-cost-summary-value="hpp"]')?.replaceChildren(hpp===null?'—':`${display(hpp)} / ${goodLabel}`);
       root.querySelector('[data-cost-summary-value="formula"]')?.replaceChildren(hpp===null?'Lengkapi data proses untuk menghitung HPP.':`${display(totalCost)} total ÷ ${quantity.toString()} ${quantityLabel}`);
     },
+    selectedMachineRate(root){
+      const inputs=[...root.querySelectorAll('[name="machine_ids"]')];
+      if(inputs.length)return inputs.filter(input=>input.checked).reduce((sum,input)=>sum+this.toScaledInteger(input.dataset.machineCostPerBaglog||'0',4),0n);
+      return this.toScaledInteger(root.querySelector('[data-machine-cost-per-baglog]')?.dataset.machineCostPerBaglog||'0',4);
+    },
     updateBatchCostPreview(materialCost){
       const recipe=this.selectedRecipe();
       const baglogCount=this.estimatedBaglogCount(recipe);
-      const machineRate=this.toScaledInteger(this.$root.closest('#mixing-batch-modal')?.querySelector('[data-machine-cost-per-baglog]')?.dataset.machineCostPerBaglog||'0',4);
-      const machineCost=baglogCount>0n?(machineRate*baglogCount+5000n)/10000n:0n;
       const root=this.$root.closest('#mixing-batch-modal');
+      const machineRate=this.selectedMachineRate(root);
+      const machineCost=baglogCount>0n?(machineRate*baglogCount+5000n)/10000n:0n;
       this.updateCostSummary(root,{materials:materialCost*10000n,machine:machineCost*10000n,quantity:baglogCount,quantityLabel:'baglog estimasi'});
     },
     selectedRecipe(){return this.recipes.find(item=>String(item.id)===String(this.$root.closest('#mixing-batch-modal')?.querySelector('[name="recipe_version_id"]')?.value))},
@@ -770,7 +775,7 @@ document.addEventListener('alpine:init',()=>{
       if(!root)return;
       const materialCost=this.materialCost();
       const count=this.toScaledInteger(root.querySelector('[name="baglog_count"]')?.value||'0',0);
-      const machineRate=this.toScaledInteger(root.dataset.loggingMachineCostPerBaglog||'0',4);
+      const machineRate=this.selectedMachineRate(root);
       const machineCost=count>0n?(machineRate*count+5000n)/10000n:0n;
       const batchId=root.querySelector('[name="mixing_batch_id"]')?.value||'';
       let sourceCosts={};
@@ -801,7 +806,10 @@ document.addEventListener('alpine:init',()=>{
       return negative?-valueScaled:valueScaled;
     },
     estimatedBaglogCount(recipe=this.selectedRecipe()){
-      if(!recipe)return 0n;
+      if(!recipe){
+        const input=this.$root.closest('#mixing-batch-modal')?.querySelector('[name="estimated_baglog_count"]');
+        return this.toScaledInteger(input?.value||'0',0);
+      }
       const reference=recipe.lines.find(line=>String(line.material_id)===String(recipe.reference_material_id));
       const selected=this.rows.find(row=>String(row.materialId)===String(recipe.reference_material_id));
       if(!reference||!selected)return 0n;

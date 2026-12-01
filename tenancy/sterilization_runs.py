@@ -90,7 +90,7 @@ def create_sterilization_run(*, tenant, user, process_date, machine_id, reject_c
             pk=material.pk,
             tenant=tenant,
             is_active=True,
-            kind=Material.Kind.RAW,
+            kind__in=[Material.Kind.RAW, Material.Kind.ENERGY],
             production_phase__tenant=tenant,
             production_phase__code="sterilization",
             material_use__tenant=tenant,

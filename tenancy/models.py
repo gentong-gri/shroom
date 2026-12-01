@@ -338,6 +338,7 @@ class Material(models.Model):
         RAW = "raw", "Bahan baku"
         PACKAGING = "packaging", "Kemasan"
         SUPPORT = "support", "Bahan pendukung"
+        ENERGY = "energy", "Energi/bahan bakar"
         OTHER = "other", "Lainnya"
 
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="materials")
@@ -489,7 +490,7 @@ class MixingBatch(models.Model):
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="mixing_batches")
     batch_number = models.CharField(max_length=32, blank=True, editable=False)
     process_date = models.DateField(default=timezone.localdate)
-    recipe_version = models.ForeignKey(MixingRecipeVersion, on_delete=models.PROTECT, related_name="mixing_batches")
+    recipe_version = models.ForeignKey(MixingRecipeVersion, null=True, blank=True, on_delete=models.PROTECT, related_name="mixing_batches")
     estimated_baglog_count = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     material_cost = models.DecimalField(max_digits=19, decimal_places=4, default=0)
     machine_overhead = models.DecimalField(max_digits=19, decimal_places=4, default=0)
@@ -506,7 +507,7 @@ class MixingBatch(models.Model):
 
     @transaction.atomic
     def save(self, *args, **kwargs):
-        if self.recipe_version.recipe.tenant_id != self.tenant_id:
+        if self.recipe_version_id and self.recipe_version.recipe.tenant_id != self.tenant_id:
             raise ValueError("Resep batch Mixing harus berasal dari tenant yang sama.")
         if not self.batch_number:
             self.batch_number = _next_daily_process_number(

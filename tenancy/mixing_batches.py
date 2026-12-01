@@ -28,14 +28,16 @@ def _money(value):
 
 
 @transaction.atomic
-def create_mixing_batch(*, tenant, user, process_date, recipe_version_id, material_lines, estimated_baglog_count):
+def create_mixing_batch(*, tenant, user, process_date, recipe_version_id, material_lines, estimated_baglog_count, machine_ids=()):
     """Catat batch, konsumsi stok bahan, dan snapshot biaya dalam satu transaksi."""
     Tenant.objects.select_for_update().get(pk=tenant.pk)
-    version = MixingRecipeVersion.objects.select_for_update().select_related("recipe").filter(
-        pk=recipe_version_id, recipe__tenant=tenant, recipe__is_active=True,
-    ).first()
-    if version is None:
-        raise ValueError("Resep tidak tersedia untuk tenant aktif.")
+    version = None
+    if recipe_version_id:
+        version = MixingRecipeVersion.objects.select_for_update().select_related("recipe").filter(
+            pk=recipe_version_id, recipe__tenant=tenant, recipe__is_active=True,
+        ).first()
+        if version is None:
+            raise ValueError("Resep tidak tersedia untuk tenant aktif.")
 
     lines = list(material_lines)
     if not lines:
@@ -63,22 +65,30 @@ def create_mixing_batch(*, tenant, user, process_date, recipe_version_id, materi
         snapshots.append((locked_material, quantity, unit_cost, line_cost))
 
     machine_cost = Decimal("0")
-    machines = ProductionMachine.objects.select_for_update().filter(
-        tenant=tenant, is_active=True, category=ProductionMachine.Category.MIXER,
-    )
-    for machine in machines:
-        rate = MachineEnergyRate.objects.filter(
-            tenant=tenant, energy_type=machine.energy_type, effective_from__lte=process_date,
-        ).order_by("-effective_from", "-id").first()
-        if rate is None:
-            continue
-        estimate = estimate_machine_cost(
-            standard_consumption=machine.standard_consumption,
-            basis_baglogs=machine.basis_baglogs,
-            baglog_quantity=estimated_baglog_count,
-            rate_per_unit=rate.rate_per_unit,
-        )
-        machine_cost += estimate["total_cost"]
+    try:
+        selected_machine_ids = {int(machine_id) for machine_id in machine_ids if str(machine_id).strip()}
+    except (TypeError, ValueError) as error:
+        raise ValueError("Pilihan mesin tidak valid.") from error
+    if selected_machine_ids:
+        machines = list(ProductionMachine.objects.select_for_update().filter(
+            tenant=tenant, is_active=True, category=ProductionMachine.Category.MIXER,
+            pk__in=selected_machine_ids,
+        ))
+        if len(machines) != len(selected_machine_ids):
+            raise ValueError("Mesin mixer yang dipilih tidak tersedia untuk tenant aktif.")
+        for machine in machines:
+            rate = MachineEnergyRate.objects.filter(
+                tenant=tenant, energy_type=machine.energy_type, effective_from__lte=process_date,
+            ).order_by("-effective_from", "-id").first()
+            if rate is None:
+                continue
+            estimate = estimate_machine_cost(
+                standard_consumption=machine.standard_consumption,
+                basis_baglogs=machine.basis_baglogs,
+                baglog_quantity=estimated_baglog_count,
+                rate_per_unit=rate.rate_per_unit,
+            )
+            machine_cost += estimate["total_cost"]
 
     labor_cost = Decimal("0")
     total_cost = _money(material_cost + machine_cost + labor_cost)

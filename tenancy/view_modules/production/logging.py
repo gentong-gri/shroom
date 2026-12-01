@@ -53,6 +53,7 @@ def logging_home(request):
                     mixing_batch_id=form.cleaned_data["mixing_batch"].pk,
                     baglog_count=form.cleaned_data["baglog_count"],
                     material_lines=form.material_lines,
+                    machine_ids=request.POST.getlist("machine_ids"),
                 )
             except ValueError as error:
                 existing_record = BaglogLogging.objects.filter(
@@ -118,13 +119,16 @@ def logging_home(request):
         str(batch.pk): str(batch.total_cost / Decimal(batch.estimated_baglog_count))
         for batch in available_batches
     }
+    selected_machine_ids = set(request.POST.getlist("machine_ids")) if request.method == "POST" else set()
+    press_machines = []
     logging_machine_costs = []
     for machine in ProductionMachine.objects.filter(
         tenant=tenant, is_active=True, category=ProductionMachine.Category.BAGLOG_PRESS,
-    ):
+    ).order_by("name", "id"):
         rate = MachineEnergyRate.objects.filter(
             tenant=tenant, energy_type=machine.energy_type, effective_from__lte=timezone.localdate(),
         ).order_by("-effective_from", "-id").first()
+        machine_cost = None
         if rate:
             estimate = estimate_machine_cost(
                 standard_consumption=machine.standard_consumption,
@@ -132,7 +136,13 @@ def logging_home(request):
                 baglog_quantity=1,
                 rate_per_unit=rate.rate_per_unit,
             )
-            logging_machine_costs.append(estimate["total_cost"])
+            machine_cost = estimate["total_cost"]
+            logging_machine_costs.append(machine_cost)
+        press_machines.append({
+            "machine": machine,
+            "cost_per_baglog": machine_cost,
+            "checked": str(machine.pk) in selected_machine_ids,
+        })
     logging_machine_cost_per_baglog = sum(logging_machine_costs, Decimal("0"))
     return render(request, "tenancy/logging_home.html", {
         "page_title": "Logging",
@@ -147,6 +157,7 @@ def logging_home(request):
         "batch_picker_data": batch_picker_data,
         "logging_source_costs": logging_source_costs,
         "logging_machine_cost_per_baglog": logging_machine_cost_per_baglog,
+        "press_machines": press_machines,
         "logging_records": logging_records,
         "total_baglogs": total_baglogs,
         "average_cost": average_cost,

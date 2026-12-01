@@ -15,7 +15,7 @@
             <option :value="String(material.id)" x-text="material.name"></option>
           </template>
         </select>
-        <input class="form-field min-w-0" type="text" inputmode="decimal" data-angka="qty" :name="'material_qty_' + (index + 1)" placeholder="0" :value="row.quantity" @input="recalculate(row,$event.target.value)" @angka:input="recalculate(row,$event.target.value)" :readonly="batchMode && recipeApplied && row.materialId !== String(selectedRecipe()?.reference_material_id)" required :aria-invalid="row.quantityError ? 'true' : null" :aria-describedby="row.quantityError ? 'mix-qty-error-' + index : null">
+        <input class="form-field min-w-0" type="text" inputmode="decimal" data-angka="qty" :name="'material_qty_' + (index + 1)" placeholder="0" :value="row.quantity" @input="recalculate(row,$event.target.value)" @angka:input="recalculate(row,$event.target.value)" :readonly="batchMode && recipeApplied && row.materialId !== String(selectedRecipe()?.reference_material_id)" :class="batchMode && recipeApplied && row.materialId !== String(selectedRecipe()?.reference_material_id) ? 'cursor-not-allowed opacity-70' : ''" :aria-readonly="batchMode && recipeApplied && row.materialId !== String(selectedRecipe()?.reference_material_id) ? 'true' : 'false'" :tabindex="batchMode && recipeApplied && row.materialId !== String(selectedRecipe()?.reference_material_id) ? -1 : 0" required :aria-invalid="row.quantityError ? 'true' : null" :aria-describedby="row.quantityError ? 'mix-qty-error-' + index : null">
       </div>
       <div class="grid grid-cols-3 items-center gap-2">
         <span class="truncate text-sm text-fg-muted" x-text="unitFor(row) || '—'"></span>
@@ -27,7 +27,16 @@
     </div>
   </template>
   <button type="button" class="btn-secondary mt-3" @click="addRow()" :disabled="!hasUnselectedMaterial() || (batchMode && recipeApplied)">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah Bahan</button>
-  {% if batch_picker %}<span class="sr-only" x-text="totalCost()"></span>{% endif %}
+  {% if batch_picker %}
+  <div class="mt-4 rounded-xl border border-line p-3" x-show="!recipeApplied" x-cloak>
+    <label class="mb-1 block text-xs font-medium" for="{{ batch_form.estimated_baglog_count.id_for_label }}">{{ batch_form.estimated_baglog_count.label }}</label>
+    {{ batch_form.estimated_baglog_count }}
+    <p class="mt-1 text-xs text-fg-muted">Wajib diisi saat tidak memilih resep. Angka ini menjadi pembagi HPP per baglog.</p>
+    {% for error in batch_form.estimated_baglog_count.errors %}<p class="field-error-tooltip mt-1" role="alert">{{ error }}</p>{% endfor %}
+  </div>
+  <p class="mt-3 text-xs text-fg-muted" x-show="recipeApplied" x-cloak>Estimasi baglog dihitung dari takaran bahan acuan: <span class="font-semibold" x-text="estimatedBaglogCount()"></span> baglog.</p>
+  <span class="sr-only" x-text="totalCost()"></span>
+  {% endif %}
   <p x-show="rows.length === 0" class="mt-3 text-sm text-fg-muted">Belum ada bahan yang ditambahkan.</p>
   <p x-show="!hasUnselectedMaterial() && rows.length" class="mt-2 text-xs text-fg-muted">Semua bahan yang sesuai sudah dipilih.</p>
   {% if not batch_picker %}<div class="mt-4 flex justify-between border-t border-line pt-3 text-sm"><span class="font-semibold">Total estimasi biaya bahan</span><span class="font-bold tabular-nums" x-text="formatRupiah(totalCost())"></span></div>

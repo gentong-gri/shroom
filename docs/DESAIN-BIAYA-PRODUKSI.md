@@ -205,17 +205,26 @@ Mixing adalah **batch biaya**, bukan batch baglog final.
 ```text
 Mixing total
   = bahan langsung
-  + overhead mesin (pemakaian mesin fase mixing)
+  + overhead mesin (hanya mesin mixer yang dipilih operator)
 ```
 
 ### 4.3 Data yang dicatat
 
 - `Lot` fase `MIXED`.
-- `LotMaterial` untuk bahan langsung dari resep.
-- `MachineUsage` fase mixing.
+- `LotMaterial` untuk bahan langsung, baik dari resep maupun pilihan manual.
+- `MixingBatch.machine_overhead` untuk snapshot overhead mixer terpilih.
 - `MaterialMovement` untuk setiap pemakaian bahan (stok keluar).
-- Qty estimasi dari resep disimpan terpisah dari qty aktual, mis.
-  `estimated_baglog_qty`.
+- Qty estimasi disimpan terpisah dari qty aktual, yaitu
+  `estimated_baglog_count` pada batch.
+
+Dua mode pencatatan batch:
+
+- **Mode resep** — resep dipilih. Estimasi jumlah baglog dihitung server dari
+  takaran bahan acuan. Di UI, jumlah bahan non-acuan dikunci dan hanya bahan
+  acuan yang dapat diubah untuk menskalakan seluruh takaran.
+- **Mode manual** — resep dikosongkan. Operator wajib mengisi **Estimasi Jumlah
+  Baglog** dan bebas memilih bahan mixing. Batch manual disimpan tanpa
+  `MixingRecipeVersion`; angka estimasi menjadi pembagi HPP per baglog.
 
 ### 4.4 Yang tidak dilakukan di Mixing
 
@@ -246,7 +255,7 @@ Logging total
   = Mixing total
   + bahan langsung logging (plastik/preset, bahan tambahan)
   + overhead bahan logging
-  + overhead mesin logging
+  + overhead mesin logging (hanya mesin press yang dipilih operator)
 ```
 
 ### 5.3 Perhitungan
@@ -495,25 +504,30 @@ Sumber harga jual masih **[TERBUKA]**:
 
 ### 9.1 Klasifikasi bahan [KEPUTUSAN]
 
-Tambahkan field di master Material:
+Klasifikasi memakai field `Material.kind` yang sudah ada:
 
 ```text
-cost_role = direct | supporting
+raw | packaging | support | energy | other
 ```
 
-- `direct` — bahan langsung.
-- `supporting` — bahan penunjang/overhead bahan.
-- Default `direct` agar data lama tidak berubah.
+- `raw` — bahan baku langsung (serbuk kayu, bekatul, kapur, dll.).
+- `packaging` — kemasan.
+- `support` — bahan pendukung, mis. alkohol pada Inokulasi.
+- `energy` — bahan bakar yang dibeli dan dicatat sebagai bahan, mis. solar
+  atau kayu bakar untuk steamer.
+- `other` — lainnya.
 
-Filter bahan penunjang:
+Aturan `energy`:
 
-```text
-cost_role = supporting
-production_phase = fase yang sedang dicatat
-```
+- Hanya boleh dipilih pada fase **Sterilisasi**.
+- Nilainya masuk `material_cost` run Sterilisasi berdasarkan qty aktual dan
+  harga rata-rata stok, bukan `machine_overhead`.
+- Tidak boleh dipilih pada Mixing, Logging, atau Inokulasi.
+- Tetap memotong stok lewat `MaterialMovement` seperti bahan lain.
 
-Alternatif `material_type = "Bahan Penunjang"` tidak dipakai karena teks bebas
-rawan salah ketik.
+Bahan bakar steamer **tidak** dihitung dengan rumus konsumsi standar mesin.
+Steamer hanya menyimpan kapasitas; biaya bahan bakarnya mengikuti pembelian
+aktual yang dicatat per run.
 
 ### 9.2 Alur pencatatan
 
@@ -559,118 +573,110 @@ menjadi jembatan audit antara stok dan objek biaya fase.
 
 ## 10. Overhead mesin
 
-### 10.1 Form mesin target
+### 10.1 Prinsip [KEPUTUSAN]
 
-Form dibagi dua bagian.
+- Hanya mesin yang **dipilih operator** yang dibebankan. Tanpa pilihan mesin,
+  overhead mesin = 0.
+- Jumlah baglog adalah **satu-satunya variabel**. Tidak ada input durasi jam
+  atau konsumsi aktual per batch.
+- Mixer dibebankan di Mixing; Press Baglog dibebankan di Logging.
+- Steamer **tidak** menghasilkan overhead mesin. Bahan bakar steamer dicatat
+  sebagai material `energy` pada run Sterilisasi (lihat §9.1 dan §10.7).
+- Penyusutan mesin tidak masuk overhead mesin per batch; penyusutan masuk
+  overhead produksi bulanan (§11).
 
-#### Bagian 1 — Data Mesin & Biaya Overhead Dasar
+### 10.2 Master mesin
 
-| Field | Model | Catatan |
-|---|---|---|
-| Nama Mesin | `Machine.name` | Unik per tenant |
-| Kategori Mesin | `Machine.category` | Mixer, Press Baglog, Steamer, Pompa, Sprayer, Lainnya |
-| Jenis Energi | `Machine.energy_type` | Listrik, Solar, Bensin, BBG, Kayu Bakar, Lainnya |
-| Satuan | `Machine.consumption_unit` | Otomatis dari jenis energi; bebas untuk Lainnya |
-| Konsumsi per Jam | `Machine.consumption_per_hour` | Label dinamis |
-| Harga Energi | `MachineRate.rate_per_unit` + `effective_from` | Bukan field langsung di `Machine` |
+Field `ProductionMachine` yang dipakai:
 
-#### Bagian 2 — Data Penyusutan Mesin
-
-| Field | Model |
+| Field | Catatan |
 |---|---|
-| Harga Perolehan | `Machine.purchase_cost` |
-| Nilai Sisa | `Machine.residual_value` |
-| Umur Ekonomis (Bulan) | `Machine.useful_life_months` |
-| Mulai Digunakan | `Machine.in_service_date` |
+| `name` | Unik per tenant |
+| `category` | Mixer, Press Baglog, Steamer, Autoclave, Sprayer |
+| `energy_type` | Listrik, Bensin, Solar; boleh kosong untuk Steamer |
+| `motor_power` | Daya penggerak; tidak dipakai Steamer |
+| `energy_unit` | Otomatis: `kWh` untuk listrik, `liter` untuk bensin/solar |
+| `standard_consumption` | Konsumsi energi acuan per `basis_baglogs` |
+| `basis_baglogs` | Basis acuan, default 100 baglog |
+| `steamer_capacity` | Wajib untuk Steamer |
+| `acquisition_year`, `acquisition_cost`, `useful_life_years`, `residual_value` | Data penyusutan; belum dihitung otomatis |
+| `is_active` | Mesin nonaktif tidak bisa dipilih |
 
-### 10.2 Kategori mesin
+`standard_consumption` bukan konsumsi per jam. Nilainya adalah energi acuan
+untuk sejumlah baglog pada `basis_baglogs`.
 
-| Kategori | Fase default |
-|---|---|
-| Mixer | Mixing |
-| Press Baglog | Logging |
-| Steamer | Sterilisasi |
-| Pompa | Fruiting (non-produksi) |
-| Sprayer | Fruiting (non-produksi) |
-| Lainnya | Tidak ada default; pilih saat pemakaian |
+### 10.3 Tarif energi
 
-Kategori menentukan default, bukan mengunci fase. `MachineUsage` tetap menyimpan
-fase secara eksplisit.
+`MachineEnergyRate` menyimpan tarif per tenant:
 
-### 10.3 Jenis energi dan satuan
+- `energy_type` — listrik, bensin, atau solar.
+- `rate_per_unit` — harga per kWh atau per liter.
+- `effective_from` — tanggal mulai berlaku.
+- Unik per tenant + jenis energi + tanggal berlaku.
 
-| Jenis Energi | Satuan | Catatan |
-|---|---|---|
-| Listrik | kWh | Harga global |
-| Solar | Liter | Harga global per jenis |
-| Bensin | Liter | Harga global per jenis |
-| BBG | Tabung | 1 tabung = 3 kg; harga per tabung |
-| Kayu Bakar | Paket | Harga per paket |
-| Lainnya | Bebas | User menentukan satuan |
+Tarif yang dipakai adalah baris dengan `effective_from` terbaru yang tidak
+melewati tanggal proses. Jika tidak ada tarif, mesin tersebut tidak menambah
+overhead (dianggap 0), bukan menebak harga.
 
-### 10.4 Harga energi [KEPUTUSAN]
+### 10.4 Rumus
 
-- Harga global per **jenis energi + satuan + berlaku mulai**.
-- Tidak ada harga berbeda per mesin untuk jenis energi yang sama.
-- Harga disimpan di `MachineRate`.
-- Saat harga berubah, buat baris baru; jangan menimpa harga lama.
-- `MachineUsage` menyimpan snapshot `rate_per_unit`.
-
-### 10.5 Pencatatan pemakaian mesin
-
-Alur:
-
-1. User memilih mesin.
-2. Fase otomatis dari kategori, bisa diubah.
-3. User memilih objek biaya: lot mixing, batch logging, run sterilisasi, atau
-   run inokulasi.
-4. User mengisi tanggal, durasi jam, dan konsumsi aktual (opsional).
-5. Sistem menghitung:
+Untuk setiap mesin terpilih:
 
 ```text
-konsumsi = konsumsi aktual (jika diisi)
-           atau consumption_per_hour × durasi
-
-biaya = konsumsi × tarif
+overhead_mesin = standard_consumption
+                 × (jumlah_baglog / basis_baglogs)
+                 × rate_per_unit
 ```
 
-6. Biaya masuk komponen `machine_overhead` fase.
-7. Untuk Pompa/Sprayer, biaya masuk pool Overhead Fruiting, bukan HPP Produksi.
+Total overhead adalah penjumlahan mesin terpilih. Contoh: mixer dengan
+`standard_consumption = 10`, `basis_baglogs = 100`, tarif Rp10/kWh, dan batch
+50 baglog menghasilkan `10 × (50/100) × 10 = Rp50`.
 
-### 10.6 Field `MachineUsage`
+### 10.5 Alur pencatatan
 
-Tambahan yang diusulkan:
+1. Operator memilih satu atau lebih mesin pada form Mixing/Logging.
+2. Server memverifikasi tenant, status aktif, dan kategori mesin.
+3. Baris mesin dikunci dengan `select_for_update()`.
+4. Server mengambil tarif energi yang berlaku pada tanggal proses.
+5. Server menghitung overhead dan menyimpannya sebagai snapshot
+   `machine_overhead` pada batch/Logging.
+6. Mesin yang tidak dipilih tidak dihitung, meskipun aktif.
 
-- `phase` — mixing, logging, sterilization, inoculation, fruiting.
-- `energy_type` — snapshot jenis energi.
-- `is_production` — true untuk fase produksi, false untuk fruiting.
-- `cost_object` — tautan ke objek biaya fase.
-- `rate_per_unit`, `consumption_quantity`, `consumption_unit` — sudah ada.
-- `total_cost`, `cost_per_baglog` — sudah ada.
+### 10.6 Data yang disimpan
 
-Sifat append-only dipertahankan.
+- `MixingBatch.machine_overhead` — total overhead mixer terpilih.
+- `BaglogLogging.machine_overhead` — total overhead press terpilih.
+- Tidak ada tabel `MachineUsage` terpisah pada implementasi saat ini.
+- Rincian per mesin dapat dihitung ulang dari master mesin dan tarif; yang
+  disimpan sebagai angka final adalah totalnya.
 
-### 10.7 Input manual overhead mesin
+### 10.7 Bahan bakar Steamer [KEPUTUSAN]
 
-- Input manual “Overhead mesin” di form Mixing dan Logging **dihapus**.
-- Jika ada mesin yang tidak tercatat, sediakan “Overhead mesin lainnya” dengan
-  alasan, agar tidak double counting.
+- Bahan bakar (solar, kayu, gas, dsb.) dicatat sebagai `Material` dengan
+  `Kind.ENERGY`.
+- `Kind.ENERGY` hanya boleh dipakai pada fase Sterilisasi.
+- Nilai bahan bakar masuk `material_cost` run Sterilisasi dan dibagi ke baglog
+  selamat bersama biaya run lainnya.
+- Bahan bakar **tidak** boleh masuk `machine_overhead` Steamer agar tidak
+  terhitung dua kali.
+- Laporan HPP perlu menampilkan bahan bakar sebagai komponen terpisah dari
+  bahan baku.
 
 ### 10.8 Penyusutan
 
-- Penyusutan tetap masuk Overhead Produksi bulanan.
-- Snapshot `MachineDepreciation` dibuat saat tutup bulan.
-- Rumus: `(harga perolehan - nilai sisa) / umur ekonomis`.
-- Bulan pertama dihitung prorata harian.
+- Penyusutan masuk pool Overhead Produksi bulanan, bukan per batch.
+- Data yang sudah tersedia: harga perolehan, nilai residu, umur ekonomis
+  (tahun), dan tahun perolehan.
+- Rencana rumus: `(harga perolehan - nilai residu) / (umur ekonomis × 12)`.
+- Perhitungan otomatis dan snapshot bulanan **belum diimplementasikan**;
+  keputusan pemilik: penyusutan tetap di overhead bulanan karena ada komponen
+  lain seperti sewa, listrik non-mesin, ATK, dan internet.
 
 ### 10.9 Rekonsiliasi tagihan energi
 
-- Tagihan aktual direkonsiliasi terhadap total pemakaian tercatat untuk jenis
-  energi/satuan dan rentang tanggal yang sama.
-- Selisih biaya dibagi menurut proporsi kuantitas pemakaian.
-- Selisih disimpan sebagai `MachineUsageAdjustment` append-only.
-- Lot yang masih ada disesuaikan; lot yang sudah final mengikuti kebijakan late
-  cost.
+Belum diimplementasikan. Rencana: bandingkan tagihan aktual dengan total
+pemakaian tercatat untuk jenis energi dan rentang tanggal yang sama, lalu
+bagikan selisih secara proporsional tanpa menghapus biaya yang sudah keluar.
 
 ---
 

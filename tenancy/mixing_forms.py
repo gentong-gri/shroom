@@ -6,7 +6,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from django import forms
 from django.utils import timezone
 
-from .angka_fields import AngkaDecimalField, AngkaInput
+from .angka_fields import AngkaDecimalField, AngkaInput, AngkaIntegerField
 from .material_filters import mixing_recipe_materials
 from .models import MixingRecipe, MixingRecipeVersion
 
@@ -105,11 +105,16 @@ class MixingBatchForm(forms.Form):
         widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date", "class": "form-field"}),
     )
     recipe_version_id = forms.ChoiceField(
-        label="Resep", choices=[("", "Pilih resep")],
+        label="Resep", choices=[("", "Pilih resep")], required=False,
         widget=forms.Select(attrs={
             "class": "form-field", "data-mixing-recipe-select": "true",
             "onchange": "window.dispatchEvent(new CustomEvent('mixing-recipe-selected', {detail: {id: this.value}}))",
         }),
+    )
+    estimated_baglog_count = AngkaIntegerField(
+        label="Estimasi Jumlah Baglog", required=False,
+        min_value=1, max_value=2147483647,
+        widget=AngkaInput(preset="int", attrs={"class": "form-field", "placeholder": "0"}),
     )
 
     def __init__(self, *args, tenant, **kwargs):
@@ -200,4 +205,10 @@ class MixingBatchForm(forms.Form):
                 reference_quantity = submitted[reference.pk][1]
                 estimate = Decimal(version.standard_baglog_count) * reference_quantity / reference_line.quantity
                 cleaned["estimated_baglog_count"] = max(1, int(estimate.quantize(Decimal("1"), rounding=ROUND_HALF_UP)))
+        else:
+            manual_count = cleaned.get("estimated_baglog_count")
+            if manual_count is None:
+                self.add_error("estimated_baglog_count", "Isi estimasi jumlah baglog untuk mode manual.")
+            else:
+                cleaned["estimated_baglog_count"] = int(manual_count)
         return cleaned

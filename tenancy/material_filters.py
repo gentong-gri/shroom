@@ -53,10 +53,10 @@ def logging_materials(tenant):
 
 
 def sterilization_materials(tenant):
-    """Return active raw materials eligible for Baglog Sterilization."""
+    """Return active raw materials and fuel eligible for Baglog Sterilization."""
     return filter_materials_for_production(
         tenant,
-        kind=Material.Kind.RAW,
+        kind=(Material.Kind.RAW, Material.Kind.ENERGY),
         use_codes=(MaterialUse.Kind.BAGLOG, MaterialUse.Kind.BOTH),
         phase_code=MaterialPhase.Code.STERILIZATION,
     )

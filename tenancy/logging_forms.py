@@ -36,7 +36,7 @@ class BaglogLoggingForm(forms.Form):
         )
         self.batch_by_id = {str(batch.pk): batch for batch in self.batches}
         self.fields["mixing_batch_id"].choices = [("", "Pilih hasil Mixing")] + [
-            (str(batch.pk), f"{batch.batch_number} · {batch.recipe_version.recipe.name} · {batch.estimated_baglog_count} baglog")
+            (str(batch.pk), f"{batch.batch_number} · {batch.recipe_version.recipe.name if batch.recipe_version_id else 'Manual'} · {batch.estimated_baglog_count} baglog")
             for batch in self.batches
         ]
         self.materials = list(logging_materials(tenant).select_related("unit", "balance"))

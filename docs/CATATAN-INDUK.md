@@ -193,6 +193,13 @@ Prinsip biaya **[KEPUTUSAN]**:
    bulan.
 7. Setelah inokulasi: `biaya keluar / baglog hidup`.
 8. Semua uang `Decimal`.
+9. Mixing punya dua mode: **resep** (estimasi baglog dari bahan acuan, qty
+   non-acuan dikunci) dan **manual** (tanpa resep, estimasi baglog wajib
+   diisi operator).
+10. Overhead mixer/press hanya dari mesin yang dipilih operator; tanpa mesin
+    terpilih, overhead 0. Jumlah baglog tetap satu-satunya variabel.
+11. Bahan bakar steamer dicatat sebagai material `energy` dan masuk
+    `material_cost` run Sterilisasi, bukan overhead mesin.
 
 ### Contoh angka emas
 

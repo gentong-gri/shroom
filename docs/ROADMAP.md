@@ -11,7 +11,7 @@ dan tes hijau. Jangan mulai fitur besar sebelum fondasi dan keamanan beres.
 
 - Backup `db.sqlite3`, hapus/rotasi cookie sesi lama, git init + commit baseline.
 - Dokumen dirapikan: satu sumber kebenaran, dokumen usang dihapus.
-- Suite tes hijau (119 Django + 9 core), `pytest.ini`, hasher cepat untuk tes.
+- Suite tes hijau (122 Django + 9 core), `pytest.ini`, hasher cepat untuk tes.
 
 **Kriteria keluar:** suite hijau < 30 detik; dokumen cocok dengan kode;
 working tree bersih di cabang.

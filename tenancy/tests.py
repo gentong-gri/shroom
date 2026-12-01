@@ -951,6 +951,32 @@ class TenantApplicationTests(TestCase):
 
         self.assertEqual(set(sterilization_materials(self.tenant)), accepted)
 
+    def test_sterilization_run_charges_energy_material_without_machine_overhead(self):
+        from .sterilization_runs import create_sterilization_run
+
+        self._make_logging_lot(number="LG-FUEL", baglog_count=20, mixing_cost="1000", logging_cost="0")
+        steamer = self._make_steamer(capacity=20)
+        use = self.tenant.material_uses.get_or_create(code="baglog", defaults={"name": "Baglog"})[0]
+        phase = self.tenant.material_phases.get_or_create(code="sterilization", defaults={"name": "Sterilisasi"})[0]
+        fuel = Material.objects.create(
+            tenant=self.tenant, name="Solar Steamer", kind=Material.Kind.ENERGY,
+            unit=self.unit, material_use=use, production_phase=phase,
+        )
+        MaterialBalance.objects.create(
+            material=fuel, on_hand=Decimal("10"),
+            average_unit_cost=Decimal("7000"), inventory_value=Decimal("70000"),
+        )
+        run = create_sterilization_run(
+            tenant=self.tenant, user=self.owner, process_date=timezone.localdate(),
+            machine_id=steamer.pk, reject_count=0,
+            material_lines=[(fuel, Decimal("2"))],
+        )
+        self.assertEqual(run.material_cost, Decimal("14000.0000"))
+        self.assertEqual(run.direct_cost, Decimal("0.0000"))
+        self.assertEqual(run.total_cost, Decimal("15000.0000"))
+        self.assertEqual(run.cost_per_baglog, Decimal("750.0000"))
+        self.assertEqual(run.materials.get().line_cost, Decimal("14000.0000"))
+
     def test_inoculation_material_helper_filters_category_use_phase_and_tenant(self):
         from .material_filters import inoculation_materials
 
@@ -1890,16 +1916,21 @@ class TenantApplicationTests(TestCase):
             tenant=self.tenant, energy_type=MachineEnergyRate.EnergyType.ELECTRICITY,
             rate_per_unit=Decimal("10"), effective_from=timezone.localdate(),
         )
-        ProductionMachine.objects.create(
+        machine = ProductionMachine.objects.create(
             tenant=self.tenant, name="Mixer Uji", category=ProductionMachine.Category.MIXER,
             energy_type=MachineEnergyRate.EnergyType.ELECTRICITY, motor_power=Decimal("1"),
             standard_consumption=Decimal("10"), basis_baglogs=100,
+        )
+        ProductionMachine.objects.create(
+            tenant=self.tenant, name="Mixer Tidak Dipakai", category=ProductionMachine.Category.MIXER,
+            energy_type=MachineEnergyRate.EnergyType.ELECTRICITY, motor_power=Decimal("1"),
+            standard_consumption=Decimal("30"), basis_baglogs=100,
         )
         self.client.force_login(self.owner)
         response = self.client.post("/production/baglog/mixing/", {
             "action": "save_batch", "process_date": timezone.localdate().isoformat(),
             "recipe_version_id": str(version.pk), "material_id_1": str(material.pk),
-            "material_qty_1": "5",
+            "material_qty_1": "5", "machine_ids": [str(machine.pk)],
         })
         self.assertEqual(response.status_code, 302, response.context["batch_form"].errors.as_json() if response.context else response.content[:2000])
         batch = MixingBatch.objects.get(tenant=self.tenant)
@@ -1913,6 +1944,46 @@ class TenantApplicationTests(TestCase):
         self.assertNotContains(self.client.get("/production/baglog/mixing/"), "data-validation-failed", html=False)
         self.assertEqual(batch.materials.get().unit_cost, Decimal("3000.00000000"))
         self.assertEqual(MaterialMovement.objects.filter(material=material, kind=MaterialMovement.Kind.CONSUMPTION).count(), 1)
+
+        response = self.client.post("/production/baglog/mixing/", {
+            "action": "save_batch", "process_date": timezone.localdate().isoformat(),
+            "recipe_version_id": str(version.pk), "material_id_1": str(material.pk),
+            "material_qty_1": "1",
+        })
+        self.assertEqual(response.status_code, 302)
+        without_machine = MixingBatch.objects.exclude(pk=batch.pk).get()
+        self.assertEqual(without_machine.machine_overhead, Decimal("0.0000"))
+
+    def test_mixing_batch_manual_mode_requires_estimate_and_saves_without_recipe(self):
+        _, material = self._make_mixing_recipe()
+        MaterialBalance.objects.create(
+            material=material, on_hand=Decimal("10"),
+            average_unit_cost=Decimal("3000"), inventory_value=Decimal("30000"),
+        )
+        self.client.force_login(self.owner)
+        rejected = self.client.post("/production/baglog/mixing/", {
+            "action": "save_batch", "process_date": timezone.localdate().isoformat(),
+            "material_id_1": str(material.pk), "material_qty_1": "2",
+        })
+        self.assertEqual(rejected.status_code, 200)
+        self.assertContains(rejected, "Isi estimasi jumlah baglog untuk mode manual.", html=False)
+        self.assertFalse(MixingBatch.objects.filter(tenant=self.tenant).exists())
+
+        saved = self.client.post("/production/baglog/mixing/", {
+            "action": "save_batch", "process_date": timezone.localdate().isoformat(),
+            "estimated_baglog_count": "40",
+            "material_id_1": str(material.pk), "material_qty_1": "2",
+        })
+        self.assertEqual(saved.status_code, 302)
+        batch = MixingBatch.objects.get(tenant=self.tenant)
+        self.assertIsNone(batch.recipe_version)
+        self.assertEqual(batch.estimated_baglog_count, 40)
+        self.assertEqual(batch.material_cost, Decimal("6000.0000"))
+        self.assertEqual(batch.machine_overhead, Decimal("0.0000"))
+        self.assertEqual(batch.estimated_cost_per_baglog, Decimal("150.0000"))
+        page = self.client.get("/production/baglog/mixing/")
+        self.assertContains(page, "Manual (tanpa resep)")
+        self.assertContains(page, 'name="estimated_baglog_count"', html=False)
 
     def test_daily_process_numbers_are_sequential_and_tenant_scoped(self):
         process_date = timezone.localdate()
@@ -1982,6 +2053,27 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(MixingBatch.objects.filter(tenant=self.tenant).exists())
 
+    def test_sterilization_materials_accept_energy_and_mixing_rejects_it(self):
+        from .material_filters import mixing_recipe_materials, sterilization_materials
+
+        use = self.tenant.material_uses.create(code="baglog", name="Baglog")
+        sterilization_phase = self.tenant.material_phases.create(code="sterilization", name="Sterilisasi")
+        mixing_phase = self.tenant.material_phases.create(code="mixing", name="Mixing")
+        raw = Material.objects.create(
+            tenant=self.tenant, name="Bahan Sterilisasi", kind=Material.Kind.RAW,
+            unit=self.unit, material_use=use, production_phase=sterilization_phase,
+        )
+        fuel = Material.objects.create(
+            tenant=self.tenant, name="Solar Steamer", kind=Material.Kind.ENERGY,
+            unit=self.unit, material_use=use, production_phase=sterilization_phase,
+        )
+        mixing_material = Material.objects.create(
+            tenant=self.tenant, name="Bahan Mixing", kind=Material.Kind.RAW,
+            unit=self.unit, material_use=use, production_phase=mixing_phase,
+        )
+        self.assertEqual(set(sterilization_materials(self.tenant)), {raw, fuel})
+        self.assertEqual(set(mixing_recipe_materials(self.tenant)), {mixing_material})
+
     def test_logging_material_filter_matches_all_requested_criteria_and_tenant(self):
         from .material_filters import logging_materials
 
@@ -2026,10 +2118,15 @@ class TenantApplicationTests(TestCase):
             tenant=self.tenant, energy_type=MachineEnergyRate.EnergyType.ELECTRICITY,
             rate_per_unit=Decimal("20"), effective_from=timezone.localdate(),
         )
-        ProductionMachine.objects.create(
+        press = ProductionMachine.objects.create(
             tenant=self.tenant, name="Press Logging Uji", category=ProductionMachine.Category.BAGLOG_PRESS,
             energy_type=MachineEnergyRate.EnergyType.ELECTRICITY, motor_power=Decimal("1"),
             standard_consumption=Decimal("10"), basis_baglogs=100,
+        )
+        ProductionMachine.objects.create(
+            tenant=self.tenant, name="Press Tidak Dipakai", category=ProductionMachine.Category.BAGLOG_PRESS,
+            energy_type=MachineEnergyRate.EnergyType.ELECTRICITY, motor_power=Decimal("1"),
+            standard_consumption=Decimal("30"), basis_baglogs=100,
         )
         self.client.force_login(self.owner)
         self.client.force_login(self.other_owner)
@@ -2068,6 +2165,7 @@ class TenantApplicationTests(TestCase):
             "action": "save_logging", "process_date": timezone.localdate().isoformat(),
             "mixing_batch_id": str(batch.pk), "baglog_count": "50",
             "material_id_1": str(material.pk), "material_qty_1": "2",
+            "machine_ids": [str(press.pk)],
         })
         self.assertRedirects(response, "/production/baglog/logging/")
         record = BaglogLogging.objects.get(tenant=self.tenant)

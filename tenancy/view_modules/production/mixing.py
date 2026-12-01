@@ -63,9 +63,10 @@ def mixing_home(request):
                     batch = create_mixing_batch(
                         tenant=tenant, user=request.user,
                         process_date=batch_form.cleaned_data["process_date"],
-                        recipe_version_id=batch_form.cleaned_data["recipe_version"].pk,
+                        recipe_version_id=batch_form.cleaned_data["recipe_version"].pk if batch_form.cleaned_data["recipe_version"] else None,
                         material_lines=batch_form.material_lines,
                         estimated_baglog_count=batch_form.cleaned_data["estimated_baglog_count"],
+                        machine_ids=request.POST.getlist("machine_ids"),
                     )
                 except ValueError as error:
                     batch_form.add_error(None, str(error))
@@ -132,12 +133,14 @@ def mixing_home(request):
         }
         for version in batch_form.versions
     ]
-    mixer_machine_cost_per_baglog = Decimal("0")
+    selected_machine_ids = set(request.POST.getlist("machine_ids")) if request.method == "POST" else set()
+    mixer_machines = []
     machine_costs = []
-    for machine in ProductionMachine.objects.filter(tenant=tenant, is_active=True, category=ProductionMachine.Category.MIXER):
+    for machine in ProductionMachine.objects.filter(tenant=tenant, is_active=True, category=ProductionMachine.Category.MIXER).order_by("name", "id"):
         rate = MachineEnergyRate.objects.filter(
             tenant=tenant, energy_type=machine.energy_type, effective_from__lte=timezone.localdate(),
         ).order_by("-effective_from", "-id").first()
+        machine_cost = None
         if rate:
             estimate = estimate_machine_cost(
                 standard_consumption=machine.standard_consumption,
@@ -145,7 +148,13 @@ def mixing_home(request):
                 baglog_quantity=1,
                 rate_per_unit=rate.rate_per_unit,
             )
-            machine_costs.append(estimate["total_cost"])
+            machine_cost = estimate["total_cost"]
+            machine_costs.append(machine_cost)
+        mixer_machines.append({
+            "machine": machine,
+            "cost_per_baglog": machine_cost,
+            "checked": str(machine.pk) in selected_machine_ids,
+        })
     mixer_machine_cost_per_baglog = sum(machine_costs, Decimal("0"))
     materials_by_id = {material.pk: material for material in batch_form.materials}
     has_ready_mixing_recipe = any(
@@ -172,6 +181,7 @@ def mixing_home(request):
         "material_picker_recipes_id": "mixing-recipe-picker-data",
         "material_picker_recipes": [],
         "mixer_machine_cost_per_baglog": mixer_machine_cost_per_baglog,
+        "mixer_machines": mixer_machines,
         "batch_picker_script_id": "mixing-batch-materials",
         "batch_picker_initial_id": "mixing-batch-initial-rows",
         "batch_picker_recipe_id": "mixing-batch-recipes",
