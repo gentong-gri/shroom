@@ -590,8 +590,8 @@ menjadi jembatan audit antara stok dan objek biaya fase.
 
 - Hanya mesin yang **dipilih operator** yang dibebankan. Tanpa pilihan mesin,
   overhead mesin = 0.
-- Jumlah baglog adalah **satu-satunya variabel**. Tidak ada input durasi jam
-  atau konsumsi aktual per batch.
+- Jumlah baglog dan throughput mesin adalah variabel. Operator tidak memasukkan
+  durasi jam; server menghitung runtime dari jumlah baglog ÷ throughput.
 - Mixer dibebankan di Mixing; Press Baglog dibebankan di Logging.
 - Steamer **tidak** menghasilkan overhead mesin. Bahan bakar steamer dicatat
   sebagai material `energy` pada run Sterilisasi (lihat §9.1 dan §10.7).
@@ -607,16 +607,23 @@ Field `ProductionMachine` yang dipakai:
 | `name` | Unik per tenant |
 | `category` | Mixer, Press Baglog, Steamer, Autoclave, Sprayer |
 | `energy_type` | Listrik, Bensin, Solar; boleh kosong untuk Steamer |
-| `motor_power` | Daya penggerak; tidak dipakai Steamer |
+| `motor_power_hp` | Daya mekanik motor (HP); wajib untuk mesin listrik |
+| `motor_efficiency_percent` | Efisiensi motor; default 85%, dapat diubah tenant |
+| `throughput_baglogs_per_hour` | Hasil pengamatan tenant: baglog selesai per jam |
+| `fuel_rate_liters_per_hour` | Laju BBM dari manual mesin; wajib untuk bensin/solar |
+| `load_factor` | Faktor beban; sementara 1,0 |
 | `energy_unit` | Otomatis: `kWh` untuk listrik, `liter` untuk bensin/solar |
-| `standard_consumption` | Konsumsi energi acuan per `basis_baglogs` |
-| `basis_baglogs` | Basis acuan, default 100 baglog |
 | `steamer_capacity` | Wajib untuk Steamer |
 | `acquisition_year`, `acquisition_cost`, `useful_life_years`, `residual_value` | Data penyusutan; belum dihitung otomatis |
 | `is_active` | Mesin nonaktif tidak bisa dipilih |
 
-`standard_consumption` bukan konsumsi per jam. Nilainya adalah energi acuan
-untuk sejumlah baglog pada `basis_baglogs`.
+Field lama `motor_power`, `standard_consumption`, dan `basis_baglogs`
+dipertahankan untuk mesin lama. Jika data baru belum lengkap, kalkulasi
+memakai rumus lama agar histori tidak berubah. Mesin baru wajib memakai data
+daya/throughput (listrik) atau laju BBM/throughput (bensin/solar).
+
+Throughput bukan konstanta global. Nilainya diisi tenant berdasarkan
+pengamatan; 500 baglog/jam hanya contoh.
 
 ### 10.3 Tarif energi
 
@@ -631,19 +638,45 @@ Tarif yang dipakai adalah baris dengan `effective_from` terbaru yang tidak
 melewati tanggal proses. Jika tidak ada tarif, mesin tersebut tidak menambah
 overhead (dianggap 0), bukan menebak harga.
 
+Untuk listrik dengan satu meter utama, harga per kWh dapat memakai tarif
+efektif all-in dari tagihan: `total_tagihan / total_kwh`. Nilai ini aktual
+untuk tagihan, tetapi kWh per mesin tetap **terhitung** dari daya dan waktu,
+bukan hasil meter terpisah. Karena itu biaya mesin diberi label terhitung.
+
+Form mesin dapat membuat tarif energi baru sekaligus. Jika tarif aktif untuk
+jenis energi tersebut sudah ada, field tarif boleh dikosongkan. Tarif baru
+harus berlaku hari ini atau lebih awal agar dapat dipakai mesin baru; tanggal
+yang sudah tercatat untuk jenis energi yang sama ditolak.
+
 ### 10.4 Rumus
 
-Untuk setiap mesin terpilih:
+Listrik:
 
 ```text
-overhead_mesin = standard_consumption
-                 × (jumlah_baglog / basis_baglogs)
-                 × rate_per_unit
+power_kw      = HP × 0,746 × 100 / efisiensi_persen
+runtime_jam   = jumlah_baglog / throughput_baglog_per_jam
+energi_kwh    = power_kw × runtime_jam × load_factor
+overhead_mesin = energi_kwh × tarif_per_kwh
 ```
 
-Total overhead adalah penjumlahan mesin terpilih. Contoh: mixer dengan
-`standard_consumption = 10`, `basis_baglogs = 100`, tarif Rp10/kWh, dan batch
-50 baglog menghasilkan `10 × (50/100) × 10 = Rp50`.
+Bensin/solar:
+
+```text
+runtime_jam   = jumlah_baglog / throughput_baglog_per_jam
+liter_bbm     = laju_liter_per_jam × runtime_jam × load_factor
+overhead_mesin = liter_bbm × tarif_per_liter
+```
+
+Contoh listrik: 1 HP, efisiensi 85%, throughput 500 baglog/jam, 500 baglog,
+dan Rp1.500/kWh menghasilkan power ≈ 0,877647 kW, runtime 1 jam, energi
+≈ 0,877647 kWh, overhead ≈ Rp1.316,4706, dan ≈ Rp2,6329/baglog.
+
+Contoh BBM: 1,2 liter/jam, throughput 500 baglog/jam, 1.000 baglog, dan
+Rp6.800/liter menghasilkan runtime 2 jam, 2,4 liter, overhead Rp16.320, dan
+Rp16,32/baglog.
+
+Total overhead adalah penjumlahan mesin terpilih. `load_factor` 1,0 untuk
+sementara; nilai lain hanya boleh diisi setelah tenant punya dasar pengamatan.
 
 ### 10.5 Alur pencatatan
 
@@ -949,11 +982,18 @@ Catatan implementasi:
 
 ### 15.2 Form mesin
 
-- Dua bagian: Data Mesin & Biaya Overhead Dasar; Data Penyusutan.
-- Harga energi + berlaku mulai.
-- Satuan otomatis dari jenis energi.
-- Label dinamis: “Harga Solar”, “Konsumsi Solar/jam”, dst.
-- Info BBG: 1 tabung = 3 kg.
+- Satu modal gabungan: identitas mesin, data penggerak/energi, tarif energi
+  opsional, dan data penyusutan.
+- Listrik: daya motor (HP), efisiensi (default 85%), dan throughput
+  baglog/jam. Harga energi memakai Rp/kWh.
+- Bensin/solar: laju BBM liter/jam dan throughput baglog/jam. Harga energi
+  memakai Rp/liter; efisiensi motor tidak dipakai.
+- Tarif baru boleh dibuat bersama mesin. Jika tarif aktif sudah ada, field
+  tarif dikosongkan dan tarif aktif dipakai otomatis.
+- Steamer: hanya kapasitas; field penggerak/energi disembunyikan. Bahan bakar
+  steamer tetap dicatat sebagai material `energy`, bukan overhead mesin.
+- Satuan otomatis dari jenis energi. Info BBG 1 tabung = 3 kg tetap berlaku
+  untuk bahan bakar gas.
 
 ### 15.3 Form logging
 

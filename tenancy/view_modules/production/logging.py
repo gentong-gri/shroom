@@ -7,8 +7,8 @@ from django.http import HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from ...logging_forms import BaglogLoggingForm
-from ...models import MachineEnergyRate, Membership, BaglogLogging, MixingBatch, ProductionMachine
-from core.machine_costing import estimate_machine_cost
+from ...machine_costs import machine_cost_preview
+from ...models import Membership, BaglogLogging, MixingBatch, ProductionMachine
 from ...services import feature_enabled
 from ...material_filters import logging_materials
 from ...logging_batches import create_baglog_logging
@@ -127,18 +127,13 @@ def logging_home(request):
     for machine in ProductionMachine.objects.filter(
         tenant=tenant, is_active=True, category=ProductionMachine.Category.BAGLOG_PRESS,
     ).order_by("name", "id"):
-        rate = MachineEnergyRate.objects.filter(
-            tenant=tenant, energy_type=machine.energy_type, effective_from__lte=timezone.localdate(),
-        ).order_by("-effective_from", "-id").first()
+        preview = machine_cost_preview(
+            tenant=tenant, machine=machine,
+            process_date=timezone.localdate(), baglog_quantity=1,
+        )
         machine_cost = None
-        if rate:
-            estimate = estimate_machine_cost(
-                standard_consumption=machine.standard_consumption,
-                basis_baglogs=machine.basis_baglogs,
-                baglog_quantity=1,
-                rate_per_unit=rate.rate_per_unit,
-            )
-            machine_cost = estimate["total_cost"]
+        if preview:
+            machine_cost = preview["total_cost"]
             logging_machine_costs.append(machine_cost)
         press_machines.append({
             "machine": machine,

@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.utils import timezone
 
@@ -736,6 +736,23 @@ class ProductionMachine(models.Model):
     category = models.CharField(max_length=20, choices=Category.choices)
     energy_type = models.CharField(max_length=16, choices=MachineEnergyRate.EnergyType.choices, null=True, blank=True)
     motor_power = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True, validators=[MinValueValidator(0)])
+    motor_power_hp = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True, validators=[MinValueValidator(0)])
+    motor_efficiency_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("85.00"), null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.01")), MaxValueValidator(Decimal("100"))],
+    )
+    throughput_baglogs_per_hour = models.DecimalField(
+        max_digits=15, decimal_places=4, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.0001"))],
+    )
+    fuel_rate_liters_per_hour = models.DecimalField(
+        max_digits=12, decimal_places=4, null=True, blank=True,
+        validators=[MinValueValidator(0)],
+    )
+    load_factor = models.DecimalField(
+        max_digits=5, decimal_places=4, default=Decimal("1.0000"),
+        validators=[MinValueValidator(Decimal("0.0001")), MaxValueValidator(Decimal("1"))],
+    )
     energy_unit = models.CharField(max_length=8, blank=True)
     standard_consumption = models.DecimalField(max_digits=15, decimal_places=6, null=True, blank=True, validators=[MinValueValidator(0)])
     basis_baglogs = models.PositiveIntegerField(default=100, null=True, blank=True, validators=[MinValueValidator(1)])
@@ -762,6 +779,16 @@ class ProductionMachine(models.Model):
             raise ValidationError({"residual_value": "Nilai residu tidak boleh melebihi harga perolehan."})
         if self.acquisition_year and self.acquisition_year > timezone.localdate().year:
             raise ValidationError({"acquisition_year": "Tahun perolehan tidak boleh di masa depan."})
+        if self.motor_power_hp is not None and self.motor_power_hp < 0:
+            raise ValidationError({"motor_power_hp": "Daya motor tidak boleh negatif."})
+        if self.motor_efficiency_percent is not None and not (Decimal("0") < self.motor_efficiency_percent <= Decimal("100")):
+            raise ValidationError({"motor_efficiency_percent": "Efisiensi motor harus lebih dari 0 dan maksimal 100%."})
+        if self.throughput_baglogs_per_hour is not None and self.throughput_baglogs_per_hour <= 0:
+            raise ValidationError({"throughput_baglogs_per_hour": "Throughput harus lebih besar dari nol."})
+        if self.fuel_rate_liters_per_hour is not None and self.fuel_rate_liters_per_hour < 0:
+            raise ValidationError({"fuel_rate_liters_per_hour": "Laju BBM tidak boleh negatif."})
+        if self.load_factor is not None and not (Decimal("0") < self.load_factor <= Decimal("1")):
+            raise ValidationError({"load_factor": "Faktor beban harus lebih dari 0 dan maksimal 1."})
 
     def save(self, *args, **kwargs):
         if self.energy_type == MachineEnergyRate.EnergyType.ELECTRICITY:

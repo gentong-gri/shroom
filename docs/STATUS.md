@@ -6,8 +6,8 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 ## Cara memeriksa
 
 ```bash
-python -m pytest                                # 11 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test      # 135 tes Django, sekitar 18 detik
+python -m pytest                                # 16 tes core, < 1 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 142 tes (termasuk 5 tes core), sekitar 40 detik
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -15,8 +15,8 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-01
 
-- Suite Django: **135 tes, semua lulus** (18 detik dengan hasher cepat pada mesin ini).
-- Suite core: **11 tes, semua lulus**.
+- Suite Django penuh: **142 tes, semua lulus** (sekitar 40 detik dengan hasher cepat pada mesin ini; termasuk 5 tes core mesin yang ditemukan).
+- Suite core via pytest: **16 tes, semua lulus**.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.
 - Git: repo diinisialisasi 2026-12-01, commit baseline `09b8a41`.
@@ -79,6 +79,12 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Riwayat singkat
 
+- 2026-12-01: form mesin dan tarif energi digabung dalam satu modal. Mesin
+  listrik memakai daya HP, efisiensi (default 85%), throughput pengamatan
+  tenant, dan faktor beban 1,0; mesin bensin/solar memakai laju liter/jam.
+  Tarif baru bisa dibuat sekaligus, dan mesin lama tetap memakai rumus
+  konsumsi standar sebagai fallback. Migrasi 0043. Jumlah tes Django penuh
+  menjadi 142 (termasuk 5 tes core mesin) dan pytest core 16.
 - 2026-12-01: HPP Inokulasi kini membebankan overhead mesin opsional. Operator
   memilih satu mesin kategori Inokulasi; tarif energi pada tanggal proses dipakai,
   lalu overhead dibagi proporsional menurut baglog yang diproses. Snapshot

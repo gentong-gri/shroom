@@ -186,9 +186,9 @@ Prinsip biaya **[KEPUTUSAN]**:
 2. Nilai kerugian reject hanya MEMO; sudah termasuk di HPP unit selamat.
 3. Biaya dibawa maju per unit dari fase ke fase.
 4. Beberapa lot dalam satu run sterilisasi dirata-ratakan tertimbang per run.
-5. Tiga lapisan: bahan langsung (aktual), overhead mesin (tarif standar,
-   dikoreksi terhadap tagihan), overhead umum bulanan (sewa, penyusutan,
-   listrik non-mesin, upah rutin).
+5. Tiga lapisan: bahan langsung (aktual), overhead mesin (daya/throughput
+   mesin + tarif energi; kWh per mesin terhitung karena hanya ada satu meter),
+   overhead umum bulanan (sewa, penyusutan, listrik non-mesin, upah rutin).
 6. Overhead umum: HPP sementara memakai tarif bulan lalu, final saat tutup
    bulan.
 7. Setelah inokulasi: `biaya keluar / baglog hidup`.
@@ -197,7 +197,8 @@ Prinsip biaya **[KEPUTUSAN]**:
    non-acuan dikunci) dan **manual** (tanpa resep, estimasi baglog wajib
    diisi operator).
 10. Overhead mixer/press hanya dari mesin yang dipilih operator; tanpa mesin
-    terpilih, overhead 0. Jumlah baglog tetap satu-satunya variabel.
+    terpilih, overhead 0. Jumlah baglog dan throughput mesin adalah variabel;
+    operator tidak memasukkan durasi.
 11. Bahan bakar steamer dicatat sebagai material `energy` dan masuk
     `material_cost` run Sterilisasi, bukan overhead mesin.
 12. Pada Logging, bahan baku fase Logging dapat ditandai
@@ -228,6 +229,8 @@ Angka ini dipakai di tes (`core/test_*.py`, `tenancy/tests.py`).
 | Inokulasi | 1000 @850, 20 botol F2 @8000, reject 20 | 1.010.000 / 980 = **1.030,61**; memo 20.200 |
 | Inokulasi + mesin | 1000 @850, 10 bibit @8000, penunjang 40.000, mesin 200, reject 20 | 970.200 / 980 = **990** |
 | Inokulasi per jenis | 1000 @850; TP 600 (12 botol, reject 6), JK 400 (8 botol), penunjang 40.000 sebanding | TP **1.060,61**; JK **1.050** |
+| Mesin listrik | 1 HP, efisiensi 85%, 500 baglog/jam, 500 baglog, Rp1.500/kWh | 0,877647 kWh; **Rp1.316,4706**; **Rp2,6329/baglog** |
+| Mesin BBM | 1,2 L/jam, 500 baglog/jam, 1.000 baglog, Rp6.800/L | 2,4 L; **Rp16.320**; **Rp16,32/baglog** |
 | Biaya F1 → F2 | F1 Rp4.000, 1 botol F1 menjadi 50–60 F2 | **80**–**66,67** per botol |
 | Overhead umum | 3.000.000/10.000 vs 3.200.000/8.000 | sementara **300**, final **400**; HPP 1000 → **1.100** |
 | Mixing | bahan 450.000 + mesin 13.500, 1000 baglog | **463,50**; reject 50 tanpa mesin → **473,68** |

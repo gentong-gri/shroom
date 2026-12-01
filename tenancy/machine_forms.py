@@ -7,13 +7,6 @@ from .angka_fields import AngkaDecimalField, AngkaInput, AngkaIntegerField
 from .models import MachineEnergyRate, ProductionMachine
 
 
-ENERGY_UNITS = {
-    MachineEnergyRate.EnergyType.ELECTRICITY: "kWh",
-    MachineEnergyRate.EnergyType.GASOLINE: "liter",
-    MachineEnergyRate.EnergyType.DIESEL: "liter",
-}
-
-
 class MachineEnergyRateForm(forms.ModelForm):
     rate_per_unit = AngkaDecimalField(
         label="Harga energi", min_value=0, max_digits=19, decimal_places=4, required=True,
@@ -30,6 +23,7 @@ class MachineEnergyRateForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.tenant = tenant
         self.fields["rate_per_unit"].widget.attrs["data-angka"] = "rupiah"
+        self.fields["rate_per_unit"].help_text = "Listrik: total tagihan ÷ total kWh. BBM: harga per liter."
         for field in self.fields.values():
             field.widget.attrs["class"] = "form-field"
 
@@ -48,17 +42,30 @@ class MachineEnergyRateForm(forms.ModelForm):
 
 
 class ProductionMachineForm(forms.ModelForm):
-    motor_power = AngkaDecimalField(
-        label="Daya penggerak", min_value=0, max_digits=12, decimal_places=4,
-        widget=AngkaInput(attrs={"placeholder": "0"}, preset="takaran"),
+    motor_power_hp = AngkaDecimalField(
+        label="Daya motor (HP)", min_value=Decimal("0.0001"), max_digits=12, decimal_places=4, required=False,
+        widget=AngkaInput(attrs={"placeholder": "Contoh: 1"}, preset="takaran"),
     )
-    standard_consumption = AngkaDecimalField(
-        label="Konsumsi standar", min_value=0, max_digits=15, decimal_places=6,
-        widget=AngkaInput(attrs={"placeholder": "0"}, preset="takaran"),
+    motor_efficiency_percent = AngkaDecimalField(
+        label="Efisiensi motor (%)", min_value=Decimal("0.01"), max_value=Decimal("100"),
+        max_digits=5, decimal_places=2, required=False,
+        widget=AngkaInput(attrs={"placeholder": "85"}, preset="takaran"),
     )
-    basis_baglogs = AngkaIntegerField(
-        label="Jumlah baglog acuan", min_value=1, initial=100,
-        widget=AngkaInput(preset="int", attrs={"min": "1", "step": "1", "class": "form-field", "inputmode": "numeric"}),
+    throughput_baglogs_per_hour = AngkaDecimalField(
+        label="Throughput (baglog/jam)", min_value=Decimal("0.0001"), max_digits=15, decimal_places=4, required=False,
+        widget=AngkaInput(attrs={"placeholder": "Contoh: 500"}, preset="takaran"),
+    )
+    fuel_rate_liters_per_hour = AngkaDecimalField(
+        label="Laju BBM (liter/jam)", min_value=Decimal("0"), max_digits=12, decimal_places=4, required=False,
+        widget=AngkaInput(attrs={"placeholder": "Contoh: 1,2"}, preset="takaran"),
+    )
+    rate_per_unit = AngkaDecimalField(
+        label="Tarif energi", min_value=Decimal("0"), max_digits=19, decimal_places=4, required=False,
+        widget=AngkaInput(attrs={"placeholder": "0"}, preset="rupiah"),
+    )
+    effective_from = forms.DateField(
+        label="Tarif berlaku mulai", required=False,
+        widget=forms.DateInput(attrs={"type": "date"}),
     )
     acquisition_year = AngkaIntegerField(
         label="Tahun perolehan", min_value=1900, required=False,
@@ -84,29 +91,36 @@ class ProductionMachineForm(forms.ModelForm):
     class Meta:
         model = ProductionMachine
         fields = [
-            "name", "category", "energy_type", "motor_power", "standard_consumption",
-            "basis_baglogs", "steamer_capacity", "acquisition_year", "acquisition_cost", "useful_life_years",
-            "residual_value",
+            "name", "category", "energy_type", "motor_power_hp", "motor_efficiency_percent",
+            "throughput_baglogs_per_hour", "fuel_rate_liters_per_hour", "steamer_capacity",
+            "acquisition_year", "acquisition_cost", "useful_life_years", "residual_value",
         ]
         labels = {
             "name": "Nama mesin", "category": "Kategori mesin", "energy_type": "Tenaga penggerak",
             "acquisition_year": "Tahun perolehan", "useful_life_years": "Umur ekonomis (tahun)",
         }
-        widgets = {}
 
     def __init__(self, *args, tenant=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.tenant = tenant
         for field in self.fields.values():
             field.widget.attrs.setdefault("class", "form-field")
-        energy_type = (self.data.get(self.add_prefix("energy_type")) if self.is_bound else None) or self.initial.get("energy_type") or getattr(self.instance, "energy_type", None)
-        unit = ENERGY_UNITS.get(energy_type, "satuan energi")
-        self.fields["motor_power"].label = "Daya penggerak (kW/HP)"
-        self.fields["standard_consumption"].label = f"Konsumsi standar ({unit})"
-        self.fields["basis_baglogs"].help_text = "Masukkan jumlah baglog yang menjadi basis konsumsi standar."
-        self.fields["standard_consumption"].help_text = f"Total energi untuk jumlah baglog acuan dalam satuan {unit}; tidak perlu memasukkan durasi."
-        # Field teknis dapat tidak dikirim saat tersembunyi; baris ini mengisi nilai netral.
-        for field_name in ("energy_type", "motor_power", "standard_consumption", "basis_baglogs"):
+        self.fields["rate_per_unit"].widget.attrs["data-angka"] = "rupiah"
+        self.fields["effective_from"].widget.attrs["type"] = "date"
+        if not self.is_bound and not self.instance.pk:
+            self.fields["motor_efficiency_percent"].initial = Decimal("85")
+        self.fields["motor_power_hp"].help_text = "Daya mekanik motor. 1 HP = 0,746 kW."
+        self.fields["motor_efficiency_percent"].help_text = "Dipakai untuk listrik. Default 85%; boleh diubah tenant."
+        self.fields["throughput_baglogs_per_hour"].help_text = "Hasil pengamatan tenant: jumlah baglog selesai per jam."
+        self.fields["fuel_rate_liters_per_hour"].help_text = "Dari manual mesin; khusus bensin/solar."
+        self.fields["rate_per_unit"].help_text = "Listrik: total tagihan ÷ total kWh. BBM: harga per liter. Kosongkan bila tarif aktif sudah ada."
+        self.fields["effective_from"].help_text = "Isi bila menambahkan tarif baru bersama mesin ini."
+        for field_name in (
+            "energy_type", "motor_power_hp", "motor_efficiency_percent",
+            "throughput_baglogs_per_hour", "fuel_rate_liters_per_hour",
+            "steamer_capacity", "acquisition_year", "acquisition_cost",
+            "useful_life_years", "residual_value",
+        ):
             self.fields[field_name].required = False
 
     def clean(self):
@@ -118,24 +132,57 @@ class ProductionMachineForm(forms.ModelForm):
         category = cleaned.get("category")
         is_steamer = category == ProductionMachine.Category.STEAMER
         if is_steamer:
-            # Steamer tidak memakai penggerak atau energi; penyusutan tetap berlaku.
             cleaned.update({
                 "energy_type": MachineEnergyRate.EnergyType.ELECTRICITY,
                 "motor_power": Decimal("0"),
                 "standard_consumption": Decimal("0"),
                 "basis_baglogs": 1,
+                "motor_power_hp": None,
+                "motor_efficiency_percent": None,
+                "throughput_baglogs_per_hour": None,
+                "fuel_rate_liters_per_hour": None,
+                "rate_per_unit": None,
+                "effective_from": None,
             })
         else:
-            for field_name in ("motor_power", "standard_consumption", "basis_baglogs"):
-                if cleaned.get(field_name) in (None, ""):
-                    self.add_error(field_name, "Field ini wajib diisi untuk mesin dengan penggerak.")
             energy_type = cleaned.get("energy_type")
             if not energy_type:
                 self.add_error("energy_type", "Pilih tenaga penggerak mesin.")
-            elif self.tenant and not MachineEnergyRate.objects.filter(
+            throughput = cleaned.get("throughput_baglogs_per_hour")
+            if energy_type == MachineEnergyRate.EnergyType.ELECTRICITY:
+                if cleaned.get("motor_power_hp") is None:
+                    self.add_error("motor_power_hp", "Daya motor wajib diisi untuk mesin listrik.")
+                if cleaned.get("motor_efficiency_percent") is None:
+                    cleaned["motor_efficiency_percent"] = Decimal("85")
+                if throughput is None:
+                    self.add_error("throughput_baglogs_per_hour", "Throughput wajib diisi.")
+                cleaned["fuel_rate_liters_per_hour"] = None
+            elif energy_type in {MachineEnergyRate.EnergyType.GASOLINE, MachineEnergyRate.EnergyType.DIESEL}:
+                if throughput is None:
+                    self.add_error("throughput_baglogs_per_hour", "Throughput wajib diisi.")
+                if cleaned.get("fuel_rate_liters_per_hour") is None:
+                    self.add_error("fuel_rate_liters_per_hour", "Laju BBM wajib diisi untuk mesin bensin/solar.")
+                cleaned["motor_power_hp"] = None
+                cleaned["motor_efficiency_percent"] = None
+            rate_value = cleaned.get("rate_per_unit")
+            effective = cleaned.get("effective_from")
+            has_active = bool(self.tenant and energy_type and MachineEnergyRate.objects.filter(
                 tenant=self.tenant, energy_type=energy_type, effective_from__lte=timezone.localdate(),
-            ).exists():
-                self.add_error("energy_type", "Tambahkan tarif energi tenant yang berlaku sebelum mendaftarkan mesin ini.")
+            ).exists())
+            if rate_value is None and effective is None:
+                if not has_active:
+                    self.add_error("rate_per_unit", "Tambahkan tarif energi tenant yang berlaku untuk mesin ini.")
+            else:
+                if rate_value is None:
+                    self.add_error("rate_per_unit", "Isi tarif energi atau kosongkan kedua field tarif.")
+                if effective is None:
+                    self.add_error("effective_from", "Isi tanggal berlaku tarif.")
+                elif effective > timezone.localdate():
+                    self.add_error("effective_from", "Tarif yang dipakai mesin harus berlaku hari ini atau lebih awal.")
+                elif self.tenant and energy_type and MachineEnergyRate.objects.filter(
+                    tenant=self.tenant, energy_type=energy_type, effective_from=effective,
+                ).exists():
+                    self.add_error("effective_from", "Tarif untuk jenis energi ini sudah tercatat pada tanggal tersebut.")
         if cleaned.get("name") and self.tenant:
             duplicate = ProductionMachine.objects.filter(tenant=self.tenant, name__iexact=cleaned["name"])
             if self.instance.pk:
@@ -157,6 +204,20 @@ class ProductionMachineForm(forms.ModelForm):
             self.add_error("useful_life_years", "Umur ekonomis harus lebih dari nol tahun.")
         return cleaned
 
+    def save(self, commit=True):
+        machine = super().save(commit=False)
+        if machine.category == ProductionMachine.Category.STEAMER:
+            machine.motor_power = Decimal("0")
+            machine.standard_consumption = Decimal("0")
+            machine.basis_baglogs = 1
+            machine.motor_power_hp = None
+            machine.motor_efficiency_percent = None
+            machine.throughput_baglogs_per_hour = None
+            machine.fuel_rate_liters_per_hour = None
+        if commit:
+            machine.save()
+        return machine
+
 
 class MachineCostCalculatorForm(forms.Form):
     machine = forms.ModelChoiceField(label="Mesin", queryset=ProductionMachine.objects.none())
@@ -167,6 +228,9 @@ class MachineCostCalculatorForm(forms.Form):
 
     def __init__(self, *args, tenant=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["machine"].queryset = ProductionMachine.objects.filter(tenant=tenant, is_active=True) if tenant else ProductionMachine.objects.none()
+        self.fields["machine"].queryset = (
+            ProductionMachine.objects.filter(tenant=tenant, is_active=True).exclude(category=ProductionMachine.Category.STEAMER)
+            if tenant else ProductionMachine.objects.none()
+        )
         self.fields["baglog_quantity"].widget.attrs.update({"class": "form-field", "min": "1", "step": "1"})
         self.fields["machine"].widget.attrs["class"] = "form-field"
