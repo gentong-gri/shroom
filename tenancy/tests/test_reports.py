@@ -34,6 +34,50 @@ class HppReportTests(_TenantApplicationTestCase):
         self.assertEqual(response.context["summary"].cost_per_baglog, Decimal("1000"))
         self.assertEqual(response.context["rows"][0].source_cost, Decimal("100000"))
 
+    def test_final_overhead_is_added_to_lot_hpp(self):
+        _, allocation, _ = self._make_ready_baglog_stock(
+            count=100, process_date=date(2026, 12, 10),
+        )
+        logging = self._make_logging_lot(
+            number="LOG-HPP", baglog_count=100, mixing_cost="100000",
+            logging_cost="100000", process_date=date(2026, 12, 10),
+        )
+        SterilizationInput.objects.create(
+            run=allocation.run.source_run, logging=logging,
+            loaded_count=100, reject_count=0, good_count=100,
+            source_cost_per_baglog=Decimal("1000"),
+            input_cost=Decimal("100000"),
+        )
+        period = ProductionOverheadPeriod.objects.create(
+            tenant=self.tenant, period=date(2026, 12, 1),
+        )
+        ProductionOverheadItem.objects.create(
+            tenant=self.tenant, period=period, category=ProductionOverheadItem.Category.RENT,
+            description="Sewa Desember", amount=Decimal("100000"), created_by=self.owner,
+        )
+        self.client.force_login(self.owner)
+
+        close = self.client.post(
+            reverse("production-overhead-close"), {"month": "2026-12"},
+        )
+        response = self.client.get(self.report_url, {"month": "2026-12"})
+
+        self.assertEqual(close.status_code, 302)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["rows"][0].overhead_cost, Decimal("100000.0000"))
+        self.assertEqual(response.context["rows"][0].total_cost, Decimal("200000.0000"))
+        self.assertEqual(response.context["summary"].overhead_cost, Decimal("100000.0000"))
+        self.assertEqual(response.context["summary"].total_cost, Decimal("200000.0000"))
+        self.assertEqual(response.context["summary"].cost_per_baglog, Decimal("2000.0000"))
+        self.assertContains(response, "Overhead")
+
+        excel = self.client.get(
+            reverse("hpp-report-excel"), {"month": "2026-12"},
+        )
+        lots = load_workbook(BytesIO(excel.content))["HPP Lot"]
+        self.assertEqual(lots["K6"].value, 100000)
+        self.assertEqual(lots["L6"].value, 200000)
+
     def test_monthly_average_is_weighted_by_good_baglogs(self):
         _, allocation, _ = self._make_ready_baglog_stock(
             count=100, process_date=date(2026, 12, 10),
@@ -151,6 +195,7 @@ class HppReportTests(_TenantApplicationTestCase):
         monthly = workbook["Rekap Bulanan"]
         self.assertEqual(lots["A5"].value, "Tanggal")
         self.assertEqual(lots["B6"].value, allocation.lot_number)
-        self.assertEqual(lots["K6"].value, 100000)
+        self.assertEqual(lots["K6"].value, 0)
+        self.assertEqual(lots["L6"].value, 100000)
         self.assertEqual(monthly["A2"].value, "Desember 2026")
         self.assertEqual(monthly["D2"].value, 100000)

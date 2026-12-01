@@ -138,15 +138,109 @@ class ProductionOverheadTests(_TenantApplicationTestCase):
         delete = self.client.post(self.url, {"action": "delete_overhead", "item_id": item.pk})
         create = self._post_save(description="Item baru")
 
-        self.assertEqual(edit.status_code, 200)
-        self.assertContains(edit, "sudah final")
+        self.assertEqual(edit.status_code, 302)
         self.assertEqual(delete.status_code, 302)
-        self.assertEqual(create.status_code, 200)
-        self.assertContains(create, "sudah final")
+        self.assertEqual(create.status_code, 302)
         item.refresh_from_db()
         self.assertEqual(item.description, "Sewa final")
         self.assertTrue(ProductionOverheadItem.objects.filter(pk=item.pk).exists())
         self.assertEqual(ProductionOverheadItem.objects.filter(tenant=self.tenant).count(), 1)
+
+    def test_owner_closes_month_and_allocates_pool_to_logging(self):
+        self._make_logging_lot(
+            number="LOG-1", baglog_count=100, mixing_cost="100000",
+            logging_cost="100000", process_date=date(2026, 12, 5),
+        )
+        self._make_logging_lot(
+            number="LOG-2", baglog_count=50, mixing_cost="50000",
+            logging_cost="50000", process_date=date(2026, 12, 10),
+        )
+        self._item(description="Sewa Desember", amount="1500000")
+        self.client.force_login(self.owner)
+
+        response = self.client.post(
+            reverse("production-overhead-close"), {"month": "2026-12"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        period = ProductionOverheadPeriod.objects.get(tenant=self.tenant, period=date(2026, 12, 1))
+        self.assertEqual(period.status, ProductionOverheadPeriod.Status.FINAL)
+        self.assertEqual(period.baglog_count, 150)
+        self.assertEqual(period.total_cost, Decimal("1500000.0000"))
+        self.assertEqual(period.rate_per_baglog, Decimal("10000.00000000"))
+        allocations = list(period.allocations.order_by("logging__process_date"))
+        self.assertEqual([row.amount for row in allocations], [Decimal("1000000.0000"), Decimal("500000.0000")])
+        self.assertEqual(sum((row.amount for row in allocations), Decimal("0")), period.total_cost)
+
+        page = self.client.get(self.url, {"month": "2026-12"})
+        self.assertContains(page, "Final · terkunci")
+        self.assertContains(page, "Terkunci")
+        self.assertNotContains(page, "Tambah overhead")
+        with self.assertRaisesMessage(ValueError, "sudah ditutup"):
+            self._make_logging_lot(
+                number="LOG-3", baglog_count=10, mixing_cost="10000",
+                logging_cost="10000", process_date=date(2026, 12, 15),
+            )
+
+    def test_close_requires_logging_and_owner_role(self):
+        self._item(description="Sewa Desember", amount="1500000")
+        self.client.force_login(self.owner)
+
+        response = self.client.post(
+            reverse("production-overhead-close"), {"month": "2026-12"}, follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Belum ada Logging baglog pada bulan ini.")
+        period = ProductionOverheadPeriod.objects.get(tenant=self.tenant, period=date(2026, 12, 1))
+        self.assertEqual(period.status, ProductionOverheadPeriod.Status.DRAFT)
+
+        for role in (Membership.Role.ADMIN, Membership.Role.MANAGER):
+            user = self.User.objects.create_user(f"close-{role}", password="SecurePass123!")
+            Membership.objects.create(user=user, tenant=self.tenant, role=role)
+            self.client.force_login(user)
+            response = self.client.post(
+                reverse("production-overhead-close"), {"month": "2026-12"},
+            )
+            self.assertEqual(response.status_code, 403)
+
+    def test_close_uses_deterministic_residual_on_last_logging(self):
+        for index in range(3):
+            self._make_logging_lot(
+                number=f"LOG-{index + 1}", baglog_count=100,
+                mixing_cost="100000", logging_cost="100000",
+                process_date=date(2026, 12, index + 1),
+            )
+        self._item(description="Pool kecil", amount="1000")
+        self.client.force_login(self.owner)
+
+        self.client.post(reverse("production-overhead-close"), {"month": "2026-12"})
+
+        period = ProductionOverheadPeriod.objects.get(tenant=self.tenant, period=date(2026, 12, 1))
+        amounts = list(
+            period.allocations.order_by("logging__process_date").values_list("amount", flat=True)
+        )
+        self.assertEqual(
+            amounts,
+            [Decimal("333.3333"), Decimal("333.3334"), Decimal("333.3333")],
+        )
+        self.assertEqual(sum(amounts, Decimal("0")), Decimal("1000.0000"))
+
+    def test_close_is_isolated_per_tenant(self):
+        self._item(description="Sewa tenant satu", amount="1500000")
+        self.client.force_login(self.other_owner)
+
+        response = self.client.post(
+            reverse("production-overhead-close"), {"month": "2026-12"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        period = ProductionOverheadPeriod.objects.get(tenant=self.tenant, period=date(2026, 12, 1))
+        self.assertEqual(period.status, ProductionOverheadPeriod.Status.DRAFT)
+        self.assertFalse(period.allocations.exists())
+        self.assertFalse(
+            ProductionOverheadPeriod.objects.filter(tenant=self.other_tenant).exists()
+        )
 
     def test_other_tenant_cannot_read_edit_or_delete_item(self):
         other_item = self._item(tenant=self.other_tenant, description="Sewa tenant lain")

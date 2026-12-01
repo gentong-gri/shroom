@@ -18,7 +18,7 @@ from ...domain.overhead import (
     save_overhead_item,
 )
 from ...forms.overhead import ProductionOverheadItemForm
-from ...models import Membership, ProductionOverheadItem
+from ...models import Membership, ProductionOverheadItem, ProductionOverheadPeriod
 from ...services import feature_enabled
 from ..access import tenant_role_required
 
@@ -48,11 +48,22 @@ def production_overhead(request):
             if item_id:
                 item = get_object_or_404(ProductionOverheadItem, pk=item_id, tenant=tenant)
                 edit_item_id = item.pk
+                if item.period.status == ProductionOverheadPeriod.Status.FINAL:
+                    messages.error(request, "Periode ini sudah final dan tidak dapat diubah.")
+                    return redirect(_overhead_url(item.period.period))
                 bound_form = ProductionOverheadItemForm(request.POST, tenant=tenant, instance=item)
                 open_modal = "edit"
             else:
                 bound_form = ProductionOverheadItemForm(request.POST, tenant=tenant)
                 open_modal = "add"
+            target_month = parse_month(request.POST.get("period"))
+            target_period = ProductionOverheadPeriod.objects.filter(
+                tenant=tenant, period=target_month,
+                status=ProductionOverheadPeriod.Status.FINAL,
+            ).first()
+            if target_period and (item is None or target_period.pk != item.period_id):
+                messages.error(request, "Periode ini sudah final dan tidak dapat diubah.")
+                return redirect(_overhead_url(target_month))
             if bound_form.is_valid():
                 try:
                     saved = save_overhead_item(
