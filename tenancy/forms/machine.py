@@ -3,8 +3,8 @@ from decimal import Decimal
 from django import forms
 from django.utils import timezone
 
-from .angka_fields import AngkaDecimalField, AngkaInput, AngkaIntegerField
-from .models import MachineEnergyRate, ProductionMachine
+from .angka import AngkaDecimalField, AngkaInput, AngkaIntegerField
+from ..models import MachineEnergyRate, ProductionMachine
 
 
 class MachineEnergyRateForm(forms.ModelForm):

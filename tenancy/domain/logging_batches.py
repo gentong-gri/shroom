@@ -7,7 +7,7 @@ from django.db import IntegrityError, transaction
 from .machine_costs import machine_overhead_for
 from .material_rules import baglog_quantity_for_material
 from .material_stock import post_material_movement
-from .models import (
+from ..models import (
     BaglogLogging,
     BaglogLoggingMaterial,
     Material,

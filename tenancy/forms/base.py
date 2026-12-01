@@ -10,8 +10,8 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.utils.text import slugify
-from .models import Customer, Feature, Material, MaterialMovement, MaterialPhase, MaterialUse, Membership, Plan, Tenant, TenantCustomer, UnitOfMeasure, Variety
-from .angka_fields import AngkaDecimalField, AngkaInput, AngkaIntegerField
+from ..models import Customer, Feature, Material, MaterialMovement, MaterialPhase, MaterialUse, Membership, Plan, Tenant, TenantCustomer, UnitOfMeasure, Variety
+from .angka import AngkaDecimalField, AngkaInput, AngkaIntegerField
 
 
 def style_fields(form):
@@ -202,7 +202,7 @@ class PlanForm(forms.ModelForm):
     def save_features(self, plan):
         selected = self.cleaned_data["features"]
         plan.planfeature_set.exclude(feature__in=selected).delete()
-        from .models import PlanFeature
+        from ..models import PlanFeature
         for feature in selected:
             PlanFeature.objects.get_or_create(plan=plan, feature=feature)
 
@@ -221,7 +221,7 @@ class SeedProductionSettingsForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         style_fields(self)
         self.tenant = tenant
-        from .services import feature_enabled
+        from ..services import feature_enabled
         self.seed_module_available = bool(tenant and feature_enabled(tenant, "seed-production"))
         if not self.seed_module_available:
             self.fields["seed_sourcing"].choices = [

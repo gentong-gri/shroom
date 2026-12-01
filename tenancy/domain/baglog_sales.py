@@ -5,7 +5,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from .baglog_racks import baglog_readiness
-from .models import (
+from ..models import (
     BaglogInvoice, BaglogInvoiceLine, BaglogOrder, BaglogOrderLine,
     BaglogPayment, BaglogRack, BaglogRackStockMovement, BaglogReservation,
     BaglogReservationMovement, BaglogSalePrice, InoculationAllocation,

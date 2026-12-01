@@ -2,8 +2,8 @@
 from django import forms
 from django.forms import BaseFormSet, formset_factory
 
-from .angka_fields import AngkaInput, AngkaIntegerField
-from .models import BaglogLocation, BaglogRack, InoculationAllocation
+from .angka import AngkaInput, AngkaIntegerField
+from ..models import BaglogLocation, BaglogRack, InoculationAllocation
 
 
 class BaglogLocationForm(forms.Form):
@@ -115,7 +115,7 @@ class BaglogMoveForm(forms.Form):
             tenant=tenant, is_active=True, location__kind=BaglogLocation.Kind.INCUBATION,
             location__is_active=True,
         ).select_related("location")
-        from .baglog_racks import baglog_stock_rows
+        from ..domain.baglog_racks import baglog_stock_rows
         rack_summary = {}
         for row in baglog_stock_rows(tenant):
             if row["rack"]:

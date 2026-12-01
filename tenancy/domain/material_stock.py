@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from core.material_costing import post_stock_change
 
-from .models import Material, MaterialBalance, MaterialMovement
+from ..models import Material, MaterialBalance, MaterialMovement
 
 
 INBOUND_KINDS = {

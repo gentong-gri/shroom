@@ -4,7 +4,7 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from .models import BaglogLocation, BaglogRack, BaglogRackStockMovement, InoculationAllocation, Tenant
+from ..models import BaglogLocation, BaglogRack, BaglogRackStockMovement, InoculationAllocation, Tenant
 
 
 def baglog_stock_rows(tenant):

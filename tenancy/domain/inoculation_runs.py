@@ -8,7 +8,7 @@ from core.inoculation import inoculation_costs, weighted_source_unit_cost
 from .machine_costs import machine_overhead_for
 from .material_filters import inoculation_materials, inoculation_preset_materials
 from .material_stock import post_material_movement
-from .models import (
+from ..models import (
     InoculationAllocation, InoculationRun, InoculationRunMaterial,
     InoculationRunSource, Material, MaterialBalance, MaterialMovement,
     ProductionMachine, SterilizationRun, Tenant, Variety,

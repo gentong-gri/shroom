@@ -32,6 +32,7 @@ config/   settings.py, urls.py
 core/     Python murni: angka, inoculation, sterilization, material_costing,
           machine_costing + tes
 tenancy/  satu aplikasi Django: models, services, middleware, urls,
+          domain/ (alur produksi & stok), forms/, tests/,
           view_modules/ (access, platform, settings, materials, machines,
           customers, baglog, baglog_sales, production/*), templates, static
 db/       SQL kanonik PostgreSQL — referensi, tidak dijalankan migrasi

@@ -7,7 +7,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.styles import Font, PatternFill
 
-from .models import Material, MaterialMovement, MaterialPhase, MaterialUse, UnitOfMeasure
+from ..models import Material, MaterialMovement, MaterialPhase, MaterialUse, UnitOfMeasure
 from .material_stock import post_material_movement
 
 

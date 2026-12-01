@@ -2,8 +2,8 @@
 from django import forms
 from django.forms import BaseFormSet, formset_factory
 
-from .angka_fields import AngkaInput, AngkaIntegerField
-from .models import BaglogInvoice, BaglogOrder, BaglogOrderLine, BaglogSalePrice, TenantCustomer, Variety
+from .angka import AngkaInput, AngkaIntegerField
+from ..models import BaglogInvoice, BaglogOrder, BaglogOrderLine, BaglogSalePrice, TenantCustomer, Variety
 
 
 class BaglogOrderForm(forms.Form):

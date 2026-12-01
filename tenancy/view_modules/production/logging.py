@@ -6,12 +6,12 @@ from django.contrib.auth.decorators import login_required
 from django.http import HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.utils import timezone
-from ...logging_forms import BaglogLoggingForm
-from ...machine_costs import machine_cost_preview
+from ...forms.logging import BaglogLoggingForm
+from ...domain.machine_costs import machine_cost_preview
 from ...models import Membership, BaglogLogging, MixingBatch, ProductionMachine
 from ...services import feature_enabled
-from ...material_filters import logging_materials
-from ...logging_batches import create_baglog_logging
+from ...domain.material_filters import logging_materials
+from ...domain.logging_batches import create_baglog_logging
 from ..access import tenant_required
 
 

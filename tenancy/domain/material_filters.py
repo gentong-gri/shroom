@@ -1,6 +1,6 @@
 """Reusable, tenant-scoped material filters for production forms."""
 
-from .models import Material, MaterialPhase, MaterialUse
+from ..models import Material, MaterialPhase, MaterialUse
 
 
 def filter_materials_for_production(

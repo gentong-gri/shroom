@@ -79,6 +79,12 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Riwayat singkat
 
+- 2026-12-01: paket Python `tenancy` dirapikan. Form dikelompokkan di
+  `tenancy/forms/`, logika alur produksi dan stok di `tenancy/domain/`,
+  dan seluruh tes di `tenancy/tests/`. Modul inti tetap di akar aplikasi
+  (`models.py`, `services.py`, `views.py`, `urls.py`, dan lain-lain). Isi
+  modul tidak diubah selain penyesuaian import; 142 tes Django, 16 tes
+  core, `check`, dan cek migrasi tetap lulus.
 - 2026-12-01: template `tenancy` dirapikan per domain: `auth`, `public`,
   `platform`, `materials`, `customers`, `machines`, `baglog`, `production`,
   dan `settings`. Nama file dipendekkan sesuai konteks folder, sementara

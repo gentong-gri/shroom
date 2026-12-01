@@ -6,8 +6,8 @@ from django.db import IntegrityError, transaction
 from django.http import HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.utils import timezone
-from ..machine_forms import MachineCostCalculatorForm, MachineEnergyRateForm, ProductionMachineForm
-from ..machine_costs import machine_cost_preview
+from ..forms.machine import MachineCostCalculatorForm, MachineEnergyRateForm, ProductionMachineForm
+from ..domain.machine_costs import machine_cost_preview
 from ..models import MachineEnergyRate, Membership, ProductionMachine
 from .access import tenant_required
 

@@ -4,7 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
 
-from .models import (
+from ..models import (
     Material,
     MaterialBalance,
     MaterialMovement,

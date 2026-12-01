@@ -13,14 +13,14 @@ from openpyxl import Workbook, load_workbook
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
-from .models import (
+from ..models import (
     BaglogInvoice, BaglogInvoiceLine, BaglogLocation, BaglogOrder, BaglogOrderLine, BaglogPayment, BaglogRack, BaglogRackStockMovement, BaglogReservation, BaglogReservationMovement, BaglogSalePrice, Customer, Feature, InoculationAllocation, InoculationPreset, InoculationPresetLine, InoculationPresetVersion, InoculationRun, InoculationRunMaterial, MachineEnergyRate, Material, MaterialBalance, MaterialMovement, MaterialPhase, MaterialUse, Membership,
     BaglogLogging, BaglogLoggingMaterial, MixingBatch, MixingRecipe, MixingRecipeLine, MixingRecipeVersion, Plan, PlanFeature, ProductionMachine, SterilizationInput, SterilizationRun, Subscription, Tenant, TenantCustomer, TenantFeatureAddon, UnitOfMeasure, Variety,
 )
-from .services import feature_enabled
-from .material_import import HEADERS, confirm_import, make_template, preview_workbook, sign_preview
-from .templatetags.querystring import querystring
-from .templatetags.number_format import angka_ringkas, rupiah
+from ..services import feature_enabled
+from ..domain.material_import import HEADERS, confirm_import, make_template, preview_workbook, sign_preview
+from ..templatetags.querystring import querystring
+from ..templatetags.number_format import angka_ringkas, rupiah
 
 
 def create_material(*, phases=(), **kwargs):
@@ -56,13 +56,13 @@ class TenantApplicationTests(TestCase):
     def test_mixing_material_cost_estimate_uses_global_parser_and_updates_live(self):
         from pathlib import Path
 
-        app_js = (Path(__file__).parent / "static/tenancy/app.js").read_text()
+        app_js = (Path(__file__).resolve().parent.parent / "static/tenancy/app.js").read_text()
         picker = app_js.split("Alpine.data('materialPicker'", 1)[1]
         self.assertIn("window.Angka.multiplyRounded(row.quantity,material.unit_cost)", picker)
         self.assertIn("multiplyRounded(left,right)", app_js)
         self.assertIn("recalculate(row,value)", picker)
-        self.assertIn("@input=\"recalculate(row,$event.target.value)\"", (Path(__file__).parent / "templates/tenancy/partials/material_picker_rows.html").read_text())
-        picker_template = (Path(__file__).parent / "templates/tenancy/partials/material_picker_rows.html").read_text()
+        self.assertIn("@input=\"recalculate(row,$event.target.value)\"", (Path(__file__).resolve().parent.parent / "templates/tenancy/partials/material_picker_rows.html").read_text())
+        picker_template = (Path(__file__).resolve().parent.parent / "templates/tenancy/partials/material_picker_rows.html").read_text()
         self.assertIn("@angka:input", picker_template)
         self.assertIn(':readonly="quantityLocked(row)"', picker_template)
         self.assertIn("quantityLocked(row)", picker)
@@ -71,7 +71,7 @@ class TenantApplicationTests(TestCase):
         self.assertIn("(baseScaled*referenceValue+referenceBase/2n)/referenceBase", picker)
         self.assertIn('data-recipe-locked="quantityLocked(row)', picker_template)
         self.assertIn("qty-locked", picker_template)
-        self.assertIn('data-cost-summary-value="formula"', (Path(__file__).parent / "templates/tenancy/partials/production_cost_summary.html").read_text())
+        self.assertIn('data-cost-summary-value="formula"', (Path(__file__).resolve().parent.parent / "templates/tenancy/partials/production_cost_summary.html").read_text())
         self.assertIn("total ÷ ${quantity.toString()} ${quantityLabel}", picker)
         self.assertIn("(totalCost+quantity/2n)/quantity", picker)
         self.assertIn("trimDecimalZeros", app_js)
@@ -81,7 +81,7 @@ class TenantApplicationTests(TestCase):
     def test_sterilization_preview_rounds_scaled_cost_through_shared_rupiah_formatter(self):
         from pathlib import Path
 
-        app_js = (Path(__file__).parent / "static/tenancy/app.js").read_text()
+        app_js = (Path(__file__).resolve().parent.parent / "static/tenancy/app.js").read_text()
         self.assertIn("roundScaled(value,scale)", app_js)
         self.assertIn("const display=value=>this.formatRupiah(window.Angka.roundScaled(value,4))", app_js)
         self.assertIn("this.updateCostSummary(root,{previous:inputCost,materials:materialCost*10000n,machine:null,total,quantity:good,quantityLabel:'baglog baik',goodLabel:'baglog baik'})", app_js)
@@ -306,7 +306,7 @@ class TenantApplicationTests(TestCase):
         self.assertIn("Kebun Satu", html)
 
     def test_material_use_options_are_tenant_scoped_and_material_form_omits_active(self):
-        from .forms import MaterialForm
+        from ..forms import MaterialForm
         for code, name in MaterialUse.Kind.choices:
             MaterialUse.objects.create(tenant=self.tenant, code=code, name=name)
         for code, name in MaterialPhase.Code.choices:
@@ -321,7 +321,7 @@ class TenantApplicationTests(TestCase):
         self.assertNotIn(other_use, form.fields["material_use"].queryset)
 
     def test_material_form_accepts_per_baglog_rule_only_for_logging_raw_material(self):
-        from .forms import MaterialForm
+        from ..forms import MaterialForm
 
         use = MaterialUse.objects.create(tenant=self.tenant, code="baglog", name="Baglog")
         logging_phase = MaterialPhase.objects.create(tenant=self.tenant, code="logging", name="Logging")
@@ -345,8 +345,8 @@ class TenantApplicationTests(TestCase):
         self.assertIn("follows_baglog_count", form.errors)
 
     def test_material_can_be_used_in_inoculation_and_logging(self):
-        from .forms import MaterialForm
-        from .material_filters import inoculation_materials, logging_materials
+        from ..forms import MaterialForm
+        from ..domain.material_filters import inoculation_materials, logging_materials
 
         use = MaterialUse.objects.create(tenant=self.tenant, code="both", name="Keduanya")
         inoculation = MaterialPhase.objects.create(tenant=self.tenant, code="inoculation", name="Inokulasi")
@@ -365,7 +365,7 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(set(logging_materials(self.tenant)), {material})
 
     def test_material_seed_variety_mapping_is_tenant_scoped_and_inoculation_locks_match(self):
-        from .inoculation_forms import InoculationRunForm
+        from ..forms.inoculation import InoculationRunForm
 
         use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
@@ -473,7 +473,7 @@ class TenantApplicationTests(TestCase):
         self.assertIn("Referensi", workbook.sheetnames)
 
     def test_material_import_is_tenant_scoped_and_posts_opening_stock(self):
-        from .models import MaterialUse, MaterialPhase
+        from ..models import MaterialUse, MaterialPhase
         for code, name in MaterialUse.Kind.choices:
             MaterialUse.objects.get_or_create(tenant=self.tenant, code=code, defaults={"name": name})
         for code, name in MaterialPhase.Code.choices:
@@ -530,7 +530,7 @@ class TenantApplicationTests(TestCase):
     def test_templates_do_not_use_inconsistent_builtin_number_formatters(self):
         from pathlib import Path
 
-        templates = Path(__file__).parent / "templates"
+        templates = Path(__file__).resolve().parent.parent / "templates"
         for template_path in templates.rglob("*.html"):
             with self.subTest(template=template_path.relative_to(templates)):
                 contents = template_path.read_text()
@@ -558,9 +558,9 @@ class TenantApplicationTests(TestCase):
         self.assertNotIn("---------", str(form))
 
     def test_operational_modal_numeric_fields_use_shared_formatter(self):
-        from .forms import MaterialForm, PlanForm
-        from .machine_forms import ProductionMachineForm
-        from .models import ProductionMachine
+        from ..forms import MaterialForm, PlanForm
+        from ..forms.machine import ProductionMachineForm
+        from ..models import ProductionMachine
 
         material = Material(
             tenant=self.tenant, name="Serbuk uji", unit=self.unit,
@@ -592,13 +592,13 @@ class TenantApplicationTests(TestCase):
         self.assertIn('data-angka="takaran"', str(machine_form["throughput_baglogs_per_hour"]))
         self.assertIn('data-angka="int"', str(machine_form["acquisition_year"]))
 
-        from .machine_forms import MachineCostCalculatorForm
+        from ..forms.machine import MachineCostCalculatorForm
         calculator_form = MachineCostCalculatorForm(tenant=self.tenant)
         self.assertIn('data-angka="int"', str(calculator_form["baglog_quantity"]))
 
     def test_machine_rate_form_and_estimator_are_tenant_scoped_and_use_power_and_throughput(self):
         from core.machine_costing import estimate_electric_machine_cost
-        from .machine_forms import ProductionMachineForm
+        from ..forms.machine import ProductionMachineForm
 
         rate = MachineEnergyRate.objects.create(
             tenant=self.tenant, energy_type=MachineEnergyRate.EnergyType.ELECTRICITY,
@@ -762,7 +762,7 @@ class TenantApplicationTests(TestCase):
         self.assertFalse(TenantCustomer.objects.filter(tenant=self.other_tenant, customer=customer).exists())
 
     def test_customer_form_role_dropdown_supports_buyer_supplier_and_both(self):
-        from .forms import CustomerForm
+        from ..forms import CustomerForm
 
         self.tenant.subscriptions.update(plan=Plan.objects.get(code=Plan.Code.PRO))
         self.client.force_login(self.owner)
@@ -801,7 +801,7 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(opening.unit_cost, Decimal("3500"))
 
     def test_baglog_stock_is_standalone_under_production_with_independent_entitlement(self):
-        from .services import feature_enabled
+        from ..services import feature_enabled
 
         stock_feature = Feature.objects.get(code="baglog-stock")
         self.assertIsNone(stock_feature.parent)
@@ -847,12 +847,12 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(self.client.get("/production/baglog/stock/").status_code, 403)
 
     def test_date_inputs_default_to_today_across_operational_forms(self):
-        from .inoculation_forms import InoculationRunForm
-        from .logging_forms import BaglogLoggingForm
-        from .machine_forms import MachineEnergyRateForm
-        from .mixing_forms import MixingBatchForm
-        from .purchase_forms import MaterialPurchaseForm
-        from .sterilization_forms import SterilizationRunForm
+        from ..forms.inoculation import InoculationRunForm
+        from ..forms.logging import BaglogLoggingForm
+        from ..forms.machine import MachineEnergyRateForm
+        from ..forms.mixing import MixingBatchForm
+        from ..forms.purchase import MaterialPurchaseForm
+        from ..forms.sterilization import SterilizationRunForm
 
         today = timezone.localdate()
         forms_and_fields = [
@@ -883,8 +883,8 @@ class TenantApplicationTests(TestCase):
             "readiness_status": "ready",
         }
         self.client.force_login(self.owner)
-        with patch("tenancy.baglog_racks.baglog_stock_rows", return_value=rows), patch(
-            "tenancy.baglog_racks.baglog_readiness", return_value=readiness
+        with patch("tenancy.domain.baglog_racks.baglog_stock_rows", return_value=rows), patch(
+            "tenancy.domain.baglog_racks.baglog_readiness", return_value=readiness
         ):
             response = self.client.get("/workspace/")
 
@@ -897,7 +897,7 @@ class TenantApplicationTests(TestCase):
     def test_baglog_readiness_uses_variety_incubation_days_and_exposes_unconfigured(self):
         from datetime import date
         from types import SimpleNamespace
-        from .baglog_racks import baglog_readiness
+        from ..domain.baglog_racks import baglog_readiness
 
         today = date(2026, 11, 28)
         allocation = SimpleNamespace(
@@ -974,7 +974,7 @@ class TenantApplicationTests(TestCase):
             tenant=self.other_tenant,
         )
         machine = self._make_steamer(capacity=20)
-        from .sterilization_runs import create_sterilization_run
+        from ..domain.sterilization_runs import create_sterilization_run
         run = create_sterilization_run(
             tenant=self.tenant, user=self.owner, process_date=timezone.localdate(),
             machine_id=machine.pk, reject_count=2,
@@ -1106,7 +1106,7 @@ class TenantApplicationTests(TestCase):
         )
 
     def test_sterilization_run_allocates_fifo_partial_lots_and_proportional_reject_with_cost_snapshot(self):
-        from .sterilization_runs import create_sterilization_run
+        from ..domain.sterilization_runs import create_sterilization_run
 
         old = self._make_logging_lot(number="LG-OLD", baglog_count=200, mixing_cost="80000", logging_cost="20000")
         new = self._make_logging_lot(number="LG-NEW", baglog_count=600, mixing_cost="90000", logging_cost="27000")
@@ -1139,7 +1139,7 @@ class TenantApplicationTests(TestCase):
         self.assertContains(page, run.run_number)
 
     def test_sterilization_run_is_partial_fifo_and_reject_validation_rolls_back(self):
-        from .sterilization_runs import create_sterilization_run
+        from ..domain.sterilization_runs import create_sterilization_run
 
         old = self._make_logging_lot(number="LG-PARTIAL", baglog_count=50, mixing_cost="25000", logging_cost="0")
         steamer = self._make_steamer(capacity=400)
@@ -1160,7 +1160,7 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(list(self.client.get("/production/baglog/sterilization/").context["queue"]), [])
 
     def test_sterilization_rejects_cross_tenant_machine_and_source_lot(self):
-        from .sterilization_runs import create_sterilization_run
+        from ..domain.sterilization_runs import create_sterilization_run
 
         local = self._make_logging_lot(number="LG-LOCAL", baglog_count=20, mixing_cost="1000", logging_cost="0")
         remote = self._make_logging_lot(number="LG-REMOTE", baglog_count=20, mixing_cost="1000", logging_cost="0", tenant=self.other_tenant)
@@ -1182,7 +1182,7 @@ class TenantApplicationTests(TestCase):
         self.assertNotIn(remote.pk, list(run.inputs.values_list("logging_id", flat=True)))
 
     def test_sterilization_material_filter_is_tenant_use_and_phase_scoped(self):
-        from .material_filters import sterilization_materials
+        from ..domain.material_filters import sterilization_materials
 
         baglog = self.tenant.material_uses.create(code="baglog", name="Baglog")
         both = self.tenant.material_uses.create(code="both", name="Keduanya")
@@ -1204,7 +1204,7 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(set(sterilization_materials(self.tenant)), accepted)
 
     def test_sterilization_run_charges_energy_material_without_machine_overhead(self):
-        from .sterilization_runs import create_sterilization_run
+        from ..domain.sterilization_runs import create_sterilization_run
 
         self._make_logging_lot(number="LG-FUEL", baglog_count=20, mixing_cost="1000", logging_cost="0")
         steamer = self._make_steamer(capacity=20)
@@ -1230,7 +1230,7 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(run.materials.get().line_cost, Decimal("14000.0000"))
 
     def test_inoculation_material_helper_filters_category_use_phase_and_tenant(self):
-        from .material_filters import inoculation_materials
+        from ..domain.material_filters import inoculation_materials
 
         seed = self.tenant.material_uses.create(code="seed", name="Bibit")
         both = self.tenant.material_uses.create(code="both", name="Keduanya")
@@ -1251,7 +1251,7 @@ class TenantApplicationTests(TestCase):
         create_material(tenant=self.other_tenant, name="Tenant Lain", unit=other_unit, material_use=other_use, phases=[other_phase])
 
         self.assertEqual(set(inoculation_materials(self.tenant)), accepted)
-        from .material_filters import inoculation_preset_materials
+        from ..domain.material_filters import inoculation_preset_materials
         self.assertEqual(set(inoculation_preset_materials(self.tenant)), {support})
 
     def test_inoculation_preset_form_saves_tenant_scoped_basis_and_material_lines(self):
@@ -1285,7 +1285,7 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(picker_preset["lines"], [{"material_id": support.pk, "quantity": "0.5000"}])
 
     def test_inoculation_run_consumes_seed_and_support_and_snapshots_cost_per_variety(self):
-        from .inoculation_runs import create_inoculation_run
+        from ..domain.inoculation_runs import create_inoculation_run
 
         seed_use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         inoculation_phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
@@ -1299,7 +1299,7 @@ class TenantApplicationTests(TestCase):
         brown = Variety.objects.create(tenant=self.tenant, name="Tiram Coklat", code="tiram-coklat")
         self._make_logging_lot(number="LG-INOC-SERVICE", baglog_count=1000, mixing_cost="850000", logging_cost="0")
         machine = self._make_steamer(capacity=1000)
-        from .sterilization_runs import create_sterilization_run
+        from ..domain.sterilization_runs import create_sterilization_run
         sterilized = create_sterilization_run(tenant=self.tenant, user=self.owner, process_date=timezone.localdate(), machine_id=machine.pk, reject_count=0)
         run = create_inoculation_run(
             tenant=self.tenant, user=self.owner, process_date=timezone.localdate(), source_run_id=sterilized.pk,
@@ -1325,7 +1325,7 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(MaterialMovement.objects.filter(note__contains=run.run_number, kind=MaterialMovement.Kind.CONSUMPTION).count(), 3)
 
     def test_inoculation_run_charges_selected_machine_overhead_by_input_baglog(self):
-        from .inoculation_runs import create_inoculation_run
+        from ..domain.inoculation_runs import create_inoculation_run
 
         use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
@@ -1336,7 +1336,7 @@ class TenantApplicationTests(TestCase):
         variety = Variety.objects.create(tenant=self.tenant, name="Tiram Mesin", code="tiram-mesin")
         self._make_logging_lot(number="LG-INOC-MACHINE", baglog_count=1000, mixing_cost="850000", logging_cost="0")
         steamer = self._make_steamer(capacity=1000)
-        from .sterilization_runs import create_sterilization_run
+        from ..domain.sterilization_runs import create_sterilization_run
         sterilized = create_sterilization_run(tenant=self.tenant, user=self.owner, process_date=timezone.localdate(), machine_id=steamer.pk, reject_count=0)
         machine = ProductionMachine.objects.create(
             tenant=self.tenant, name="Laminar Inokulasi", category=ProductionMachine.Category.INOCULATION,
@@ -1366,9 +1366,9 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(allocation.reject_memo, Decimal("19404.0000"))
 
     def test_inoculation_lot_stock_uses_variety_agnostic_racks_and_separate_transfers(self):
-        from .baglog_racks import move_baglog_to_rack
-        from .inoculation_runs import create_inoculation_run
-        from .sterilization_runs import create_sterilization_run
+        from ..domain.baglog_racks import move_baglog_to_rack
+        from ..domain.inoculation_runs import create_inoculation_run
+        from ..domain.sterilization_runs import create_sterilization_run
 
         use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
@@ -1587,7 +1587,7 @@ class TenantApplicationTests(TestCase):
         )
         location = BaglogLocation.objects.create(tenant=self.tenant, name="Kumbung Jual", kind=BaglogLocation.Kind.KUMBUNG)
         rack = BaglogRack.objects.create(tenant=self.tenant, location=location, name="Rak Jual", capacity=count)
-        from .baglog_racks import move_baglog_to_rack
+        from ..domain.baglog_racks import move_baglog_to_rack
         move_baglog_to_rack(
             tenant=self.tenant, user=self.owner, allocation_id=allocation.pk,
             target_rack_id=rack.pk, quantity=count,
@@ -1596,7 +1596,7 @@ class TenantApplicationTests(TestCase):
 
     def test_baglog_sales_order_reserves_kumbung_stock_fulfills_and_calculates_partial_payment(self):
         from datetime import timedelta
-        from .baglog_sales import (
+        from ..domain.baglog_sales import (
             confirm_baglog_order, create_baglog_order, fulfill_baglog_order,
             invoice_balance, record_baglog_payment,
         )
@@ -1657,7 +1657,7 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(BaglogPayment.objects.filter(invoice=invoice).count(), 2)
 
     def test_baglog_sales_cancellation_releases_reservations_and_cross_tenant_reads_are_blocked(self):
-        from .baglog_sales import confirm_baglog_order, create_baglog_order, reject_or_cancel_baglog_order
+        from ..domain.baglog_sales import confirm_baglog_order, create_baglog_order, reject_or_cancel_baglog_order
 
         variety, allocation, rack = self._make_ready_baglog_stock(count=10)
         customer = Customer.objects.create(name="Pembeli A")
@@ -1689,7 +1689,7 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(order.status, BaglogOrder.Status.CANCELLED)
 
     def test_baglog_sales_rejects_tenant_customer_and_variety_crossing(self):
-        from .baglog_sales import create_baglog_order
+        from ..domain.baglog_sales import create_baglog_order
 
         variety = Variety.objects.create(tenant=self.tenant, name="Jenis Harga", code="jenis-harga")
         foreign_variety = Variety.objects.create(tenant=self.other_tenant, name="Jenis Asing Harga", code="jenis-asing-harga")
@@ -1721,14 +1721,14 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(BaglogOrder.objects.filter(tenant=self.tenant).count(), 1)
 
     def test_rack_code_prefix_uses_first_two_letters_consistently(self):
-        from .models import rack_code_prefix
+        from ..models import rack_code_prefix
 
         self.assertEqual(rack_code_prefix(BaglogLocation.Kind.KUMBUNG, "Saya"), "KU-SA")
         self.assertEqual(rack_code_prefix(BaglogLocation.Kind.INCUBATION, "Équipe"), "IN-EQ")
         self.assertEqual(rack_code_prefix(BaglogLocation.Kind.INCUBATION, "Ruang 1"), "IN-RU")
 
     def test_rack_code_sequence_stops_at_999_without_partial_location(self):
-        from .models import next_rack_number
+        from ..models import next_rack_number
 
         BaglogRack.objects.create(
             tenant=self.tenant, location=BaglogLocation.objects.create(
@@ -1761,7 +1761,7 @@ class TenantApplicationTests(TestCase):
         MaterialBalance.objects.create(material=unused_seed, on_hand=Decimal("5"), average_unit_cost=Decimal("8000"), inventory_value=Decimal("40000"))
         self._make_logging_lot(number="LG-INOC-POST", baglog_count=10, mixing_cost="1000", logging_cost="0")
         machine = self._make_steamer(capacity=10)
-        from .sterilization_runs import create_sterilization_run
+        from ..domain.sterilization_runs import create_sterilization_run
         sterilized = create_sterilization_run(tenant=self.tenant, user=self.owner, process_date=timezone.localdate(), machine_id=machine.pk, reject_count=0)
         self.client.force_login(self.owner)
         page = self.client.get("/production/baglog/inoculation/")
@@ -1780,7 +1780,7 @@ class TenantApplicationTests(TestCase):
         self.assertContains(page, 'name="machine"', html=False)
         self.assertContains(page, "Biaya Overhead Bahan Pendukung")
         self.assertNotContains(page, "Overhead mesin tidak dibebankan")
-        app_js = (Path(__file__).parent / "static/tenancy/app.js").read_text()
+        app_js = (Path(__file__).resolve().parent.parent / "static/tenancy/app.js").read_text()
         self.assertIn("const allocationCost=item.sourceCost+item.seedCost+shared+item.machineCost", app_js)
         self.assertIn("support:sharedMaterialCostScaled,machine:totalMachineCost", app_js)
         self.assertIn("totalSeedCost+=item.seedCost", app_js)
@@ -1807,9 +1807,9 @@ class TenantApplicationTests(TestCase):
         self.assertContains(self.client.get("/production/baglog/inoculation/"), run.allocations.get().lot_number)
 
     def test_inoculation_run_accepts_multiple_sources_with_weighted_cost_and_tracks_each_lot(self):
-        from .inoculation_runs import create_inoculation_run
-        from .sterilization_runs import create_sterilization_run
-        from .models import InoculationRunSource
+        from ..domain.inoculation_runs import create_inoculation_run
+        from ..domain.sterilization_runs import create_sterilization_run
+        from ..models import InoculationRunSource
 
         use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
@@ -1854,7 +1854,7 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(InoculationRunSource.objects.filter(run__tenant=self.tenant).count(), 4)
 
     def test_inoculation_run_stock_failure_rolls_back_run_allocations_and_source_use(self):
-        from .inoculation_runs import create_inoculation_run
+        from ..domain.inoculation_runs import create_inoculation_run
 
         use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
@@ -1863,7 +1863,7 @@ class TenantApplicationTests(TestCase):
         variety = Variety.objects.create(tenant=self.tenant, name="Tiram Putih", code="tiram-putih")
         self._make_logging_lot(number="LG-INOC-ROLLBACK", baglog_count=10, mixing_cost="1000", logging_cost="0")
         machine = self._make_steamer(capacity=10)
-        from .sterilization_runs import create_sterilization_run
+        from ..domain.sterilization_runs import create_sterilization_run
         sterilized = create_sterilization_run(tenant=self.tenant, user=self.owner, process_date=timezone.localdate(), machine_id=machine.pk, reject_count=0)
         with self.assertRaisesMessage(ValueError, "Stok bibit"):
             create_inoculation_run(
@@ -1878,7 +1878,7 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(response.context["available_by_run"][sterilized.pk], 10)
 
     def test_inoculation_rejects_cross_tenant_source_or_variety(self):
-        from .inoculation_runs import create_inoculation_run
+        from ..domain.inoculation_runs import create_inoculation_run
 
         use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
@@ -1886,7 +1886,7 @@ class TenantApplicationTests(TestCase):
         other_variety = Variety.objects.create(tenant=self.other_tenant, name="Jamur Lain", code="jamur-lain")
         self._make_logging_lot(number="LG-INOC-TENANT", baglog_count=10, mixing_cost="1000", logging_cost="0")
         machine = self._make_steamer(capacity=10)
-        from .sterilization_runs import create_sterilization_run
+        from ..domain.sterilization_runs import create_sterilization_run
         sterilized = create_sterilization_run(tenant=self.tenant, user=self.owner, process_date=timezone.localdate(), machine_id=machine.pk, reject_count=0)
         with self.assertRaisesMessage(ValueError, "Jenis jamur tidak aktif atau bukan milik tenant ini"):
             create_inoculation_run(
@@ -1895,7 +1895,7 @@ class TenantApplicationTests(TestCase):
             )
 
     def test_inoculation_rejects_foreign_or_wrong_category_machine(self):
-        from .inoculation_runs import create_inoculation_run
+        from ..domain.inoculation_runs import create_inoculation_run
 
         use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
@@ -1903,7 +1903,7 @@ class TenantApplicationTests(TestCase):
         variety = Variety.objects.create(tenant=self.tenant, name="Tiram Mesin Asing", code="tiram-mesin-asing")
         self._make_logging_lot(number="LG-INOC-MACHINE-ASING", baglog_count=10, mixing_cost="1000", logging_cost="0")
         steamer = self._make_steamer(capacity=10)
-        from .sterilization_runs import create_sterilization_run
+        from ..domain.sterilization_runs import create_sterilization_run
         sterilized = create_sterilization_run(tenant=self.tenant, user=self.owner, process_date=timezone.localdate(), machine_id=steamer.pk, reject_count=0)
         allocation = [{
             "variety_id": variety.pk, "baglog_count": 10, "reject_count": 0,
@@ -2052,7 +2052,7 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(logging.sterilization_inputs.count(), 0)
 
     def test_machine_capacity_is_required_only_for_steamer_and_hidden_field_is_cleared(self):
-        from .machine_forms import ProductionMachineForm
+        from ..forms.machine import ProductionMachineForm
 
         MachineEnergyRate.objects.create(
             tenant=self.tenant, energy_type=MachineEnergyRate.EnergyType.ELECTRICITY,
@@ -2108,7 +2108,7 @@ class TenantApplicationTests(TestCase):
         self.assertContains(page, 'id="machine-energy-fields"')
 
     def test_mixing_material_filter_matches_all_requested_criteria_and_tenant(self):
-        from .material_filters import mixing_recipe_materials
+        from ..domain.material_filters import mixing_recipe_materials
 
         baglog = self.tenant.material_uses.create(code="baglog", name="Baglog")
         both = self.tenant.material_uses.create(code="both", name="Keduanya")
@@ -2241,7 +2241,7 @@ class TenantApplicationTests(TestCase):
         return version, material
 
     def test_mixing_batch_post_generates_number_and_snapshots_costs(self):
-        from .models import MachineEnergyRate
+        from ..models import MachineEnergyRate
 
         version, material = self._make_mixing_recipe()
         MaterialBalance.objects.create(
@@ -2354,7 +2354,7 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(second_logging.log_number, f"LG-{date_suffix}-02")
 
         steamer = self._make_steamer(capacity=10)
-        from .sterilization_runs import create_sterilization_run
+        from ..domain.sterilization_runs import create_sterilization_run
         first_run = create_sterilization_run(
             tenant=self.tenant, user=self.owner, process_date=process_date,
             machine_id=steamer.pk, reject_count=0,
@@ -2392,7 +2392,7 @@ class TenantApplicationTests(TestCase):
         self.assertFalse(MixingBatch.objects.filter(tenant=self.tenant).exists())
 
     def test_sterilization_materials_accept_energy_and_mixing_rejects_it(self):
-        from .material_filters import mixing_recipe_materials, sterilization_materials
+        from ..domain.material_filters import mixing_recipe_materials, sterilization_materials
 
         use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         sterilization_phase = self.tenant.material_phases.create(code="sterilization", name="Sterilisasi")
@@ -2413,7 +2413,7 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(set(mixing_recipe_materials(self.tenant)), {mixing_material})
 
     def test_logging_material_filter_matches_all_requested_criteria_and_tenant(self):
-        from .material_filters import logging_materials
+        from ..domain.material_filters import logging_materials
 
         baglog = self.tenant.material_uses.create(code="baglog", name="Baglog")
         both = self.tenant.material_uses.create(code="both", name="Keduanya")
@@ -2439,7 +2439,7 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(list(logging_materials(None)), [])
 
     def test_logging_post_uses_mixing_results_consumes_stock_and_snapshots_cost(self):
-        from .material_filters import logging_materials
+        from ..domain.material_filters import logging_materials
 
         version, _ = self._make_mixing_recipe()
         batch = MixingBatch.objects.create(
@@ -2523,7 +2523,7 @@ class TenantApplicationTests(TestCase):
         self.assertContains(history, "Rp 82")
 
     def test_logging_auto_baglog_materials_use_configured_factor(self):
-        from .logging_forms import BaglogLoggingForm
+        from ..forms.logging import BaglogLoggingForm
 
         version, _ = self._make_mixing_recipe()
         batch = MixingBatch.objects.create(
@@ -2595,7 +2595,7 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(movements, {majun.pk: Decimal("-0.2000"), tali.pk: Decimal("-10.0000")})
 
     def test_logging_accepts_support_material_assigned_to_logging(self):
-        from .logging_batches import create_baglog_logging
+        from ..domain.logging_batches import create_baglog_logging
 
         version, _ = self._make_mixing_recipe()
         batch = MixingBatch.objects.create(
@@ -2708,7 +2708,7 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(BaglogLogging.objects.filter(tenant=self.tenant).count(), 2)
 
         integrity_batch = MixingBatch.objects.create(tenant=self.tenant, recipe_version=version, estimated_baglog_count=10)
-        from .logging_batches import create_baglog_logging
+        from ..domain.logging_batches import create_baglog_logging
 
         with patch.object(BaglogLogging.objects, "create", side_effect=IntegrityError("unrelated database constraint")):
             with self.assertRaisesMessage(ValueError, "Catatan Logging tidak dapat disimpan karena konflik data"):
@@ -2778,7 +2778,7 @@ class TenantApplicationTests(TestCase):
         self.assertContains(response, 'class="mp-form-dialog"', html=False)
         self.assertContains(response, 'id="operational-form-modal"', html=False)
 
-        base = Path(__file__).parent
+        base = Path(__file__).resolve().parent.parent
         js = (base / "static/tenancy/app.js").read_text()
         self.assertIn("prepareModalLayout", js)
         self.assertIn("mp-form-dialog__scroll-body", js)

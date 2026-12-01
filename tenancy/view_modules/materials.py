@@ -9,12 +9,12 @@ from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 from ..forms import MaterialForm, StockMovementForm
-from ..purchase_forms import MAX_PURCHASE_LINES, MaterialPurchaseForm, MaterialPurchaseLineForm
+from ..forms.purchase import MAX_PURCHASE_LINES, MaterialPurchaseForm, MaterialPurchaseLineForm
 from ..models import Material, MaterialBalance, MaterialMovement, MaterialPurchase, Membership
 from ..services import feature_enabled
-from ..material_import import confirm_import, make_template, preview_workbook, sign_preview
-from ..material_stock import post_material_movement
-from ..purchases import create_purchase_draft, receive_purchase
+from ..domain.material_import import confirm_import, make_template, preview_workbook, sign_preview
+from ..domain.material_stock import post_material_movement
+from ..domain.purchases import create_purchase_draft, receive_purchase
 from .common import initialize_material_phases, initialize_material_uses, form_page, save_form, paginate, metrics as build_metrics
 from .access import tenant_required, tenant_role_required
 

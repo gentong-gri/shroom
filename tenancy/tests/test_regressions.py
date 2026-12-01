@@ -10,22 +10,22 @@ from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
-from .models import (
+from ..models import (
     Feature, Material, MaterialBalance, MaterialMovement, MaterialPhase,
     MaterialUse, Membership, Plan, Subscription, Tenant, TenantFeatureAddon,
     UnitOfMeasure,
 )
 from core.angka import parse_angka
 
-from .angka_fields import AngkaDecimalField, AngkaInput
-from .purchases import allocate_extra_cost, create_purchase_draft, receive_purchase
+from ..forms.angka import AngkaDecimalField, AngkaInput
+from ..domain.purchases import allocate_extra_cost, create_purchase_draft, receive_purchase
 
 
 class AngkaInputRegressionTests(TestCase):
     def test_preview_parser_matches_server_for_decimal_dot_and_comma(self):
         from pathlib import Path
 
-        source = (Path(__file__).parent / "static/tenancy/app.js").read_text()
+        source = (Path(__file__).resolve().parent.parent / "static/tenancy/app.js").read_text()
         parser = source.split("window.Angka={", 1)[1].split("multiplyRounded(left,right)", 1)[0]
         self.assertIn("canonical=text", parser)
         self.assertIn("replace(',','.')", parser)
@@ -221,7 +221,7 @@ class TenantRegressionTests(TestCase):
         self.assertEqual(set(Plan.objects.values_list("code", flat=True)), {"basic", "pro", "premium"})
 
     def test_basic_and_pro_entitlements_are_resolved_from_plan(self):
-        from .services import feature_enabled
+        from ..services import feature_enabled
         self.assertTrue(feature_enabled(self.tenant, "stock-material"))
         self.assertFalse(feature_enabled(self.tenant, "customer"))
         self.tenant.subscriptions.update(plan=self.pro)
@@ -231,7 +231,7 @@ class TenantRegressionTests(TestCase):
     def test_addon_grant_expires_and_can_enable_non_plan_feature(self):
         from datetime import timedelta
         from django.utils import timezone
-        from .services import feature_enabled
+        from ..services import feature_enabled
         feature = Feature.objects.get(code="customer")
         grant = TenantFeatureAddon.objects.create(
             tenant=self.tenant, feature=feature, is_enabled=True,
@@ -244,7 +244,7 @@ class TenantRegressionTests(TestCase):
         self.assertFalse(feature_enabled(self.tenant, "customer"))
 
     def test_unknown_or_inactive_feature_is_not_enabled(self):
-        from .services import feature_enabled
+        from ..services import feature_enabled
         self.assertFalse(feature_enabled(self.tenant, "does-not-exist"))
         Feature.objects.filter(code="stock-material").update(is_active=False)
         self.assertFalse(feature_enabled(self.tenant, "stock-material"))

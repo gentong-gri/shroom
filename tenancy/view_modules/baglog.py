@@ -14,9 +14,9 @@ from .access import tenant_required
 @login_required
 @tenant_required
 def baglog_stock(request):
-    from ..baglog_racks import baglog_readiness, baglog_stock_rows, move_baglog_to_rack
+    from ..domain.baglog_racks import baglog_readiness, baglog_stock_rows, move_baglog_to_rack
     from ..models import BaglogRack
-    from ..rack_forms import BaglogLocationForm, BaglogMoveForm, BaglogRackEntryFormSet
+    from ..forms.rack import BaglogLocationForm, BaglogMoveForm, BaglogRackEntryFormSet
 
     tenant = request.tenant
     if not feature_enabled(tenant, "baglog-stock"):
@@ -280,8 +280,8 @@ def baglog_stock(request):
 @tenant_required
 def baglog_rack_detail(request, token):
     from django.urls import reverse
-    from ..baglog_racks import rack_stock_rows, transfer_baglog_to_kumbung
-    from ..rack_forms import BaglogMoveToKumbungForm
+    from ..domain.baglog_racks import rack_stock_rows, transfer_baglog_to_kumbung
+    from ..forms.rack import BaglogMoveToKumbungForm
     from ..qr_codes import rack_qr_data_uri
 
     if not feature_enabled(request.tenant, "baglog-stock"):

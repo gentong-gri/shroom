@@ -6,7 +6,7 @@ from django.db import transaction
 from core.sterilization import allocate_reject_proportionally, sterilization_cost
 
 from .material_stock import post_material_movement
-from .models import BaglogLogging, Material, MaterialBalance, MaterialMovement, ProductionMachine, SterilizationInput, SterilizationRun, SterilizationRunMaterial, Tenant
+from ..models import BaglogLogging, Material, MaterialBalance, MaterialMovement, ProductionMachine, SterilizationInput, SterilizationRun, SterilizationRunMaterial, Tenant
 
 
 MONEY_PLACES = Decimal("0.0001")

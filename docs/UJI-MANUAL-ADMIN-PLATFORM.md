@@ -226,10 +226,10 @@ rm -f /tmp/opencode/manual-platform.sqlite3
 ## 11. Padanan tes otomatis
 
 Seluruh skenario pada checklist ini juga dijalankan otomatis lewat Django test
-client di `tenancy/tests.py`:
+client di `tenancy/tests/test_views.py`:
 
 ```bash
-python manage.py test produksi.test_functional_platform_admin
+python manage.py test tenancy.tests.test_views
 ```
 
 | Tes otomatis | Cakupan checklist |

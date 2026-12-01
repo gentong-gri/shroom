@@ -7,12 +7,12 @@ from django.db import transaction
 from django.http import HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.utils import timezone
-from ...mixing_forms import MixingBatchForm, MixingRecipeForm
-from ...machine_costs import machine_cost_preview
+from ...forms.mixing import MixingBatchForm, MixingRecipeForm
+from ...domain.machine_costs import machine_cost_preview
 from ...models import Membership, MixingBatch, MixingRecipe, MixingRecipeLine, MixingRecipeVersion, ProductionMachine
 from ...services import feature_enabled
-from ...material_filters import mixing_recipe_materials
-from ...mixing_batches import create_mixing_batch
+from ...domain.material_filters import mixing_recipe_materials
+from ...domain.mixing_batches import create_mixing_batch
 from ..access import tenant_required
 
 

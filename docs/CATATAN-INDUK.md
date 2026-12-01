@@ -219,7 +219,7 @@ Prinsip biaya **[KEPUTUSAN]**:
 
 ### Contoh angka emas
 
-Angka ini dipakai di tes (`core/test_*.py`, `tenancy/tests.py`).
+Angka ini dipakai di tes (`core/test_*.py`, `tenancy/tests/`).
 
 | Kasus | Hitungan | Hasil |
 |---|---|---|
@@ -269,7 +269,7 @@ menetapkan standar.
   (cleave-zen dari CDN). Satu parser Python: `core/angka.py`.
 - Input memakai `AngkaInput`/`data-angka`; preset menentukan desimal dan
   batas. Jangan membuat formatter per halaman.
-- Tes emas format angka ada di `tenancy/tests.py`.
+- Tes emas format angka ada di `tenancy/tests/test_views.py`.
 
 ## 7. UI global
 

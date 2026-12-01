@@ -1322,7 +1322,7 @@ class BaglogReservation(models.Model):
             raise ValueError("Pesanan, lot, dan rak harus berasal dari tenant yang sama.")
         if allocation.variety_id != self.order_line.variety_id or rack.location.kind != BaglogLocation.Kind.KUMBUNG:
             raise ValueError("Reservasi harus memakai lot dengan jenis yang diminta pada rak Kumbung.")
-        from .baglog_racks import baglog_readiness
+        from .domain.baglog_racks import baglog_readiness
         if baglog_readiness(allocation)["readiness_status"] != "ready":
             raise ValueError("Hanya baglog yang diperkirakan siap di Kumbung dapat dicadangkan.")
         physical = sum(BaglogRackStockMovement.objects.filter(

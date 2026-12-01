@@ -3,8 +3,8 @@ from decimal import Decimal
 from django import forms
 from django.utils import timezone
 
-from .angka_fields import AngkaDecimalField, AngkaInput
-from .models import Material, TenantCustomer
+from .angka import AngkaDecimalField, AngkaInput
+from ..models import Material, TenantCustomer
 
 
 MAX_PURCHASE_LINES = 20

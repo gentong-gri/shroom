@@ -1131,8 +1131,8 @@ Setiap logika biaya baru wajib punya tes dengan angka yang bisa dihitung tangan.
 ### 17.2 Tes yang sudah ada
 
 Tes terkait yang sudah ada antara lain:
-- `tenancy/tests.py` — alur web, format angka, isolasi tenant.
-- `tenancy/test_reconstructed_regressions.py` — regresi UI dan biaya.
+- `tenancy/tests/test_views.py` — alur web, format angka, isolasi tenant.
+- `tenancy/tests/test_regressions.py` — regresi UI dan biaya.
 - `core/test_inoculation.py`, `core/test_sterilization.py` — rumus murni.
 
 Jangan mengklaim tes lulus tanpa menjalankannya.
@@ -1215,10 +1215,11 @@ Seluruh model dan view berada di satu aplikasi `tenancy`:
   MaterialBalance, MaterialPurchase, MixingBatch, BaglogLogging,
   ProductionMachine, MachineEnergyRate, SterilizationRun/Input,
   InoculationRun/Allocation, BaglogLocation/Rack, BaglogOrder/Invoice/Payment.
-- `tenancy/material_stock.py`, `tenancy/purchases.py` — stok dan pembelian;
-  `tenancy/view_modules/materials.py` — tampilan.
-- `tenancy/mixing_batches.py`, `tenancy/logging_batches.py`,
-  `tenancy/sterilization_runs.py`, `tenancy/inoculation_runs.py` — alur batch.
+- `tenancy/domain/material_stock.py`, `tenancy/domain/purchases.py` — stok dan
+  pembelian; `tenancy/view_modules/materials.py` — tampilan.
+- `tenancy/domain/mixing_batches.py`, `tenancy/domain/logging_batches.py`,
+  `tenancy/domain/sterilization_runs.py`, `tenancy/domain/inoculation_runs.py` —
+  alur batch.
 - `tenancy/services.py` — layanan bersama (fitur, cache).
 - Model `CostAdjustment`, `Harvest`, `MachineUsage`, dan `OverheadPool` yang
   disebut di atas **belum ada**; itu target rancangan.

@@ -8,7 +8,7 @@ from core.machine_costing import (
     estimate_machine_cost,
 )
 
-from .models import MachineEnergyRate, ProductionMachine
+from ..models import MachineEnergyRate, ProductionMachine
 
 
 def _new_cost_config(machine):

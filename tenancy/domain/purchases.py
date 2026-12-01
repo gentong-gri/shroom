@@ -4,7 +4,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from .material_stock import post_material_movement
-from .models import Material, MaterialPurchase, MaterialPurchaseLine, TenantCustomer
+from ..models import Material, MaterialPurchase, MaterialPurchaseLine, TenantCustomer
 
 
 COST_SCALE = Decimal("0.00000001")
