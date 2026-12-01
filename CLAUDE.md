@@ -9,139 +9,112 @@ Berkomunikasi dalam Bahasa Indonesia; UI dan pesan error juga Bahasa Indonesia.
 **Merek di UI:** MP Mushroom (footer / Tentang: Miselia Perkasa Mushroom).
 **Nama teknis/repo:** shroomery.
 
-Rencana dari awal sampai akhir, peta semua modul, dan urutan tugas ada di
-[docs/arsip/RENCANA.md](docs/arsip/RENCANA.md). Baca itu sebelum mengerjakan
-fitur baru. **Acuan utama yang merangkum seluruh catatan proyek ada di
-[docs/CATATAN-INDUK.md](docs/CATATAN-INDUK.md)**; gunakan dokumen itu untuk
-status implementasi terbaru dan pekerjaan yang belum selesai.
-Keputusan ringkas 2026-11-03:
-[docs/arsip/KEPUTUSAN-2026-11-03.md](docs/arsip/KEPUTUSAN-2026-11-03.md).
-Standar global UI/UX: [docs/ATURAN-UI-GLOBAL.md](docs/ATURAN-UI-GLOBAL.md).
-Keputusan 2026-11-04 (paket modular, kerangka UI, portal pelanggan, pengaturan
-tenant): [docs/arsip/KEPUTUSAN-2026-11-04.md](docs/arsip/KEPUTUSAN-2026-11-04.md);
-rancangan: [docs/arsip/RANCANGAN-PLATFORM.md](docs/arsip/RANCANGAN-PLATFORM.md).
+## Dokumen acuan
+
+- [docs/STATUS.md](docs/STATUS.md) — status tes, milestone, risiko, langkah
+  dekat. Perbarui setiap selesai satu pekerjaan.
+- [docs/CATATAN-INDUK.md](docs/CATATAN-INDUK.md) — aturan, keputusan, domain,
+  tenancy, peta URL. Acuan utama.
+- [docs/ROADMAP.md](docs/ROADMAP.md) — urutan fase sampai pilot.
+- [docs/ATURAN-UI-GLOBAL.md](docs/ATURAN-UI-GLOBAL.md) dan
+  [docs/KOMPONEN-UI.md](docs/KOMPONEN-UI.md) — standar UI.
+- [docs/DESAIN-BIAYA-PRODUKSI.md](docs/DESAIN-BIAYA-PRODUKSI.md) — desain biaya.
+
+Jangan menyalin isi dokumen itu ke sini; tautkan. Jika dokumen dan kode
+bertentangan, kode + tes yang menang, lalu perbaiki dokumennya.
+
+## Struktur nyata
+
+```text
+config/   settings.py, urls.py
+core/     Python murni: angka, inoculation, sterilization, material_costing,
+          machine_costing + tes
+tenancy/  satu aplikasi Django: models, services, middleware, urls,
+          view_modules/ (access, platform, settings, materials, machines,
+          customers, baglog, baglog_sales, production/*), templates, static
+db/       SQL kanonik PostgreSQL — referensi, tidak dijalankan migrasi
+docs/     dokumen proyek (lihat docs/README.md)
+```
+
+Tidak ada paket `produksi/`, `templates/` di akar, atau `static/js/angka.js`.
+Formatter angka ada di `tenancy/static/tenancy/app.js` (`window.Angka`).
 
 ## Keputusan pemilik (jangan diubah tanpa diskusi)
 
-- Backend: Django, Python. Tanpa framework NodeJS dan tanpa PHP.
-- Frontend: AlpineJS + TailwindCSS + HTMX (HTMX dikonfirmasi 2026-11-04).
-- Multi-tenant dengan fitur modular per paket langganan: tenant hanya melihat dan
-  memakai modul dalam paketnya. Kerangka akses sudah ada di
-  `produksi/access.py` (kode modul, komposisi paket, `requires_module`) dan menu
-  dibangun dari registry `produksi/navigation.py`, yang merakit grup dari paket
-  `produksi/menus/` (satu file per folder sidebar). Ikuti pola itu sebelum
-  membuat view atau menu baru.
-- Kerangka halaman: menu di sidebar collapsible; topbar berisi judul halaman,
-  info halaman, dan avatar pengguna di kanan; setiap menu memakai grid tiga
-  baris (kartu metrik, aksi/filter/cari/tambah, data inti). Berlaku global.
-- Pelanggan/pembeli dapat diberi akses portal (Stok Jamur, Pesanan, histori
-  transaksi, harga per pelanggan). Portal tidak boleh menampilkan HPP, lot
-  internal, reject, atau overhead, dan isolasinya dua lapis (tenant dan
-  pelanggan).
-- QR code dipasang di level rak, bukan per batch.
-- Istilah domain: gunakan **kumbung** untuk ruang budidaya jamur; jangan gunakan
-  “kebun” untuk menyebut kumbung atau usaha budidaya jamur.
-- Modul mandiri baglog ditampilkan sebagai **Manajemen Baglog**, bukan “Stok
-  Baglog”, karena cakupannya meliputi stok, inkubasi, ruang/rak, pesanan, dan tagihan.
-- Nama produk: UI **MP Mushroom**; badan usaha di footer **Miselia Perkasa
-  Mushroom**; repo/kode **shroomery** (tidak wajib diganti).
-- Format angka di form: pemformat global untuk semua input angka (titik ribuan,
-  koma desimal). Pustaka **cleave-zen** (bukan Cleave.js 1.x). Satu parser di
-  server (`core/angka.py`), satu pembungkus JS (`static/js/angka.js`). Rincian:
-  `docs/arsip/RENCANA.md` bagian 8.
-- **UI global:** semua form POST setelah login menggunakan modal lebar seragam
-  900 px pada desktop (viewport minimal 1024 px; modal konfirmasi tanpa field
-  dikecualikan); form konfigurasi termasuk di dalamnya. Pencarian/filter GET,
-  logout, dan ganti tenant dikecualikan. Halaman publik sebelum login (landing,
-  informasi, login, pendaftaran) memakai form/CTA halaman biasa. Modal panjang
-  hanya menggulir area isi; header dan footer aksi tetap terlihat tanpa
-  scrollbar bertumpuk. Hasil tindakan menggunakan toast global dan error
-  validasi berupa tooltip persisten dekat field yang terhubung secara aksesibel.
-  Semua input angka memakai wrapper cleave-zen global dan parser
-  `core/angka.py`. Detail ada di `docs/ATURAN-UI-GLOBAL.md`.
-- Fokus produk: manajemen usaha budidaya jamur dengan costing, BUKAN ERP umum. Absensi,
-  fingerprint, payroll, dan akuntansi umum ditunda sampai tahap utama selesai.
-- Prioritas domain (2026-11-03): setelah M0-minimal (merge + format angka),
-  kerjakan **M3** (bahan/ledger, resep, overhead) **sebelum** M1/M2 (UI alur
-  sterilisasi–transfer).
-- Overhead umum dialokasikan per baglog yang diproduksi pada bulan itu.
-- Tenaga kerja rutin masuk overhead umum bulanan; upah borongan yang dapat
-  ditelusuri ke lot/proses boleh menjadi biaya langsung. Payroll penuh tetap ditunda.
-- Model bisnis: klien mendaftar, disetujui admin, memakai server bersama dulu.
-- Setelah login: pengguna tenant masuk ke `/dashboard`; superadmin yang login
-  lewat `/login/` masuk ke **Dasbor Platform**
-  (`/multi-tenant/platform-admin/`), bukan langsung ke `/admin/`. Django Admin
-  tetap tersedia lewat menu untuk inspeksi data teknis.
-- Tenant tidak dihapus permanen. Untuk menghentikan tenant, gunakan status
-  **Ditangguhkan** atau **Ditolak**; seluruh data dipertahankan untuk audit.
-- Database: SQLite dulu; migrasi ke PostgreSQL setelah siap (belum ada jadwal).
-  Selama di SQLite: jangan bergantung pada perilaku khasnya. SQLite tidak punya
-  tipe desimal sungguhan, jadi jumlahkan uang di Python dengan `Decimal`, bukan
-  lewat agregasi database (`Sum`) yang bisa menghasilkan float. Jangan pakai
-  fitur khusus PostgreSQL sebelum migrasi, dan jangan commit data uji ke repo.
-
-## Arah yang disarankan (belum dikonfirmasi; konfirmasi sebelum bergantung padanya)
-
-- Django >= 6.1 (samakan dengan migrasi; pin di requirements). Migrasi yang ada
-  dibuat dengan Django 6.1.2.
-- Template Django + HTMX di atas Alpine/Tailwind; Tailwind CLI mandiri (tanpa
-  Node di server) masih saran. Pratinjau di browser boleh, angka resmi selalu dari server.
-- IoT (ESP32 → MQTT → TimescaleDB) sebagai layanan terpisah, belum dibangun.
-  Kontrol aktuator berjalan lokal di perangkat, bukan bergantung pada cloud.
+- Backend Django/Python. Tanpa framework NodeJS di server dan tanpa PHP.
+- Frontend AlpineJS + TailwindCSS + HTMX + cleave-zen.
+- Multi-tenant modular: `Feature`/`Plan`/`PlanFeature`/`Subscription`/
+  `TenantFeatureAddon`; hak fitur lewat `feature_enabled()` di
+  `tenancy/services.py`. Menu sidebar dibangun dari tabel `Feature` di
+  `tenancy/context_processors.py` (cache 300 detik), bukan dari file menu.
+  Jangan menambah menu hardcoded.
+- Kerangka halaman: sidebar collapsible; topbar berisi judul, info halaman,
+  avatar; konten grid tiga baris (metrik, aksi/filter, data).
+- Portal pelanggan: Stok Jamur, Pesanan, histori transaksi, harga per
+  pelanggan. Tidak menampilkan HPP, lot internal, reject, atau overhead;
+  isolasi dua lapis (tenant dan pelanggan).
+- QR di level rak, bukan per batch.
+- Istilah **kumbung** (bukan “kebun”); modul **Manajemen Baglog** (bukan
+  “Stok Baglog”).
+- Format angka global: titik ribuan, koma desimal. `AngkaInput`/`data-angka`,
+  `window.Angka` (cleave-zen), parser server `core/angka.py`. Tanpa
+  formatter/parser per halaman, tanpa `parseFloat`/`parseInt`.
+- UI: semua form POST setelah login memakai modal 900 px (konfirmasi tanpa
+  field dikecualikan); hasil aksi lewat toast global; error validasi berupa
+  tooltip dekat field. Pencarian/filter GET, logout, dan ganti tenant
+  dikecualikan.
+- Overhead umum dialokasikan per baglog yang diproduksi bulan itu; tenaga
+  kerja rutin masuk overhead, borongan yang bisa ditelusuri boleh langsung.
+- Tenant tidak dihapus permanen: status ditangguhkan/ditolak, data dipertahankan.
+- Login lewat `/accounts/login/`. Superadmin tanpa tenant diarahkan ke
+  `/platform/tenants/`; pengguna tenant ke `/workspace/`. Django Admin di
+  `/django-admin/`.
+- Database SQLite dulu; MariaDB/MySQL opsional; PostgreSQL belum.
 
 ## Aturan keras
 
-1. `core/` Python murni: tidak boleh mengimpor Django. Semua uang dan jumlah
-   pakai `Decimal`, bukan float. View memuat data → memanggil `core` →
+1. `core/` Python murni: tidak mengimpor Django. Semua uang dan jumlah memakai
+   `Decimal`, bukan float. View memuat data → memanggil `core`/layanan →
    menyimpan hasil dalam satu `transaction.atomic()`.
-2. Prinsip biaya: biaya yang sudah keluar tidak hilang. Reject dan kontaminasi
-   dibagi ke unit yang selamat; nilai kerugian hanya MEMO (jangan dijumlahkan
-   dua kali). Lot tidak digabung, hanya dipecah; sterilisasi merata-ratakan
-   tertimbang per run.
-3. Setiap logika biaya baru wajib punya tes dari contoh angka yang bisa dihitung
-   tangan. Jangan percaya rumus yang "kelihatannya benar".
-4. Isolasi tenant: model data tenant mewarisi `TenantModel` dan diakses lewat
-   `Model.objects` (terfilter otomatis). Jangan memakai `bulk_create`, `raw()`,
-   atau manager lain tanpa tes isolasi. Setiap view baru punya tes lintas
-   tenant (tenant B tidak bisa membaca/mengubah data tenant A).
-5. Operasi yang mengubah stok atau lot: dalam transaksi dan `select_for_update()`
-   pada baris yang dibaca lalu ditulis.
-6. Migrasi di-commit. Jangan mengedit migrasi yang sudah diterapkan.
+2. Biaya yang sudah keluar tidak hilang. Reject/kontaminasi dibagi ke unit
+   selamat; nilai kerugian hanya MEMO. Lot tidak digabung, hanya dipecah;
+   sterilisasi merata-ratakan tertimbang per run.
+3. Setiap logika biaya baru wajib punya tes dari angka yang bisa dihitung
+   tangan.
+4. Isolasi tenant EKSPLISIT: tidak ada `TenantModel` atau manager yang
+   memfilter otomatis. Setiap query data tenant harus menyertakan
+   `tenant=request.tenant`/`tenant_id`. Dekorator di
+   `tenancy/view_modules/access.py` hanya menjaga akses. Setiap view baru
+   wajib punya tes lintas tenant (B tidak bisa membaca/mengubah A). Hindari
+   `bulk_create` dan `raw()`.
+5. Operasi stok/lot: dalam transaksi dan `select_for_update()` pada baris yang
+   dibaca lalu ditulis.
+6. Migrasi di-commit; jangan mengedit migrasi yang sudah diterapkan.
 7. Jangan commit rahasia (`SECRET_KEY`, kredensial DB, `.env`).
-8. Kerja lewat cabang dan pull request, bukan langsung ke `main`.
-9. Prinsip DRY: logika bisnis, perhitungan biaya, dan validasi tenant punya satu
-   sumber kebenaran. Gunakan helper bersama untuk perilaku yang benar-benar sama;
-   jangan menyatukan aturan domain yang kebetulan terlihat mirip.
-10. Semua form operasional pada halaman setelah login harus memakai modal
-    global. Halaman publik sebelum login—landing, halaman informasi, login,
-    dan pendaftaran—dikecualikan dan menggunakan pola halaman biasa. Jangan
-    membuat form inline pada halaman operasional tanpa persetujuan; detail ada
-    di `docs/ATURAN-UI-GLOBAL.md`.
-11. Semua notifikasi hasil tindakan harus memakai toast global. Dilarang
-    memakai `alert()`, `confirm()`, `prompt()`, atau pola notifikasi lokal.
-    Kesalahan validasi tetap ditampilkan di dekat field.
-12. Semua input angka wajib melalui `AngkaInput`/`data-angka` dan wrapper
-    `static/js/angka.js` berbasis cleave-zen; parser server hanya
-    `core/angka.py`. Dilarang membuat formatter/parser angka per halaman atau
-    membaca tampilan angka dengan `parseFloat`/`parseInt`.
+8. Kerja lewat cabang dan PR, bukan langsung ke `main`.
+9. DRY: satu sumber kebenaran untuk aturan domain; jangan menyatukan aturan
+   yang hanya mirip.
+10. Form operasional setelah login wajib modal global; halaman publik biasa.
+11. Notifikasi hasil tindakan wajib toast global; dilarang `alert()`,
+    `confirm()`, `prompt()`.
+12. Input angka wajib `AngkaInput`/`data-angka` + `window.Angka`; parser server
+    hanya `core/angka.py`.
 
 ## Perintah
 
 ```bash
-python -m pytest             # tes core/
-python manage.py test        # tes Django
+python -m pytest                                # tes core (pytest.ini: testpaths=core)
+DJANGO_FAST_HASHER=1 python manage.py test      # 114 tes Django, 15–25 detik
+python manage.py test                           # tanpa hasher cepat, ~287 detik
 python manage.py makemigrations && python manage.py migrate
-python manage.py seed_plans  # katalog paket tenant lama (idempoten)
+python manage.py seed_catalog                   # katalog fitur & paket (idempoten)
 ```
 
 ## Keputusan yang masih terbuka
 
-- Overhead umum bulanan: HPP lot "sementara" dengan tarif bulan lalu, lalu
-  final saat tutup bulan; cara menyimpan dan menampilkan statusnya (bagian M3).
-- Row-Level Security PostgreSQL sebagai lapisan kedua isolasi tenant
-  (Django tidak punya foreign key komposit).
-- Satuan "batch": saat ini = lot hasil mixing. Produksi bibit F0/F1/F2 akan
-  menjadi modul sendiri yang berbagi mesin lot yang sama.
-- Login berbasis email (saat ini `username` diisi email; ubah sebelum ada
-  data produksi).
-- Konkurensi, antrean tugas (Celery/Redis), dan hosting server bersama.
+- Overhead umum: HPP sementara vs final dan tampilannya (sebagian sudah jalan).
+- Row-Level Security PostgreSQL sebagai lapisan kedua isolasi.
+- Login berbasis email (sekarang `username` diisi email).
+- Verifikasi email wajib atau cukup approval admin.
+- Konkurensi, antrean tugas (Celery/Redis), dan hosting bersama.
+- PostgreSQL: kapan migrasi dari SQLite.

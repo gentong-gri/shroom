@@ -1,6 +1,8 @@
-# ShroomFlow — manajemen budidaya jamur tiram
+# MP Mushroom (shroomery) — manajemen budidaya jamur
 
-Fondasi aplikasi multi-tenant dengan Django: UI web server-rendered, endpoint REST untuk aplikasi Android Kotlin, TailwindCSS, AlpineJS, HTMX, dan Cleave-Zen untuk pemformatan angka.
+Aplikasi multi-tenant dengan Django 5.2: UI web server-rendered, endpoint REST untuk aplikasi Android, TailwindCSS, AlpineJS, HTMX, dan Cleave-Zen untuk pemformatan angka. Badan usaha: Miselia Perkasa Mushroom.
+
+Dokumen proyek ada di [`docs/`](docs/README.md): status di [docs/STATUS.md](docs/STATUS.md), roadmap di [docs/ROADMAP.md](docs/ROADMAP.md), aturan dan keputusan di [docs/CATATAN-INDUK.md](docs/CATATAN-INDUK.md).
 
 ## Jalankan lokal (SQLite)
 
@@ -53,4 +55,4 @@ Sertakan `Authorization: Token <token>` untuk token auth dan `X-Tenant-ID: <id>`
 
 Berkas `db/` adalah SQL kanonik PostgreSQL 16+, memuat RLS dan fitur PostgreSQL lain. Implementasi Django ini menggunakan ORM lintas SQLite/MariaDB untuk fondasi tenant, paket, fitur/add-on, membership, serta stok material. Domain budidaya lain dari skema kanonik belum dipindahkan dan harus diport bertahap; SQL PostgreSQL tersebut tidak dieksekusi oleh migrasi Django.
 
-TailwindCSS, AlpineJS, HTMX 2.0.11, dan Cleave-Zen dimuat dari CDN pada fondasi UI ini; HTMX menggunakan versi tetap dan Subresource Integrity (SRI). Untuk deployment produksi, pin versi dan gunakan asset build/self-host sesuai kebijakan deployment.
+CSS dimuat dari hasil build Tailwind di `tenancy/static/tenancy/app.css`; HTMX 2.0.11 di-*vendor* di `tenancy/static/tenancy/vendor/`. AlpineJS dan Cleave-Zen masih dimuat dari CDN. Untuk deployment produksi, pin versi CDN atau self-host sesuai kebijakan deployment.

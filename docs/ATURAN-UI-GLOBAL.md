@@ -85,9 +85,9 @@ antarhalaman tidak boleh menyimpang tanpa persetujuan pemilik.
 
 1. Semua input angka—uang, kuantitas, bilangan bulat, selisih, persentase,
    tarif, dan angka dinamis—wajib mengikuti kontrak angka di
-   [RENCANA.md bagian 8](arsip/RENCANA.md).
+   [CATATAN-INDUK.md bagian 6](CATATAN-INDUK.md).
 2. Formatter di browser hanya diintegrasikan melalui
-   `static/js/angka.js` dengan pustaka **cleave-zen**. Jangan menggunakan
+   `tenancy/static/tenancy/app.js` dengan pustaka **cleave-zen**. Jangan menggunakan
    instance Cleave/Cleave.js langsung dari halaman atau membuat formatter
    lokal.
 3. Parser server tunggal adalah `core/angka.py`, menggunakan `Decimal`.
@@ -141,7 +141,7 @@ antarhalaman tidak boleh menyimpang tanpa persetujuan pemilik.
 - [ ] Kesalahan validasi tampil sebagai tooltip persisten pada field yang benar, terhubung via `aria-describedby`/`aria-invalid`, dan modal tetap terbuka.
 - [ ] Tidak ada `alert()`, `confirm()`, atau `prompt()`.
 - [ ] Semua input angka memakai `AngkaInput`/`data-angka` dan wrapper
-      `static/js/angka.js`.
+      `tenancy/static/tenancy/app.js`.
 - [ ] Tidak ada parser/formatter angka lokal atau `parseFloat`/`parseInt`
       pada nilai tampilan.
 - [ ] Server memvalidasi dan menghitung ulang nilai yang disimpan.
@@ -149,48 +149,22 @@ antarhalaman tidak boleh menyimpang tanpa persetujuan pemilik.
       belum dijalankan dinyatakan secara jujur.
 
 
-## 6. Status implementasi fondasi UI (2026-11-03)
+## 6. Status verifikasi (2026-12-01)
 
-Cabang kerja `feat/global-ui-foundation` mulai mengimplementasikan standar ini:
-- Host modal native global tersedia di `templates/base.html`, dengan API
-  `window.MPModal`; form bahan dan Mixing pada area setelah login menggunakan
-  modal. Login dan pendaftaran tetap berupa form halaman biasa karena berada
-  di area publik sebelum login.
-- Pesan Django dan pesan error view dialirkan ke host toast global
-  `window.MPToast`; notifikasi sukses bahan dan lot telah ditambahkan.
-- `static/js/angka.js` menyediakan API `window.Angka` dan pemindaian elemen
-  dinamis; pratinjau Mixing diarahkan ke API itu, bukan parser lokal.
-- **Belum tervalidasi:** file vendor cleave-zen yang sedang terlacak di repo
-  masih placeholder. Docker entrypoint mengunduh bundle penuh saat container
-  mulai, tetapi alur pengembangan lokal dan tes browser harus diverifikasi.
-  Karena itu jangan menganggap format angka global selesai.
-- Tes Django untuk host modal/toast ditambahkan, tetapi belum dijalankan.
-  Aksesibilitas, perilaku keyboard ponsel, dan lifecycle Alpine/HTMX tetap
-  memerlukan tes browser nyata sebelum fondasi dinyatakan selesai.
+- Host modal global ada di `tenancy/templates/tenancy/base.html` dengan API
+  `window.MPModal`; host toast `window.MPToast`.
+- Formatter angka `window.Angka` ada di `tenancy/static/tenancy/app.js`;
+  cleave-zen dimuat dari CDN.
+- Perilaku modal, toast, dan format angka dicakup tes Django. Uji browser
+  nyata dan perangkat fisik belum otomatis.
+- Status tes terakhir ada di STATUS.md; jangan mengklaim lulus tanpa eksekusi.
 
-## 7. Verifikasi gerbang — 2026-11-04
+## 7. Pengujian manual yang belum otomatis
 
-Pembaruan ini menggantikan status validasi pada snapshot bagian 6:
-
-- Form operasional bahan dan Mixing memakai modal global. Tes live-browser
-   memeriksa fokus awal, Escape, pengembalian fokus, dan viewport ponsel/tablet.
-- Toast global diuji untuk sukses, error validasi, dan penutupan manual. Error
-   rinci tetap terlihat di dekat field; toast hanya memberi ringkasan.
-- Input angka diuji memakai bundle cleave-zen yang dipatok. POST valid
-   `1.234,5` tersimpan sebagai Decimal; POST ambigu `12.5` ditolak, nilai input
-   dipertahankan, modal terbuka, error field dan toast tampil, dan tidak ada
-   record yang tersimpan.
-- Elemen angka dinamis diuji saat ditambahkan ke modal. Isi modal memanggil
-   `Angka.destroyTree()` sebelum diganti atau ditutup.
-- Tes dijalankan pada Brave desktop dengan ukuran viewport ponsel dan tablet;
-   belum dilakukan pada perangkat fisik Android/iOS atau keyboard virtual nyata.
-- Parser/formatter, browser, tes submit, dan lifecycle diuji lokal. Hasil CI
-   jarak jauh belum diverifikasi.
-
-Jalankan tes browser gerbang dengan `RUN_BROWSER_TESTS=1` dan
-`BRAVE_BINARY=/usr/bin/brave`; suite Django LiveServer yang sama juga mencakup
-submit form hingga database. Viewport ponsel/tablet bukan pengganti pengujian
-keyboard virtual pada perangkat Android/iOS fisik.
+- Modal panjang di ponsel: header/footer tetap, hanya isi menggulir.
+- Keyboard: fokus masuk modal, Esc menutup, fokus kembali ke pemicu.
+- Toast tampil di atas modal dan terbaca screen reader.
+- Input angka di Android/iOS: koma desimal, titik ribuan, dan backspace.
 
 ## 8. Palet warna landing [KEPUTUSAN — 2026-11-30]
 
