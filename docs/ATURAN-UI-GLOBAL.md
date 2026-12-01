@@ -6,7 +6,7 @@ Berlaku untuk seluruh modul, halaman, dan fitur baru maupun refactor yang sudah 
 Dokumen ini adalah standar global. Implementasi boleh berkembang, tetapi pola
 antarhalaman tidak boleh menyimpang tanpa persetujuan pemilik.
 
-Berlaku untuk UI web. Aplikasi Android native (Fase 7 ROADMAP) akan punya
+Berlaku untuk UI web. Aplikasi Android native (Fase 8 ROADMAP) akan punya
 pedoman sendiri, tetapi wajib memakai format angka, istilah, dan merek yang
 sama.
 

@@ -53,7 +53,21 @@ hitung manual; tes memakai angka hitung tangan.
 **Kriteria keluar:** restore teruji; beberapa pengguna bisa menulis bersamaan;
 tidak ada rute yang lolos dari gating.
 
-## Fase 5 — Portal pelanggan dan pesanan (setelah ada permintaan nyata)
+## Fase 5 — Kepegawaian, absensi, dan payroll
+
+- Data pekerja harian/borongan, penempatan, dan status keluar.
+- Integrasi mesin absensi BYOD dari daftar model teruji lewat agen lokal.
+- Koreksi kehadiran dengan persetujuan; rekap periode terkunci.
+- Payroll: upah harian/borongan, kasbon, slip PDF; PPh 21/BPJS dapat
+  diaktifkan/dimatikan per tenant.
+- Rincian arsitektur dan batas data ada di
+  [INTEGRASI-PERANGKAT.md](INTEGRASI-PERANGKAT.md).
+
+**Kriteria keluar:** 50+ pekerja satu tenant tercatat dan digaji dari sistem;
+selisih dengan hitungan manual nol; koreksi absen dan kasbon teruji; fitur pajak
+dapat dimatikan per tenant.
+
+## Fase 6 — Portal pelanggan dan pesanan (setelah ada permintaan nyata)
 
 - Stok jamur, pesanan, invoice, bukti transfer, harga per pelanggan.
 - Isolasi dua lapis (tenant dan pelanggan); tanpa HPP/lot/reject/overhead.
@@ -61,14 +75,14 @@ tidak ada rute yang lolos dari gating.
 **Kriteria keluar:** pelanggan bisa memesan dan melihat riwayat tanpa data
 internal; 3–5 calon pengguna memintanya.
 
-## Fase 6 — Produksi bibit lanjutan
+## Fase 7 — Produksi bibit lanjutan
 
 - Alur bibit terpisah (mixing media → sterilisasi → inkubasi → pemeriakan)
   bila keputusan pemilik menghendaki, memakai mesin lot yang sama.
 
 **Kriteria keluar:** keputusan pemilik tertulis; HPP bibit vs beli terbanding.
 
-## Fase 7 — Aplikasi Android native dan QR rak
+## Fase 8 — Aplikasi Android native dan QR rak
 
 - Lengkapi REST API untuk kebutuhan aplikasi: auth, tenant, material,
   produksi, penjualan, dan QR rak.
@@ -79,14 +93,17 @@ internal; 3–5 calon pengguna memintanya.
 **Kriteria keluar:** staf menyelesaikan alur rak di Android tanpa membuka web;
 endpoint yang dipakai punya tes lintas tenant. PWA bukan jalur utama.
 
-## Fase 8 — IoT kumbung
+## Fase 9 — IoT kumbung
 
-- ESP32 → MQTT → TimescaleDB sebagai layanan terpisah; sensor suhu/kelembapan.
-- Kontrol aktuator tetap lokal di perangkat, tidak bergantung cloud.
+- Sensor suhu/kelembapan + alert real-time; broker MQTT dan layanan ingest
+  terpisah dari aplikasi web.
+- Jadwal penyiraman berjalan lokal dengan override dari cloud; fail-safe wajib
+  (lihat [INTEGRASI-PERANGKAT.md](INTEGRASI-PERANGKAT.md)).
 
-**Kriteria keluar:** satu kumbung pilot mengirim data stabil ≥ 2 minggu.
+**Kriteria keluar:** satu sampai dua kumbung stabil dua minggu; alert < 1 menit;
+jadwal tetap jalan saat internet diputus; tidak ada penyiraman ganda.
 
-## Fase 9 — Peluncuran
+## Fase 10 — Peluncuran
 
 - Halaman hukum (Syarat/Privasi), harga dan penagihan, onboarding mandiri.
 - Dukungan pengguna dan dokumentasi bantuan.
@@ -100,12 +117,14 @@ endpoint yang dipakai punya tes lintas tenant. PWA bukan jalur utama.
 | 1 | Remote repo dan alur PR dipakai atau tidak |
 | 2 | Verifikasi email wajib atau cukup approval admin |
 | 4 | Tanggal migrasi PostgreSQL dan penyedia hosting |
-| 5 | Portal dijual di paket mana |
-| 6 | Produksi bibit dijadwalkan atau ditunda |
-| 7 | Platform iOS menyusul atau Android saja; strategi token native |
-| 8 | Anggaran dan vendor perangkat IoT |
+| 5 | Daftar model mesin absensi; sumber parameter PPh 21/BPJS; satuan borongan |
+| 6 | Portal dijual di paket mana |
+| 7 | Produksi bibit dijadwalkan atau ditunda |
+| 8 | Platform iOS menyusul atau Android saja; strategi token native |
+| 9 | Anggaran sensor/aktuator, batas penyiraman, dan kanal alert |
 
 ## Tidak dikerjakan sekarang
 
-Absensi fingerprint, payroll penuh, akuntansi umum, dan analitik ad-hoc.
-Aplikasi Android native direncanakan di Fase 7, bukan dikerjakan sekarang.
+Akuntansi umum, analitik ad-hoc, aplikasi iOS, dan integrasi bank/pajak
+otomatis. Absensi/payroll masuk Fase 5, aplikasi Android native Fase 8, dan IoT
+Fase 9 — direncanakan, tetapi tidak dikerjakan sekarang.

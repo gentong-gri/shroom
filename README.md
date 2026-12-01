@@ -45,7 +45,7 @@ Jika TLS diterminasi di reverse proxy, set `DJANGO_SECURE_PROXY_SSL_HEADER=1` ha
 ## API Android
 
 Klien yang dituju adalah aplikasi Android native (Kotlin); cakupan endpoint
-masih bertambah mengikuti Fase 7 [ROADMAP](docs/ROADMAP.md).
+masih bertambah mengikuti Fase 8 [ROADMAP](docs/ROADMAP.md).
 
 - `POST /api/auth/token/` — memperoleh DRF token dari kredensial Django.
 - `GET /api/tenant/` — tenant dan role aktif.
