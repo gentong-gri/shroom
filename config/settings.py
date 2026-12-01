@@ -9,6 +9,11 @@ if not DEBUG and "DJANGO_SECRET_KEY" not in os.environ:
     raise ImproperlyConfigured("DJANGO_SECRET_KEY wajib diatur saat DJANGO_DEBUG=0.")
 ALLOWED_HOSTS = [host for host in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if host]
 
+# Hasher cepat hanya untuk suite tes (dipilih lewat env). Produksi tetap
+# memakai PBKDF2 bawaan Django supaya kata sandi tidak disimpan lemah.
+if os.getenv("DJANGO_FAST_HASHER") == "1":
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",

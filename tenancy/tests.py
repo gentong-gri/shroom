@@ -62,9 +62,9 @@ class TenantApplicationTests(TestCase):
         self.assertIn("recipeBaseLines", picker)
         self.assertIn("(baseScaled*referenceValue+referenceBase/2n)/referenceBase", picker)
         self.assertIn(":readonly=\"batchMode && recipeApplied && row.materialId !== String(selectedRecipe()?.reference_material_id)\"", (Path(__file__).parent / "templates/tenancy/partials/material_picker_rows.html").read_text())
-        self.assertIn("data-mixing-formula", (Path(__file__).parent / "templates/tenancy/mixing_home.html").read_text())
-        self.assertIn("total ÷ ${baglogCount.toString()} baglog", picker)
-        self.assertIn("(total+baglogCount/2n)/baglogCount", picker)
+        self.assertIn('data-cost-summary-value="formula"', (Path(__file__).parent / "templates/tenancy/partials/production_cost_summary.html").read_text())
+        self.assertIn("total ÷ ${quantity.toString()} ${quantityLabel}", picker)
+        self.assertIn("(totalCost+quantity/2n)/quantity", picker)
         self.assertIn("trimDecimalZeros", app_js)
         self.assertIn("if(this.batchMode||this.loggingMode||this.sterilizationMode||this.inoculationMode)this.totalCost()", app_js)
         self.assertIn("if(this.loggingMode||this.sterilizationMode||this.inoculationMode)this.totalCost()", app_js)
@@ -74,9 +74,8 @@ class TenantApplicationTests(TestCase):
 
         app_js = (Path(__file__).parent / "static/tenancy/app.js").read_text()
         self.assertIn("roundScaled(value,scale)", app_js)
-        self.assertIn("this.formatRupiah(window.Angka.roundScaled(inputCost,4))", app_js)
-        self.assertIn("this.formatRupiah(window.Angka.roundScaled(total,4))", app_js)
-        self.assertIn("this.formatRupiah(window.Angka.roundScaled(perBaglog,4))", app_js)
+        self.assertIn("const display=value=>this.formatRupiah(window.Angka.roundScaled(value,4))", app_js)
+        self.assertIn("this.updateCostSummary(root,{previous:inputCost,materials:materialCost*10000n,machine:null,total,quantity:good,quantityLabel:'baglog baik',goodLabel:'baglog baik'})", app_js)
         self.assertIn("const total=inputCost+materialCost*10000n", app_js)
 
     def test_shared_number_parser_accepts_decimal_dot_and_comma(self):
@@ -760,9 +759,10 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(response.context["preset_picker_data"][0]["lines"], [{"material_id": support_material.pk, "quantity": "0.2500"}])
         self.assertContains(response, f'"material_id": {support_material.pk}', html=False)
         self.assertContains(response, "Bahan Pendukung Inokulasi")
-        self.assertContains(response, "＋ Buat Preset")
+        self.assertContains(response, 'data-modal-open="inoculation-preset-modal"', html=False)
+        self.assertContains(response, "Buat Preset")
         self.assertEqual(response.content.count(b"Aksi Inokulasi"), 1)
-        self.assertContains(response, "Pratinjau HPP Inokulasi")
+        self.assertContains(response, "Ringkasan Biaya Tahap Inokulasi")
         self.assertContains(response, "Bibit F2 Valid")
         self.assertNotContains(response, "Jamur Tenant Lain")
         self.assertContains(response, "Simpan Inokulasi")
@@ -790,7 +790,7 @@ class TenantApplicationTests(TestCase):
         response = self.client.get("/production/baglog/inoculation/")
 
         self.assertEqual(response.status_code, 200)
-        self.assertNotContains(response, "＋ Catat Inokulasi")
+        self.assertNotContains(response, 'data-modal-open="inoculation-modal"', html=False)
         self.assertContains(response, "Catat run Sterilisasi terlebih dahulu")
         self.assertNotContains(response, 'id="inoculation-modal"', html=False)
 
@@ -814,7 +814,7 @@ class TenantApplicationTests(TestCase):
             ["Produksi", "Produksi Baglog", "Sterilisasi"],
         )
         self.assertContains(response, "Belum ada baglog Logging yang menunggu Sterilisasi")
-        self.assertNotContains(response, "＋ Selesaikan run")
+        self.assertNotContains(response, 'data-modal-open="sterilization-run-modal"', html=False)
         self.assertNotContains(response, 'id="sterilization-run-modal"', html=False)
         self.assertContains(response, "Sterilisasi")
         self.assertNotContains(response, own_batch.batch_number)
@@ -1787,7 +1787,7 @@ class TenantApplicationTests(TestCase):
         self.assertContains(response, 'x-data="materialPicker()"', html=False)
         self.assertNotContains(response, "Pemilih bahan reusable untuk baris resep")
         self.assertNotContains(response, "material_picker_script_id")
-        self.assertContains(response, "＋ Pengaturan Resep Mixing")
+        self.assertContains(response, "Pengaturan Resep Mixing")
         self.assertContains(response, 'id="mixing-recipe-modal"', html=False)
         self.assertNotContains(response, "data-validation-failed", html=False)
         self.assertNotContains(response, "recipe_modal_open", html=False)
@@ -2046,7 +2046,7 @@ class TenantApplicationTests(TestCase):
         page = self.client.get("/production/baglog/logging/")
         self.assertEqual(page.status_code, 200)
         self.assertEqual([item.pk for item in page.context["available_batches"]], [batch.pk])
-        self.assertContains(page, "＋ Catat Logging")
+        self.assertContains(page, "Catat Logging")
         self.assertEqual({item["id"] for item in page.context["material_picker_options"]}, {material.pk})
         self.assertContains(page, 'id="logging-batch-modal"', html=False)
         self.assertContains(page, 'data-angka="int"', html=False)
@@ -2184,12 +2184,12 @@ class TenantApplicationTests(TestCase):
         self.client.force_login(self.owner)
 
         mixing_page = self.client.get("/production/baglog/mixing/")
-        self.assertNotContains(mixing_page, "＋ Catat Batch Mixing")
+        self.assertNotContains(mixing_page, 'data-modal-open="mixing-batch-modal"', html=False)
         self.assertNotContains(mixing_page, 'id="mixing-batch-modal"', html=False)
-        self.assertContains(mixing_page, "＋ Pengaturan Resep Mixing")
+        self.assertContains(mixing_page, "Pengaturan Resep Mixing")
 
         logging_page = self.client.get("/production/baglog/logging/")
-        self.assertNotContains(logging_page, "＋ Catat Logging")
+        self.assertNotContains(logging_page, 'data-modal-open="logging-batch-modal"', html=False)
         self.assertNotContains(logging_page, 'id="logging-batch-modal"', html=False)
         self.assertContains(logging_page, "Belum ada hasil Mixing yang siap dicatat ke Logging.")
 
@@ -2212,7 +2212,7 @@ class TenantApplicationTests(TestCase):
         self.assertContains(response, "Rp 12.000")
         self.assertContains(response, "Rp 500")
         self.assertContains(response, "Rp 250")
-        self.assertNotContains(response, "＋ Catat Batch Mixing")
+        self.assertNotContains(response, 'data-modal-open="mixing-batch-modal"', html=False)
         self.assertNotContains(response, 'id="mixing-batch-modal"', html=False)
         navigation = response.context["nav_features"]
         baglog_menu = next(item for item in navigation if item["feature"].code == "production-baglog")

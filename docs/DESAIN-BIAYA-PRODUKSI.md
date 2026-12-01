@@ -1,7 +1,11 @@
 # Desain Biaya Produksi dan Overhead — MP Mushroom / Shroomery
 
+
+> **Status: rancangan target, bukan laporan implementasi.** Sebagian aturan
+> sudah berjalan (lihat STATUS.md); model yang belum ada ditandai di
+> bagian 20–21. Kode dan tes tetap menjadi acuan.
 Dibuat: **2026-11-13**  
-Status: **desain; implementasi Fase 0–8 selesai (lihat §21)**  
+Status: **rancangan target; lihat §21**  
 Dokumen acuan: `docs/CATATAN-INDUK.md`
 
 Dokumen ini merinci aturan biaya produksi, overhead bahan, overhead mesin,
@@ -902,8 +906,9 @@ Tabel ini adalah ringkasan konsep, bukan instruksi migrasi final.
 | `MaterialPurchase` | Penanda pembelian langsung beban untuk bahan fruiting | Bahan fruiting tidak masuk stok |
 
 Catatan implementasi:
-- `core/hpp.py` tetap menjadi tempat rumus murni.
-- `produksi/services/` mengorkestrasi transaksi dan snapshot.
+- `core/material_costing.py` dan `core/machine_costing.py` tetap menjadi
+  tempat rumus murni.
+- `tenancy/services.py` mengorkestrasi transaksi dan snapshot.
 - Jangan menghitung biaya di view.
 - Jangan mengedit migrasi yang sudah diterapkan.
 
@@ -1064,12 +1069,9 @@ Setiap logika biaya baru wajib punya tes dengan angka yang bisa dihitung tangan.
 ### 17.2 Tes yang sudah ada
 
 Tes terkait yang sudah ada antara lain:
-- `produksi/test_baglog_logging.py`
-- `produksi/test_plastic_preset.py`
-- `produksi/test_machine_ui.py`
-- `produksi/test_energy_ui.py`
-- `produksi/test_lot_services.py`
-- `tests/` untuk `core/hpp.py`
+- `tenancy/tests.py` — alur web, format angka, isolasi tenant.
+- `tenancy/test_reconstructed_regressions.py` — regresi UI dan biaya.
+- `core/test_inoculation.py`, `core/test_sterilization.py` — rumus murni.
 
 Jangan mengklaim tes lulus tanpa menjalankannya.
 
@@ -1143,38 +1145,32 @@ diputuskan saat implementasi.
 
 ## 20. Referensi kode
 
-Dokumen ini merujuk pada struktur yang ada saat rancangan dibuat:
+Seluruh model dan view berada di satu aplikasi `tenancy`:
 
-- `core/hpp.py` — rumus HPP, `apply_phase`, `weighted_average`, `true_up`.
-- `core/machines.py` — biaya mesin dan penyusutan.
-- `produksi/models/materials.py` — Material, MaterialMovement, purchase.
-- `produksi/models/machines.py` — Machine, MachineRate, MachineUsage, tagihan.
-- `produksi/models/lots.py` — Lot, LotMaterial, LotMovement.
-- `produksi/models/sterilization.py` — SterilizationRun, SterilizationInput.
-- `produksi/models/inoculation.py` — InoculationRun, InoculationBatch.
-- `produksi/models/baglog_logging.py` — BaglogLogging.
-- `produksi/models/overheads.py` — pool overhead, alokasi, penyusutan.
-- `produksi/models/harvests.py` — Harvest.
-- `produksi/services/lots.py` — alur lot, sterilisasi, inokulasi.
-- `produksi/services/logging.py` — logging dan HPP logging.
-- `produksi/services/machines.py` — pemakaian mesin.
-- `produksi/services/overheads.py` — provisional/final overhead.
-- `produksi/services/energy_reconciliation.py` — rekonsiliasi tagihan.
-- `produksi/services/materials.py` — stok dan pemakaian bahan.
-
----
+- `core/material_costing.py`, `core/machine_costing.py`,
+  `core/sterilization.py`, `core/inoculation.py` — rumus murni.
+- `tenancy/models.py` — model yang ada: Material, MaterialMovement,
+  MaterialBalance, MaterialPurchase, MixingBatch, BaglogLogging,
+  ProductionMachine, MachineEnergyRate, SterilizationRun/Input,
+  InoculationRun/Allocation, BaglogLocation/Rack, BaglogOrder/Invoice/Payment.
+- `tenancy/material_stock.py`, `tenancy/purchases.py` — stok dan pembelian;
+  `tenancy/view_modules/materials.py` — tampilan.
+- `tenancy/mixing_batches.py`, `tenancy/logging_batches.py`,
+  `tenancy/sterilization_runs.py`, `tenancy/inoculation_runs.py` — alur batch.
+- `tenancy/services.py` — layanan bersama (fitur, cache).
+- Model `CostAdjustment`, `Harvest`, `MachineUsage`, dan `OverheadPool` yang
+  disebut di atas **belum ada**; itu target rancangan.
 
 ## 21. Status implementasi
 
 | Bagian | Status |
 |---|---|
-| Desain aturan bisnis | Selesai untuk tahap diskusi |
-| Dokumen desain | Dokumen ini |
-| Perubahan model/migrasi | Selesai Fase 1–7 (migrasi 0033–0041) |
-| Perubahan layanan | Selesai Fase 1–8 |
-| Perubahan UI | Selesai untuk kebutuhan Fase 1–8; form penyesuaian biaya belum dibuat |
-| Tes baru | Selesai untuk Fase 2–8 |
-| Audit format Rupiah 0 desimal | Selesai (Fase 8) |
+| Desain aturan bisnis | sebagian berjalan, sebagian target |
+| Perubahan model/migrasi | sebagian; migrasi terakhir `0035` |
+| Perubahan layanan | sebagian (core costing, sterilisasi, inokulasi) |
+| Perubahan UI | sebagian; form penyesuaian biaya belum dibuat |
+| Tes | ada untuk rumus inti; lihat STATUS.md |
+| Model late cost, panen, overhead pool | belum ada |
 
-Jangan menandai bagian mana pun “selesai” tanpa perubahan kode dan tes yang
+Jangan menandai bagian mana pun "selesai" tanpa perubahan kode dan tes yang
 benar-benar dijalankan.

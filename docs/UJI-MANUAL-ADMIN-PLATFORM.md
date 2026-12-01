@@ -2,8 +2,8 @@
 
 Dokumen ini adalah checklist uji fungsionalitas untuk halaman:
 
-- **Dasbor Platform** → `/multi-tenant/platform-admin/`
-- **Konsol Langganan** → `/multi-tenant/subscription/`
+- **Dasbor Platform** → `/platform/tenants/`
+- **Konsol Langganan** → `/platform/plans/`
 
 Semua langkah memakai database terpisah. **Jangan memakai `db.sqlite3`** agar
 data pengembangan tidak berubah.
@@ -37,7 +37,7 @@ Daftarkan **4 tenant** lewat `http://127.0.0.1:8001/register/`:
 | Kebun Suspend | suspend@uji.id | rahasia123 |
 
 Setelah keempatnya terdaftar, login sebagai superadmin, buka
-`/multi-tenant/platform-admin/`, lalu siapkan status:
+`/platform/tenants/`, lalu siapkan status:
 
 1. **Kebun Aktif** → klik **Setujui**.
 2. **Kebun Tolak** → klik **Tolak**.
@@ -55,9 +55,9 @@ Hasil akhir: 4 tenant dengan satu tenant per status.
 
 | # | Langkah | Hasil yang diharapkan |
 |---|---|---|
-| 1.1 | Buka `/multi-tenant/platform-admin/` tanpa login | Dialihkan ke `/login/?next=...` |
+| 1.1 | Buka `/platform/tenants/` tanpa login | Dialihkan ke `/accounts/login/?next=...` |
 | 1.2 | Login sebagai admin tenant **Kebun Aktif**, lalu buka URL yang sama | **403 Forbidden**; data tenant tidak berubah |
-| 1.3 | Login sebagai superadmin dari `/login/` | Dialihkan ke **Dasbor Platform** (`/multi-tenant/platform-admin/`); menu grup **Administrasi platform** berisi **Dasbor Platform** dan **Langganan** |
+| 1.3 | Login sebagai superadmin dari `/accounts/login/` | Dialihkan ke **Dasbor Platform** (`/platform/tenants/`); menu grup **Administrasi platform** berisi **Dasbor Platform** dan **Langganan** |
 | 1.4 | Buka Dasbor Platform | Halaman termuat, item **Dasbor Platform** ditandai aktif di sidebar |
 | 1.5 | Login sebagai admin tenant | Menu **Dasbor Platform** dan **Langganan** tidak muncul |
 
@@ -65,7 +65,7 @@ Hasil akhir: 4 tenant dengan satu tenant per status.
 
 ## 2. Ringkasan kartu
 
-Buka `/multi-tenant/platform-admin/`.
+Buka `/platform/tenants/`.
 
 | Kartu | Nilai yang diharapkan |
 |---|---|
@@ -130,7 +130,7 @@ Gunakan browser berbeda / jendela incognito agar sesi superadmin tidak bercampur
 
 | # | Langkah | Hasil yang diharapkan |
 |---|---|---|
-| 5.1 | Buka URL aksi dengan GET, mis. `/multi-tenant/platform-admin/tenant/<id>/approve/` | **405 Method Not Allowed** |
+| 5.1 | Buka URL aksi dengan GET, mis. `/platform/tenants/<id>/review/` | **405 Method Not Allowed** |
 | 5.2 | Login admin tenant, lalu POST ke URL aksi (mis. lewat DevTools/curl dengan sesi tenant) | **403**; status tenant tidak berubah |
 | 5.3 | Kirim POST tanpa token CSRF | **403**; status tidak berubah |
 | 5.4 | Akses ID tenant yang tidak ada, mis. `/tenant/999999/approve/` | **404** |
@@ -154,7 +154,7 @@ Dari **Dasbor Platform**, gunakan tombol **Atur langganan** di kanan atas tabel 
 
 | # | Langkah | Hasil yang diharapkan |
 |---|---|---|
-| 7.1 | Klik **Atur langganan** pada baris tenant | Halaman **Atur Langganan Tenant** terbuka; URL `…/multi-tenant/subscription/?tenant=<id>`; nama tenant dan tombol **Ganti tenant** tampil |
+| 7.1 | Klik **Atur langganan** pada baris tenant | Halaman **Atur Langganan Tenant** terbuka; URL `…/platform/plans/?tenant=<id>`; nama tenant dan tombol **Ganti tenant** tampil |
 | 7.2 | Periksa kartu **Langganan Aktif** | Menampilkan paket/status/tanggal, atau “Belum ada langganan aktif — Basic (default)” |
 | 7.3 | Periksa tabel **Pilih Paket** | Basic, Pro, Premium ada (otomatis saat pendaftaran) dengan kolom Modul dan Kuota |
 | 7.4 | Periksa kolom **Modul** | Basic = Panen dan penjualan; Pro = + Keuangan dan HPP, SDM, Produksi bibit; Premium = semua termasuk Portal pelanggan |
@@ -166,7 +166,7 @@ Dari **Dasbor Platform**, gunakan tombol **Atur langganan** di kanan atas tabel 
 | 7.10 | Klik **Aktifkan** pada paket **Basic** | Paket Premium otomatis dibatalkan; menu Keuangan/Bibit/Portal hilang; tenant kembali ke Basic |
 | 7.11 | **Batalkan langganan** | Dialog konfirmasi; setelah OK, langganan berstatus *Dibatalkan*; tenant kembali ke Basic |
 | 7.12 | Superadmin membuka tenant A, lalu memaksa URL pembatalan langganan milik tenant B | **404**; langganan tenant B tetap aktif |
-| 7.13 | Login admin tenant, buka `/multi-tenant/subscription/` | **403**; menu **Langganan** tidak tampil |
+| 7.13 | Login admin tenant, buka `/platform/plans/` | **403**; menu **Langganan** tidak tampil |
 | 7.14 | Klik **Atur manual** | Modal muncul dengan paket/status saat ini; dapat mengubah tanggal kadaluarsa dan perpanjangan otomatis |
 
 ---
@@ -189,7 +189,7 @@ Catat sebagai keterbatasan yang sudah diketahui:
 - Aksi status selalu kembali ke halaman 1.
 - Perubahan status tenant belum tercatat di `AuditLog` (audit platform-level belum dirancang).
 - Tidak ada tombol **Tolak** untuk tenant yang sudah disetujui; gunakan **Suspend**.
-- Paket dengan nama di luar Basic/Pro/Premium yang sudah terlanjur kosong tidak diperbaiki otomatis oleh `seed_plans`; buat paket baru atau isi modulnya lewat form tambah paket.
+- Paket dengan nama di luar Basic/Pro/Premium yang sudah terlanjur kosong tidak diperbaiki otomatis oleh `seed_catalog`; buat paket baru atau isi modulnya lewat form tambah paket.
 
 ---
 
@@ -226,7 +226,7 @@ rm -f /tmp/opencode/manual-platform.sqlite3
 ## 11. Padanan tes otomatis
 
 Seluruh skenario pada checklist ini juga dijalankan otomatis lewat Django test
-client di `produksi/test_functional_platform_admin.py`:
+client di `tenancy/tests.py`:
 
 ```bash
 python manage.py test produksi.test_functional_platform_admin

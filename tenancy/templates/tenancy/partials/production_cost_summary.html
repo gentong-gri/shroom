@@ -6,5 +6,6 @@
   <p class="text-xs text-fg-muted">Biaya tenaga kerja belum diketahui dan belum dimasukkan ke jumlah total maupun HPP yang ditampilkan.</p>
   <div class="flex items-center justify-between gap-4 border-t border-line pt-3 font-bold"><span>Jumlah Total Biaya s/d {{ phase }}</span><span class="tabular-nums" data-cost-summary-value="total" data-cost-summary-ref="{{ total_key }}">Rp 0</span></div>
   <div class="flex items-center justify-between gap-4 border-t border-line pt-3 font-bold"><span>Biaya HPP s/d {{ phase }}</span><span class="text-right tabular-nums"><span data-cost-summary-value="hpp" data-cost-summary-ref="{{ hpp_key }}"{% if inoculation_summary %} data-inoculation-cost-per-baglog{% endif %}>—</span><span class="block text-xs font-normal text-fg-muted" data-cost-summary-value="formula" data-cost-summary-ref="{{ formula_key }}">Lengkapi data proses untuk menghitung HPP.</span></span></div>
+  <p class="text-xs text-fg-muted" data-cost-summary-value="formula"></p>
   <p class="text-xs text-fg-muted">{{ summary_note }}</p>
 </div></fieldset>
