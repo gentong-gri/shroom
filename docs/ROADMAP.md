@@ -40,8 +40,12 @@ dibatasi; perubahan status tenant tercatat.
 - Selesaikan alur pembelian: faktur → penerimaan → stok → pembayaran.
 - [x] Laporan HPP per lot dan per bulan: halaman cetak, PDF server-side
   (WeasyPrint dengan CSS khusus, bukan Tailwind), dan Excel. Cakupan saat ini
-  snapshot biaya Inokulasi; pool overhead bulanan belum masuk.
-- [ ] Tutup bulan menampilkan HPP sementara vs final.
+  snapshot biaya Inokulasi; pool overhead bulanan belum masuk ke HPP.
+- [x] Input draft overhead produksi bulanan di `/production/overhead/`:
+  periode draft, kategori, filter bulan, modal tambah/ubah/hapus; periode
+  final sudah mengunci perubahan.
+- [ ] Tutup bulan: alokasi overhead, HPP sementara vs final, dan laporan
+  final per bulan.
 
 **Kriteria keluar:** pemilik bisa menutup satu bulan dan mencetak HPP tanpa
 hitung manual; tes memakai angka hitung tangan.

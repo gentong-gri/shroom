@@ -10,8 +10,9 @@ FEATURES = [
     ("logging", "Logging", False, False, 32, "production-baglog"),
     ("sterilization", "Sterilisasi", False, False, 33, "production-baglog"),
     ("inoculation", "Inokulasi", False, False, 34, "production-baglog"),
-    ("hpp-report", "Laporan HPP", False, False, 35, "production-baglog"),
-    ("baglog-stock", "Manajemen Baglog", False, False, 36, None),
+    ("production-overhead", "Overhead Produksi", False, False, 35, "production-baglog"),
+    ("hpp-report", "Laporan HPP", False, False, 36, "production-baglog"),
+    ("baglog-stock", "Manajemen Baglog", False, False, 37, None),
     ("sales", "Penjualan", False, False, 40, None),
     ("hr", "HR", False, False, 50, None),
     ("seed-production", "Produksi Bibit", False, False, 60, None),
@@ -39,8 +40,8 @@ class Command(BaseCommand):
             if plan.features.filter(code="production-baglog").exists():
                 PlanFeature.objects.get_or_create(plan=plan, feature=features["baglog-stock"])
         plan_specs = {
-            Plan.Code.BASIC: ("Basic", "Paket dasar untuk budidaya dan penjualan", ["dashboard", "stock-material", "settings", "production-baglog", "mixing", "logging", "sterilization", "inoculation", "hpp-report", "baglog-stock", "sales"]),
-            Plan.Code.PRO: ("Pro", "Paket Basic ditambah HR, produksi bibit, dan Customer", ["dashboard", "stock-material", "settings", "production-baglog", "mixing", "logging", "sterilization", "inoculation", "hpp-report", "baglog-stock", "sales", "hr", "seed-production", "customer"]),
+            Plan.Code.BASIC: ("Basic", "Paket dasar untuk budidaya dan penjualan", ["dashboard", "stock-material", "settings", "production-baglog", "mixing", "logging", "sterilization", "inoculation", "production-overhead", "hpp-report", "baglog-stock", "sales"]),
+            Plan.Code.PRO: ("Pro", "Paket Basic ditambah HR, produksi bibit, dan Customer", ["dashboard", "stock-material", "settings", "production-baglog", "mixing", "logging", "sterilization", "inoculation", "production-overhead", "hpp-report", "baglog-stock", "sales", "hr", "seed-production", "customer"]),
             Plan.Code.PREMIUM: ("Premium", "Semua modul yang tersedia", list(features)),
         }
         for order, (code, (name, description, feature_codes)) in enumerate(plan_specs.items()):

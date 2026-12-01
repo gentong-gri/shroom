@@ -7,7 +7,7 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 
 ```bash
 python -m pytest                                # 16 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test      # 150 tes (termasuk 16 tes core), sekitar 40 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 160 tes (termasuk 16 tes core), sekitar 26 detik
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -15,7 +15,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-01
 
-- Suite Django penuh: **150 tes, semua lulus** (sekitar 40 detik dengan hasher cepat pada mesin ini; termasuk 16 tes core, 5 di antaranya mesin).
+- Suite Django penuh: **160 tes, semua lulus** (sekitar 26 detik dengan hasher cepat pada mesin ini; termasuk 16 tes core, 5 di antaranya mesin).
 - Suite core via pytest: **16 tes, semua lulus**.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.
@@ -34,7 +34,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 | M1–M2 alur lot & layar produksi | selesai |
 | M3 bahan/resep/overhead | selesai, divalidasi dogfooding |
 | M4 bibit F0/F1/F2 | backend + UI selesai |
-| M5 panen/penjualan/laporan | sebagian; laporan HPP per lot (HTML/PDF/Excel) selesai, tutup bulan belum |
+| M5 panen/penjualan/laporan | sebagian; laporan HPP per lot (HTML/PDF/Excel) dan input draft overhead selesai, tutup bulan belum |
 | M5b portal & pesanan | sebagian |
 | M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
 | M7 aplikasi Android native & QR | belum; API baru sebagian |
@@ -44,14 +44,15 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Audit isolasi tenant (2026-12-01)
 
-- 56 view function dan query pada 24 model ber-FK `tenant` diperiksa: tidak
+- 57 view function dan query pada 26 model ber-FK `tenant` diperiksa: tidak
   ditemukan IDOR langsung; filter `tenant`/`tenant_id` konsisten. Tiga view
   laporan HPP (halaman, PDF, Excel) memakai dekorator role dan filter
-  `run__tenant`.
+  `run__tenant`; view overhead memakai decorator owner/admin dan filter tenant
+  eksplisit pada item maupun periode.
 - View `/platform/...` memang global dan hanya untuk superadmin.
 - `Customer` sengaja global; `CustomerForm` menolak perubahan identitas bila
   customer juga dipakai tenant lain, jadi tidak ada pengambilalihan data.
-- 40 tes menyebut isolasi lintas tenant; belum ada tes generik per view.
+- 41 tes menyebut isolasi lintas tenant; belum ada tes generik per view.
 - Celah yang ditutup 2026-12-01: throttle login (5 kegagalan / 15 menit per IP
   dan per IP+username) dan token API kedaluwarsa 30 hari.
 - Sisa celah: `select_for_update()` tidak efektif di SQLite; penghitung throttle
@@ -80,6 +81,14 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 5. Fase 8: lengkapi REST API untuk aplikasi Android native (Kotlin).
 
 ## Riwayat singkat
+
+- 2026-12-01: input draft **Overhead Produksi** ditambahkan di
+  `/production/overhead/` (owner/admin, fitur `production-overhead`). Satu
+  periode bulanan berisi item kategori sewa, listrik/air/internet,
+  penyusutan, tenaga kerja produksi, administrasi, dan lain-lain. Item draft
+  bisa ditambah, diubah, dihapus, dan difilter per bulan; periode final sudah
+  dikunci di model dan layanan. Tutup bulan, alokasi ke lot, dan true-up belum
+  diimplementasikan. Migrasi 0045; 10 tes baru, total 160 tes Django.
 
 - 2026-12-01: laporan HPP read-only ditambahkan di `/reports/hpp/` dengan
   filter bulan, rincian biaya per lot, rekap 12 bulan dalam tab aksesibel,

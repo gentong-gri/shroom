@@ -755,13 +755,34 @@ Overhead Produksi per baglog
 
 ### 11.3 Provisional dan final
 
-1. **Provisional** — pakai tarif final bulan sebelumnya.
+1. **Provisional** — pakai tarif final bulan sebelumnya. Bulan pertama yang
+   belum punya tarif final memakai **0** dan diberi label belum ada tarif
+   overhead; tidak ada backfill historis.
 2. **Final** — saat tutup bulan, hitung pool aktual dan tarif final.
 3. **True-up** — selisih diterapkan ke lot.
 4. Jika lot masih di stok, nilai disesuaikan.
-5. Jika lot sudah terjual/dipanen, selisih masuk kebijakan late cost.
+5. Jika lot sudah dipindahkan ke kumbung (fruiting) atau terjual, selisih
+   masuk kebijakan late cost. Baglog di kumbung **bukan** penjualan; jangan
+   menganggapnya otomatis sebagai unit terjual saat true-up.
+6. Tutup bulan hanya owner; tidak ada reopen pada v1; koreksi dilakukan pada
+   bulan berikutnya. Ini masih rencana, belum diimplementasikan.
 
-### 11.4 Listrik non-mesin
+### 11.4 Implementasi input draft (2026-12-01)
+
+- `ProductionOverheadPeriod` menyimpan satu periode per tenant dan bulan
+  (selalu tanggal 1), berstatus `draft` atau `final`.
+- `ProductionOverheadItem` menyimpan kategori, keterangan, jumlah, dan
+  pencatat. Kategori: sewa, listrik/air/internet, penyusutan, tenaga kerja
+  produksi, administrasi, lain-lain.
+- Halaman `/production/overhead/` menampilkan metrik, filter bulan, tabel
+  item, serta modal tambah/ubah/hapus. Hanya owner/admin dan fitur
+  `production-overhead`.
+- Item draft boleh diubah; periode `final` sudah ditolak di model dan layanan.
+  Tombol tutup bulan, alokasi ke lot, dan true-up **belum ada** pada irisan ini.
+- Listrik mesin tidak diinput di sini karena sudah masuk overhead mesin pada
+  run produksi; input listrik di halaman ini hanya listrik non-mesin.
+
+### 11.5 Listrik non-mesin
 
 Rumus konsep:
 
@@ -803,7 +824,7 @@ Jika tarif aktual Rp1.600/kWh:
 Jika hasil non-mesin negatif, itu indikasi data salah. Jangan membuat overhead
 negatif; tandai error dan minta koreksi pemakaian mesin.
 
-### 11.5 Tenaga kerja [KEPUTUSAN: Level A]
+### 11.6 Tenaga kerja [KEPUTUSAN: Level A]
 
 - Input total biaya tenaga kerja per bulan per kategori.
 - Kategori:
@@ -815,7 +836,7 @@ negatif; tandai error dan minta koreksi pemakaian mesin.
 - Integrasi payroll/absensi ke HPP ditunda sampai alur biaya stabil.
 - Modul HR penuh tidak termasuk ruang lingkup dokumen ini.
 
-### 11.6 Bulan tanpa baglog logging [TERBUKA]
+### 11.7 Bulan tanpa baglog logging [TERBUKA]
 
 Jika tidak ada baglog logging dalam satu bulan, pool tidak bisa dibagi per
 baglog. Pilihan:
@@ -825,7 +846,7 @@ baglog. Pilihan:
 
 Perlu keputusan saat implementasi.
 
-### 11.7 Mixing dan Logging beda bulan [TERBUKA]
+### 11.8 Mixing dan Logging beda bulan [TERBUKA]
 
 Jika mixing terjadi bulan A dan logging bulan B:
 - biaya mixing tetap dibawa ke lot;

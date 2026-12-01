@@ -1568,3 +1568,84 @@ class MaterialPurchaseLine(models.Model):
         if self.purchase.status == MaterialPurchase.Status.RECEIVED:
             raise ValueError("Baris pembelian yang sudah diterima tidak dapat dihapus.")
         return super().delete(*args, **kwargs)
+
+
+class ProductionOverheadPeriod(models.Model):
+    """Wadah biaya overhead produksi untuk satu bulan.
+
+    Periode dibuat otomatis saat item pertama disimpan. Status ``final``
+    disiapkan untuk alur tutup bulan; selama masih ``draft`` item boleh diubah.
+    """
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draf"
+        FINAL = "final", "Final"
+
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="production_overhead_periods")
+    period = models.DateField(help_text="Selalu tanggal 1 bulan terkait.")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="production_overhead_periods_created")
+    finalized_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="production_overhead_periods_finalized")
+    finalized_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-period"]
+        constraints = [models.UniqueConstraint(fields=["tenant", "period"], name="uniq_tenant_overhead_period")]
+        indexes = [models.Index(fields=["tenant", "status", "period"])]
+
+    def __str__(self):
+        return f"Overhead {self.period:%m/%Y} — {self.get_status_display()}"
+
+    def save(self, *args, **kwargs):
+        if self.period and self.period.day != 1:
+            self.period = self.period.replace(day=1)
+        super().save(*args, **kwargs)
+
+
+class ProductionOverheadItem(models.Model):
+    """Satu baris biaya overhead produksi pada bulan tertentu."""
+
+    class Category(models.TextChoices):
+        RENT = "rent", "Sewa"
+        UTILITIES = "utilities", "Listrik, air & internet"
+        DEPRECIATION = "depreciation", "Penyusutan"
+        LABOR = "labor", "Tenaga kerja produksi"
+        ADMIN = "admin", "Administrasi"
+        OTHER = "other", "Lain-lain"
+
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="production_overhead_items")
+    period = models.ForeignKey(ProductionOverheadPeriod, on_delete=models.CASCADE, related_name="items")
+    category = models.CharField(max_length=20, choices=Category.choices)
+    description = models.CharField(max_length=180)
+    amount = models.DecimalField(max_digits=19, decimal_places=4, validators=[MinValueValidator(Decimal("0.01"))])
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="production_overhead_items_created")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["category", "id"]
+        indexes = [models.Index(fields=["tenant", "period"])]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="overhead_item_amount_positive"),
+        ]
+
+    def __str__(self):
+        return f"{self.get_category_display()} — {self.amount}"
+
+    def save(self, *args, **kwargs):
+        if self.period.tenant_id != self.tenant_id:
+            raise ValueError("Periode overhead harus berasal dari tenant yang sama.")
+        if self.period.status == ProductionOverheadPeriod.Status.FINAL:
+            raise ValueError("Overhead pada periode final tidak dapat diubah.")
+        if self.pk:
+            previous = ProductionOverheadItem.objects.select_related("period").get(pk=self.pk)
+            if previous.period.status == ProductionOverheadPeriod.Status.FINAL:
+                raise ValueError("Overhead pada periode final tidak dapat diubah.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.period.status == ProductionOverheadPeriod.Status.FINAL:
+            raise ValueError("Overhead pada periode final tidak dapat dihapus.")
+        return super().delete(*args, **kwargs)

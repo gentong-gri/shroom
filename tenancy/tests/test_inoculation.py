@@ -77,7 +77,7 @@ class InoculationTests(_TenantApplicationTestCase):
         self.assertContains(response, "Simpan Inokulasi")
         nav = response.context["nav_features"]
         baglog_menu = next(item for item in nav if item["feature"].code == "production-baglog")
-        self.assertEqual([child["feature"].code for child in baglog_menu["children"]], ["mixing", "logging", "sterilization", "inoculation", "hpp-report"])
+        self.assertEqual([child["feature"].code for child in baglog_menu["children"]], ["mixing", "logging", "sterilization", "inoculation", "production-overhead", "hpp-report"])
         before = SterilizationRun.objects.count()
         self.assertEqual(self.client.post("/production/baglog/inoculation/", {}).status_code, 403)
         self.assertEqual(SterilizationRun.objects.count(), before)
