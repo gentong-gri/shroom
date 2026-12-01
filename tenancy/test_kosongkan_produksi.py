@@ -38,8 +38,9 @@ class KosongkanProduksiCommandTests(TestCase):
 
         self.material = Material.objects.create(
             tenant=self.tenant, name="Bahan Uji", unit=self.unit,
-            material_use=self.use, production_phase=self.phase_mixing,
+            material_use=self.use,
         )
+        self.material.production_phases.set([self.phase_mixing])
         post_material_movement(
             tenant=self.tenant, material_id=self.material.pk,
             kind=MaterialMovement.Kind.OPENING, quantity=Decimal("100"),
@@ -75,8 +76,9 @@ class KosongkanProduksiCommandTests(TestCase):
         self.variety = Variety.objects.create(tenant=self.tenant, name="Tiram Uji", code="tiram-uji")
         self.seed = Material.objects.create(
             tenant=self.tenant, name="Bibit Uji", unit=self.unit,
-            material_use=self.use, production_phase=self.phase_inoculation,
+            material_use=self.use,
         )
+        self.seed.production_phases.set([self.phase_inoculation])
         self.inoculation = InoculationRun.objects.create(
             tenant=self.tenant, source_run=self.sterilization,
             baglog_count=10, reject_count=0, good_count=10,

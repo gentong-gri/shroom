@@ -144,19 +144,25 @@ def seed_production_settings(request):
             if selected_id and selected_id not in choices:
                 messages.error(request, "Klasifikasi bahan tidak valid.")
                 return redirect("seed-production-settings")
-            phase_id = request.POST.get(f"production_phase_{material.pk}", "")
-            if phase_id and phase_id not in phases:
+            selected_phase_ids = request.POST.getlist(f"production_phases_{material.pk}")
+            if any(phase_id not in phases for phase_id in selected_phase_ids):
                 messages.error(request, "Fase produksi bahan tidak valid.")
                 return redirect("seed-production-settings")
-            if bool(selected_id) != bool(phase_id):
+            selected_phases = [phases[phase_id] for phase_id in selected_phase_ids]
+            if bool(selected_id) != bool(selected_phases):
                 messages.error(request, f"Lengkapi penggunaan dan fase produksi untuk bahan {material.name}, atau kosongkan keduanya.")
                 return redirect("seed-production-settings")
-            material.material_use = choices.get(selected_id)
-            material.production_phase = phases.get(phase_id)
-            updates.append(material)
-        with transaction.atomic():
-            for material in updates:
-                material.save(update_fields=["material_use", "production_phase", "updated_at"])
+            updates.append((material, choices.get(selected_id), selected_phases))
+        try:
+            with transaction.atomic():
+                for material, material_use, selected_phases in updates:
+                    material.material_use = material_use
+                    material.save(update_fields=["material_use", "updated_at"])
+                    material.production_phases.set(selected_phases)
+                    material.validate_phase_rules(selected_phases)
+        except ValueError as error:
+            messages.error(request, str(error))
+            return redirect("seed-production-settings")
         messages.success(request, "Penggunaan bahan produksi berhasil disimpan.")
         return redirect("seed-production-settings")
     if request.method == "POST" and request.POST.get("save_seed_sourcing") == "1":
@@ -175,7 +181,7 @@ def seed_production_settings(request):
         "form": form,
         "varieties": Variety.objects.filter(tenant=tenant).order_by("name", "id"),
         "seed_module_available": seed_module_available,
-        "materials": Material.objects.filter(tenant=tenant).select_related("material_use", "production_phase", "unit"),
+        "materials": Material.objects.filter(tenant=tenant).select_related("material_use", "unit").prefetch_related("production_phases"),
         "material_use_options": MaterialUse.objects.filter(tenant=tenant),
         "material_phase_options": MaterialPhase.objects.filter(tenant=tenant),
     })

@@ -7,7 +7,7 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 
 ```bash
 python -m pytest                                # 9 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test      # 124 tes Django, 15–25 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 128 tes Django, 15–25 detik
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -15,7 +15,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-01
 
-- Suite Django: **124 tes, semua lulus** (17 detik dengan hasher cepat pada mesin ini).
+- Suite Django: **128 tes, semua lulus** (23 detik dengan hasher cepat pada mesin ini).
 - Suite core: **9 tes, semua lulus**.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.
@@ -79,6 +79,12 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Riwayat singkat
 
+- 2026-12-01: relasi fase material menjadi banyak-ke-banyak
+  (`production_phases`). Satu bahan boleh dipakai di beberapa fase; Majun
+  (bahan pendukung) kini dapat tercatat di Inokulasi dan Logging. Logging
+  menerima bahan baku dan pendukung yang terdaftar pada fase Logging, tetapi
+  aturan jumlah per baglog tetap hanya untuk bahan baku. Migrasi 0040 menyalin
+  fase lama ke relasi baru. Jumlah tes Django menjadi 128.
 - 2026-12-01: aturan pemakaian bahan Logging tidak lagi dikunci ke nama
   "Cincin Baglog". Setiap bahan baku Logging dapat ditandai
   `follows_baglog_count` dengan faktor `quantity_per_baglog` (mis. 1

@@ -51,7 +51,7 @@ def create_mixing_batch(*, tenant, user, process_date, recipe_version_id, materi
     for material, quantity in lines:
         locked_material = Material.objects.select_for_update().filter(
             pk=material.pk, tenant=tenant, is_active=True, kind=Material.Kind.RAW,
-            production_phase__code="mixing",
+            production_phases__tenant=tenant, production_phases__code="mixing",
         ).first()
         if locked_material is None:
             raise ValueError("Bahan tidak tersedia untuk Mixing tenant ini.")

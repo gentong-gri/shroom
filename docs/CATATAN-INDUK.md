@@ -203,9 +203,13 @@ Prinsip biaya **[KEPUTUSAN]**:
 12. Pada Logging, bahan baku fase Logging dapat ditandai
     `follows_baglog_count` dengan faktor `quantity_per_baglog`. Jumlahnya
     dihitung server dari Jumlah Baglog Aktual, bukan dari nama bahan; cincin,
-    majun, tali, atau bahan lain memakai aturan yang sama. Faktor per baglog
-    menangani satuan berbeda (mis. 0,005 kg majun/baglog atau 0,25 m
-    tali/baglog).
+    tali, atau bahan baku lain memakai aturan yang sama. Faktor per baglog
+    menangani satuan berbeda (mis. 1 cincin/baglog atau 0,25 m tali/baglog).
+13. Satu bahan boleh memiliki lebih dari satu fase produksi
+    (`production_phases`). Contoh: Majun adalah bahan pendukung yang dipakai
+    di Inokulasi dan Logging. Logging menerima bahan baku dan bahan pendukung
+    yang terdaftar pada fase Logging; aturan `follows_baglog_count` tetap
+    hanya berlaku untuk bahan baku.
 
 ### Contoh angka emas
 
@@ -238,12 +242,13 @@ menetapkan standar.
   edit angka saldo.
 - Uang dijumlahkan di Python dengan `Decimal`, bukan `Sum` database.
 - Impor Excel stok awal memakai klasifikasi bahan dan fase produksi tenant.
+  Template menyediakan dua kolom fase agar satu bahan dapat masuk ke dua fase.
 
 ### Bibit, mesin, dan overhead
 
 - Bibit F0/F1/F2 punya lot dan pergerakan sendiri; inokulasi memakai FIFO.
   Klasifikasi bahan menentukan mana yang boleh dipakai di fase mana
-  (`materials_for_phase`).
+  (`filter_materials_for_production`).
 - Mesin punya tarif standar per baglog, pemakaian, penyusutan, dan
   rekonsiliasi tagihan energi bulanan.
 - Overhead umum ditutup per bulan; `hpp.true_up` menyimpan koreksi final.

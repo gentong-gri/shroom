@@ -91,8 +91,8 @@ def create_inoculation_run(*, tenant, user, process_date, allocations, source_ru
             kind=Material.Kind.RAW,
             material_use__tenant=tenant,
             material_use__code__in=["baglog", "both"],
-            production_phase__tenant=tenant,
-            production_phase__code="inoculation",
+            production_phases__tenant=tenant,
+            production_phases__code="inoculation",
             unit__tenant=tenant,
         ).first()
         if seed is None:
@@ -126,7 +126,7 @@ def create_inoculation_run(*, tenant, user, process_date, allocations, source_ru
             pk=material.pk, tenant=tenant, is_active=True,
             kind=Material.Kind.SUPPORT,
             material_use__tenant=tenant, material_use__code__in=["baglog", "both"],
-            production_phase__tenant=tenant, production_phase__code="inoculation",
+            production_phases__tenant=tenant, production_phases__code="inoculation",
             unit__tenant=tenant,
         ).first()
         if locked is None:

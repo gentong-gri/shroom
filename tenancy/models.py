@@ -347,7 +347,11 @@ class Material(models.Model):
     kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.RAW)
     unit = models.ForeignKey(UnitOfMeasure, on_delete=models.PROTECT, related_name="materials")
     material_use = models.ForeignKey(MaterialUse, null=True, blank=True, on_delete=models.PROTECT, related_name="materials")
-    production_phase = models.ForeignKey(MaterialPhase, null=True, blank=True, on_delete=models.PROTECT, related_name="materials")
+    production_phases = models.ManyToManyField(
+        MaterialPhase, blank=True, related_name="materials",
+        verbose_name="Fase produksi",
+        help_text="Boleh lebih dari satu fase. Contoh: Majun dipakai di Inokulasi dan Logging.",
+    )
     seed_variety = models.ForeignKey(Variety, null=True, blank=True, on_delete=models.PROTECT, related_name="seed_materials")
     follows_baglog_count = models.BooleanField(
         default=False,
@@ -380,29 +384,47 @@ class Material(models.Model):
     def save(self, *args, **kwargs):
         if self.material_use_id and self.material_use.tenant_id != self.tenant_id:
             raise ValueError("Klasifikasi penggunaan bahan harus dimiliki tenant yang sama.")
-        if self.production_phase_id and self.production_phase.tenant_id != self.tenant_id:
+        if self.seed_variety_id and self.seed_variety.tenant_id != self.tenant_id:
+            raise ValueError("Jenis jamur bibit harus dimiliki tenant yang sama.")
+        super().save(*args, **kwargs)
+
+    def validate_phase_rules(self, phases=None):
+        """Validasi aturan yang bergantung pada daftar fase material.
+
+        Relasi banyak-ke-banyak tidak dapat dibaca sebelum material disimpan,
+        jadi form, impor, dan layanan wajib memanggil metode ini setelah fase
+        ditetapkan. Jangan menaruh aturan ini di save() agar tidak memakai
+        daftar fase lama saat fase sedang diganti.
+        """
+        phases = list(phases if phases is not None else self.production_phases.all())
+        if any(phase.tenant_id != self.tenant_id for phase in phases):
             raise ValueError("Fase produksi bahan harus dimiliki tenant yang sama.")
-        if self.seed_variety_id:
-            if self.seed_variety.tenant_id != self.tenant_id:
-                raise ValueError("Jenis jamur bibit harus dimiliki tenant yang sama.")
-            if (
-                self.kind != self.Kind.RAW or not self.material_use_id
-                or self.material_use.code not in (MaterialUse.Kind.BAGLOG, MaterialUse.Kind.BOTH)
-                or not self.production_phase_id
-                or self.production_phase.code != MaterialPhase.Code.INOCULATION
-            ):
-                raise ValueError("Jenis jamur hanya dapat ditetapkan pada bahan baku bibit fase Inokulasi.")
+        codes = {phase.code for phase in phases}
+        if bool(self.material_use_id) != bool(codes):
+            raise ValueError("Penggunaan dan fase produksi bahan harus diisi bersama atau dikosongkan bersama.")
+        if self.seed_variety_id and (
+            self.kind != self.Kind.RAW or not self.material_use_id
+            or self.material_use.code not in (MaterialUse.Kind.BAGLOG, MaterialUse.Kind.BOTH)
+            or MaterialPhase.Code.INOCULATION not in codes
+        ):
+            raise ValueError("Jenis jamur hanya dapat ditetapkan pada bahan baku bibit fase Inokulasi.")
         if self.follows_baglog_count:
             if (
                 self.kind != self.Kind.RAW or not self.material_use_id
                 or self.material_use.code not in (MaterialUse.Kind.BAGLOG, MaterialUse.Kind.BOTH)
-                or not self.production_phase_id
-                or self.production_phase.code != MaterialPhase.Code.LOGGING
+                or MaterialPhase.Code.LOGGING not in codes
             ):
                 raise ValueError("Aturan jumlah per baglog hanya berlaku untuk bahan baku fase Logging.")
             if self.quantity_per_baglog is None or Decimal(self.quantity_per_baglog) < Decimal("0.0001"):
                 raise ValueError("Jumlah per baglog harus minimal 0,0001.")
-        super().save(*args, **kwargs)
+
+    @property
+    def production_phase_codes(self):
+        return {phase.code for phase in self.production_phases.all()}
+
+    @property
+    def production_phase_ids(self):
+        return {phase.pk for phase in self.production_phases.all()}
 
     @property
     def quantity(self):
@@ -608,7 +630,7 @@ class InoculationPresetLine(models.Model):
         if self.version_id:
             self.version = InoculationPresetVersion.objects.select_related("preset").get(pk=self.version_id)
         if self.material_id:
-            self.material = Material.objects.select_related("material_use", "production_phase").get(pk=self.material_id)
+            self.material = Material.objects.select_related("material_use").get(pk=self.material_id)
         material = self.material
         tenant_id = self.version.preset.tenant_id
         if material.tenant_id != tenant_id or not material.is_active:
@@ -617,7 +639,7 @@ class InoculationPresetLine(models.Model):
             raise ValueError("Preset Inokulasi hanya boleh memakai bahan pendukung.")
         if not material.material_use_id or material.material_use.tenant_id != tenant_id or material.material_use.code not in (MaterialUse.Kind.BAGLOG, MaterialUse.Kind.BOTH):
             raise ValueError("Penggunaan bahan preset harus Baglog atau Keduanya.")
-        if not material.production_phase_id or material.production_phase.tenant_id != tenant_id or material.production_phase.code != MaterialPhase.Code.INOCULATION:
+        if not material.production_phases.filter(tenant_id=tenant_id, code=MaterialPhase.Code.INOCULATION).exists():
             raise ValueError("Fase bahan preset harus Inokulasi.")
         super().save(*args, **kwargs)
 
@@ -969,13 +991,12 @@ class InoculationAllocation(models.Model):
             raise ValueError("Jenis jamur dan bahan bibit harus berasal dari tenant yang sama.")
         if self.good_count != self.baglog_count - self.reject_count or self.good_count <= 0:
             raise ValueError("Jumlah baglog baik pada alokasi Inokulasi tidak sesuai.")
-        seed = Material.objects.select_related("material_use", "production_phase").get(pk=self.seed_material_id)
+        seed = Material.objects.select_related("material_use").get(pk=self.seed_material_id)
         if (
             not seed.is_active or seed.kind != Material.Kind.RAW
             or not seed.material_use_id or seed.material_use.tenant_id != self.run.tenant_id
             or seed.material_use.code not in (MaterialUse.Kind.BAGLOG, MaterialUse.Kind.BOTH)
-            or not seed.production_phase_id or seed.production_phase.tenant_id != self.run.tenant_id
-            or seed.production_phase.code != MaterialPhase.Code.INOCULATION
+            or not seed.production_phases.filter(tenant_id=self.run.tenant_id, code=MaterialPhase.Code.INOCULATION).exists()
             or (seed.seed_variety_id and seed.seed_variety_id != self.variety_id)
         ):
             raise ValueError("Bahan bibit harus aktif, sesuai fase Inokulasi, dan dipetakan untuk jenis jamur pada tenant yang sama.")
@@ -1405,13 +1426,12 @@ class InoculationRunMaterial(models.Model):
             raise ValueError("Snapshot bahan run Inokulasi tidak dapat diedit.")
         if self.material.tenant_id != self.run.tenant_id:
             raise ValueError("Bahan pendukung harus berasal dari tenant yang sama.")
-        material = Material.objects.select_related("material_use", "production_phase").get(pk=self.material_id)
+        material = Material.objects.select_related("material_use").get(pk=self.material_id)
         if (
             not material.is_active or material.kind != Material.Kind.SUPPORT
             or not material.material_use_id or material.material_use.tenant_id != self.run.tenant_id
             or material.material_use.code not in (MaterialUse.Kind.BAGLOG, MaterialUse.Kind.BOTH)
-            or not material.production_phase_id or material.production_phase.tenant_id != self.run.tenant_id
-            or material.production_phase.code != MaterialPhase.Code.INOCULATION
+            or not material.production_phases.filter(tenant_id=self.run.tenant_id, code=MaterialPhase.Code.INOCULATION).exists()
         ):
             raise ValueError("Bahan pendukung harus aktif dan sesuai fase Inokulasi tenant ini.")
         super().save(*args, **kwargs)

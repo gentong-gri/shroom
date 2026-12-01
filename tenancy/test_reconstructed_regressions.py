@@ -11,8 +11,9 @@ from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from .models import (
-    Feature, Material, MaterialBalance, MaterialMovement, Membership, Plan,
-    Subscription, Tenant, TenantFeatureAddon, UnitOfMeasure,
+    Feature, Material, MaterialBalance, MaterialMovement, MaterialPhase,
+    MaterialUse, Membership, Plan, Subscription, Tenant, TenantFeatureAddon,
+    UnitOfMeasure,
 )
 from core.angka import parse_angka
 
@@ -424,6 +425,28 @@ class TenantApiRegressionTests(TestCase):
         self.assertEqual(deleted.status_code, 204)
         created.refresh_from_db()
         self.assertFalse(created.is_active)
+
+    def test_material_api_accepts_multiple_phases_and_rejects_foreign_phase(self):
+        use = MaterialUse.objects.create(tenant=self.tenant, code=MaterialUse.Kind.BOTH, name="Keduanya")
+        inoculation = MaterialPhase.objects.create(tenant=self.tenant, code=MaterialPhase.Code.INOCULATION, name="Inokulasi")
+        logging = MaterialPhase.objects.create(tenant=self.tenant, code=MaterialPhase.Code.LOGGING, name="Logging")
+        response = self.api_for(self.owner).post("/api/materials/", {
+            "name": "Majun API", "kind": Material.Kind.SUPPORT, "unit": self.unit.pk,
+            "material_use": use.pk, "production_phases": [inoculation.pk, logging.pk],
+            "minimum_stock": "0", "unit_price": "0",
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.content)
+        created = Material.objects.get(pk=response.json()["id"], tenant=self.tenant)
+        self.assertEqual(created.production_phase_codes, {"inoculation", "logging"})
+
+        foreign_phase = MaterialPhase.objects.create(tenant=self.other_tenant, code=MaterialPhase.Code.LOGGING, name="Logging tetangga")
+        rejected = self.api_for(self.owner).post("/api/materials/", {
+            "name": "Majun API asing", "kind": Material.Kind.SUPPORT, "unit": self.unit.pk,
+            "material_use": use.pk, "production_phases": [foreign_phase.pk],
+            "minimum_stock": "0", "unit_price": "0",
+        }, format="json")
+        self.assertEqual(rejected.status_code, 400, rejected.content)
+        self.assertFalse(Material.objects.filter(tenant=self.tenant, name="Majun API asing").exists())
 
 class LoginThrottleTests(TestCase):
     def setUp(self):

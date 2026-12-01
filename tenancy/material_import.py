@@ -13,7 +13,7 @@ from .material_stock import post_material_movement
 
 HEADERS = [
     "Nama Material", "Jenis", "Satuan", "Minimal Stok", "Harga Satuan",
-    "Jumlah Awal", "Penggunaan", "Fase Produksi",
+    "Jumlah Awal", "Penggunaan", "Fase Produksi", "Fase Produksi 2",
 ]
 MAX_FILE_SIZE = 5 * 1024 * 1024
 MAX_ROWS = 1000
@@ -70,11 +70,11 @@ def make_template(tenant):
     sheet.title = "Bahan"
     sheet.append(HEADERS)
     sheet.freeze_panes = "A2"
-    sheet.auto_filter.ref = f"A1:H{MAX_ROWS + 1}"
+    sheet.auto_filter.ref = f"A1:I{MAX_ROWS + 1}"
     for cell in sheet[1]:
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="42654A")
-    widths = [28, 20, 14, 16, 18, 16, 20, 20]
+    widths = [28, 20, 14, 16, 18, 16, 20, 20, 20]
     for index, width in enumerate(widths, start=1):
         sheet.column_dimensions[chr(64 + index)].width = width
 
@@ -112,7 +112,8 @@ def make_template(tenant):
         ("B", "JenisMaterial", "Pilih jenis material dari daftar."),
         ("C", "SatuanAktif", "Pilih satuan aktif tenant dari daftar."),
         ("G", "PenggunaanMaterial", "Pilih penggunaan atau kosongkan untuk bahan nonproduksi."),
-        ("H", "FaseProduksi", "Pilih fase atau kosongkan untuk bahan nonproduksi."),
+        ("H", "FaseProduksi", "Pilih fase pertama atau kosongkan untuk bahan nonproduksi."),
+        ("I", "FaseProduksi", "Pilih fase kedua bila bahan dipakai di lebih dari satu fase."),
     ]
     for column, range_name, prompt in validations:
         validation = DataValidation(
@@ -134,6 +135,7 @@ def make_template(tenant):
         ["Kolom Jenis, Satuan, Penggunaan, dan Fase Produksi memakai dropdown dari nilai di lembar Referensi."],
         ["Minimal Stok, Harga Satuan, dan Jumlah Awal menggunakan angka >= 0."],
         ["Penggunaan dan Fase Produksi harus diisi bersama atau dikosongkan bersama."],
+        ["Bahan yang dipakai di dua fase dapat mengisi Fase Produksi dan Fase Produksi 2."],
         ["Nama material tidak boleh duplikat dalam tenant atau dalam file."],
         ["Maksimal 1.000 baris data dan ukuran file 5 MB."],
         ["Stok awal dicatat sebagai mutasi ledger, bukan saldo langsung."],
@@ -157,7 +159,7 @@ def preview_workbook(upload, tenant):
         raise ValueError("File Excel tidak dapat dibaca. Gunakan template .xlsx yang disediakan.") from None
     sheet = workbook["Bahan"] if "Bahan" in workbook.sheetnames else workbook.active
     header = [str(value).strip() if value is not None else "" for value in next(sheet.iter_rows(min_row=1, max_row=1, values_only=True), ())]
-    if header != HEADERS:
+    if header not in (HEADERS, HEADERS[:8]):
         workbook.close()
         raise ValueError("Header kolom tidak sesuai template. Unduh template terbaru dan jangan ubah nama kolom.")
 
@@ -176,7 +178,7 @@ def preview_workbook(upload, tenant):
             workbook.close()
             raise ValueError("File melebihi batas maksimal 1.000 baris data.")
         values = list(values) + [None] * max(0, len(HEADERS) - len(values))
-        name, kind_label, unit_code, min_stock, unit_price, opening_qty, use_label, phase_label = values[:len(HEADERS)]
+        name, kind_label, unit_code, min_stock, unit_price, opening_qty, use_label, phase_label, phase_label_2 = values[:len(HEADERS)]
         errors = []
         name = str(name).strip() if name is not None else ""
         if not name or len(name) > 120:
@@ -197,10 +199,16 @@ def preview_workbook(upload, tenant):
         use = uses.get(str(use_label).strip().casefold()) if use_label is not None and str(use_label).strip() else None
         if use_label is not None and str(use_label).strip() and not use:
             errors.append("Penggunaan material tidak dikenal.")
-        phase = phases.get(str(phase_label).strip().casefold()) if phase_label is not None and str(phase_label).strip() else None
-        if phase_label is not None and str(phase_label).strip() and not phase:
-            errors.append("Fase produksi tidak dikenal.")
-        if bool(use) != bool(phase):
+        selected_phases = []
+        for label in (phase_label, phase_label_2):
+            if label is None or not str(label).strip():
+                continue
+            phase = phases.get(str(label).strip().casefold())
+            if not phase:
+                errors.append(f"Fase produksi '{str(label).strip()}' tidak dikenal.")
+            elif phase not in selected_phases:
+                selected_phases.append(phase)
+        if bool(use) != bool(selected_phases):
             errors.append("Penggunaan dan fase produksi harus diisi bersama atau dikosongkan bersama.")
 
         numeric = {}
@@ -218,8 +226,9 @@ def preview_workbook(upload, tenant):
             "row_number": row_number, "name": name, "kind": kind_code,
             "kind_label": str(kind_label or ""), "unit_id": unit.pk if unit else None,
             "unit_label": str(unit_code or ""), "material_use_id": use.pk if use else None,
-            "use_label": use.name if use else "", "production_phase_id": phase.pk if phase else None,
-            "phase_label": phase.name if phase else "", "errors": errors,
+            "use_label": use.name if use else "",
+            "production_phase_ids": [item.pk for item in selected_phases],
+            "phase_label": ", ".join(item.name for item in selected_phases), "errors": errors,
             **{field: str(value) for field, value in numeric.items()},
         }
         rows.append(row)
@@ -257,14 +266,25 @@ def confirm_import(token, tenant, user):
             seen.add(name_key)
             unit = unit_map.get(int(row["unit_id"]))
             use = use_map.get(int(row["material_use_id"])) if row.get("material_use_id") else None
-            phase = phase_map.get(int(row["production_phase_id"])) if row.get("production_phase_id") else None
-            if not unit or (row.get("material_use_id") and not use) or (row.get("production_phase_id") and not phase):
-                raise ValueError("Referensi satuan atau klasifikasi berubah. Unggah ulang template.")
+            phase_ids = row.get("production_phase_ids")
+            if phase_ids is None:
+                old_phase_id = row.get("production_phase_id")
+                phase_ids = [old_phase_id] if old_phase_id else []
+            selected_phases = []
+            for phase_id in phase_ids:
+                phase = phase_map.get(int(phase_id))
+                if not phase:
+                    raise ValueError("Referensi satuan, klasifikasi, atau fase berubah. Unggah ulang template.")
+                selected_phases.append(phase)
+            if not unit or (row.get("material_use_id") and not use):
+                raise ValueError("Referensi satuan, klasifikasi, atau fase berubah. Unggah ulang template.")
             material = Material.objects.create(
                 tenant=tenant, name=row["name"], kind=row["kind"], unit=unit,
-                material_use=use, production_phase=phase,
+                material_use=use,
                 minimum_stock=Decimal(row["minimum_stock"]), unit_price=Decimal(row["unit_price"]),
             )
+            material.production_phases.set(selected_phases)
+            material.validate_phase_rules(selected_phases)
             quantity = Decimal(row["opening_qty"])
             if quantity:
                 post_material_movement(

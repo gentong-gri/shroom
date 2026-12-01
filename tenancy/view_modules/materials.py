@@ -24,7 +24,7 @@ from .access import tenant_required, tenant_role_required
 def material_list(request):
     if not feature_enabled(request.tenant, "stock-material"):
         return HttpResponseForbidden("Modul Stock Material tidak aktif.")
-    items = Material.objects.filter(tenant=request.tenant).select_related("unit", "balance")
+    items = Material.objects.filter(tenant=request.tenant).select_related("unit", "balance").prefetch_related("production_phases")
     search = request.GET.get("q", "").strip()
     filter_value = request.GET.get("stock", "")
     if search:
@@ -230,10 +230,8 @@ def material_create(request):
     form = MaterialForm(request.POST or None, tenant=request.tenant)
 
     def save_material(valid_form):
-        material = valid_form.save(commit=False)
-        material.tenant = request.tenant
         with transaction.atomic():
-            material.save()
+            material = valid_form.save()
             MaterialBalance.objects.create(material=material)
             opening_stock = valid_form.cleaned_data.get("opening_stock") or Decimal("0")
             if opening_stock > 0:

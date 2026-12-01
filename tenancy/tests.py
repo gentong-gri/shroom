@@ -23,6 +23,13 @@ from .templatetags.querystring import querystring
 from .templatetags.number_format import angka_ringkas, rupiah
 
 
+def create_material(*, phases=(), **kwargs):
+    material = Material.objects.create(**kwargs)
+    if phases:
+        material.production_phases.set(phases)
+    return material
+
+
 class TenantApplicationTests(TestCase):
     def setUp(self):
         call_command("seed_catalog", verbosity=0)
@@ -38,7 +45,7 @@ class TenantApplicationTests(TestCase):
         Subscription.objects.create(tenant=self.tenant, plan=self.basic, status=Subscription.Status.ACTIVE)
         Subscription.objects.create(tenant=self.other_tenant, plan=self.basic, status=Subscription.Status.ACTIVE)
         self.unit = UnitOfMeasure.objects.create(tenant=self.tenant, code="kg", name="Kilogram")
-        self.material = Material.objects.create(tenant=self.tenant, name="Serbuk kayu", unit=self.unit)
+        self.material = create_material(tenant=self.tenant, name="Serbuk kayu", unit=self.unit)
         MaterialBalance.objects.create(
             material=self.material,
             on_hand=Decimal("5.0000"),
@@ -203,8 +210,8 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(set(form.fields["material_use"].queryset.values_list("code", flat=True)), {"baglog", "seed", "both"})
         self.assertNotIn("is_active", form.fields)
         self.assertFalse(form.fields["material_use"].required)
-        self.assertEqual(set(form.fields["production_phase"].queryset.values_list("code", flat=True)), {"mixing", "logging", "sterilization", "inoculation"})
-        self.assertFalse(form.fields["production_phase"].required)
+        self.assertEqual(set(form.fields["production_phases"].queryset.values_list("code", flat=True)), {"mixing", "logging", "sterilization", "inoculation"})
+        self.assertFalse(form.fields["production_phases"].required)
         self.assertNotIn(other_use, form.fields["material_use"].queryset)
 
     def test_material_form_accepts_per_baglog_rule_only_for_logging_raw_material(self):
@@ -214,23 +221,42 @@ class TenantApplicationTests(TestCase):
         logging_phase = MaterialPhase.objects.create(tenant=self.tenant, code="logging", name="Logging")
         mixing_phase = MaterialPhase.objects.create(tenant=self.tenant, code="mixing", name="Mixing")
         data = {
-            "name": "Majun", "kind": Material.Kind.RAW, "unit": str(self.unit.pk),
-            "material_use": str(use.pk), "production_phase": str(logging_phase.pk),
-            "follows_baglog_count": "on", "quantity_per_baglog": "0,005",
+            "name": "Tali Baglog", "kind": Material.Kind.RAW, "unit": str(self.unit.pk),
+            "material_use": str(use.pk), "production_phases": [str(logging_phase.pk)],
+            "follows_baglog_count": "on", "quantity_per_baglog": "0,25",
             "minimum_stock": "0", "unit_price": "0",
         }
         form = MaterialForm(data, tenant=self.tenant)
         self.assertTrue(form.is_valid(), form.errors)
-        material = form.save(commit=False)
-        material.tenant = self.tenant
-        material.save()
+        material = form.save()
+        self.assertEqual(set(material.production_phases.values_list("code", flat=True)), {"logging"})
         self.assertTrue(material.follows_baglog_count)
-        self.assertEqual(material.quantity_per_baglog, Decimal("0.0050"))
+        self.assertEqual(material.quantity_per_baglog, Decimal("0.2500"))
 
-        invalid = {**data, "name": "Majun Salah Fase", "production_phase": str(mixing_phase.pk)}
+        invalid = {**data, "name": "Cincin Salah Fase", "production_phases": [str(mixing_phase.pk)]}
         form = MaterialForm(invalid, tenant=self.tenant)
         self.assertFalse(form.is_valid())
         self.assertIn("follows_baglog_count", form.errors)
+
+    def test_material_can_be_used_in_inoculation_and_logging(self):
+        from .forms import MaterialForm
+        from .material_filters import inoculation_materials, logging_materials
+
+        use = MaterialUse.objects.create(tenant=self.tenant, code="both", name="Keduanya")
+        inoculation = MaterialPhase.objects.create(tenant=self.tenant, code="inoculation", name="Inokulasi")
+        logging = MaterialPhase.objects.create(tenant=self.tenant, code="logging", name="Logging")
+        form = MaterialForm({
+            "name": "Majun", "kind": Material.Kind.SUPPORT, "unit": str(self.unit.pk),
+            "material_use": str(use.pk),
+            "production_phases": [str(inoculation.pk), str(logging.pk)],
+            "minimum_stock": "0", "unit_price": "0",
+        }, tenant=self.tenant)
+        self.assertTrue(form.is_valid(), form.errors)
+        material = form.save()
+        self.assertEqual(material.kind, Material.Kind.SUPPORT)
+        self.assertEqual(material.production_phase_codes, {"inoculation", "logging"})
+        self.assertEqual(set(inoculation_materials(self.tenant)), {material})
+        self.assertEqual(set(logging_materials(self.tenant)), {material})
 
     def test_material_seed_variety_mapping_is_tenant_scoped_and_inoculation_locks_match(self):
         from .inoculation_forms import InoculationRunForm
@@ -239,8 +265,8 @@ class TenantApplicationTests(TestCase):
         phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
         white = Variety.objects.create(tenant=self.tenant, name="Tiram Putih", code="tiram-putih")
         brown = Variety.objects.create(tenant=self.tenant, name="Tiram Coklat", code="tiram-coklat")
-        mapped = Material.objects.create(tenant=self.tenant, name="Bibit F2 Tiram Putih", unit=self.unit, material_use=use, production_phase=phase, seed_variety=white)
-        generic = Material.objects.create(tenant=self.tenant, name="Bibit F2 Umum", unit=self.unit, material_use=use, production_phase=phase)
+        mapped = create_material(tenant=self.tenant, name="Bibit F2 Tiram Putih", unit=self.unit, material_use=use, phases=[phase], seed_variety=white)
+        generic = create_material(tenant=self.tenant, name="Bibit F2 Umum", unit=self.unit, material_use=use, phases=[phase])
         self.assertEqual(list(white.seed_materials.all()), [mapped])
         form = InoculationRunForm(tenant=self.tenant)
         white_field = form[f"seed_material_{white.pk}"]
@@ -257,7 +283,7 @@ class TenantApplicationTests(TestCase):
         self.assertIn((str(generic.pk), generic.name), brown_field.field.choices)
         other_variety = Variety.objects.create(tenant=self.other_tenant, name="Jenis Asing", code="jenis-asing")
         with self.assertRaisesMessage(ValueError, "tenant yang sama"):
-            Material.objects.create(tenant=self.tenant, name="Bibit Asing", unit=self.unit, material_use=use, production_phase=phase, seed_variety=other_variety)
+            create_material(tenant=self.tenant, name="Bibit Asing", unit=self.unit, material_use=use, phases=[phase], seed_variety=other_variety)
 
     def test_material_rejects_cross_tenant_use_classification(self):
         other_use = MaterialUse.objects.create(tenant=self.other_tenant, code="baglog", name="Baglog")
@@ -296,11 +322,15 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(self.tenant.seed_sourcing, Tenant.SeedSourcing.BOTH)
 
         material_uses = {option.code: option for option in self.tenant.material_uses.all()}
-        response = self.client.post(url, {"save_material_uses": "1", f"material_use_{self.material.pk}": material_uses["both"].pk, f"production_phase_{self.material.pk}": self.tenant.material_phases.get(code="mixing").pk})
+        response = self.client.post(url, {
+            "save_material_uses": "1",
+            f"material_use_{self.material.pk}": material_uses["both"].pk,
+            f"production_phases_{self.material.pk}": [str(self.tenant.material_phases.get(code="mixing").pk)],
+        })
         self.assertEqual(response.status_code, 302)
         self.material.refresh_from_db()
         self.assertEqual(self.material.material_use, material_uses["both"])
-        self.assertEqual(self.material.production_phase.code, "mixing")
+        self.assertEqual(set(self.material.production_phases.values_list("code", flat=True)), {"mixing"})
         self.client.force_login(self.other_owner)
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
@@ -327,12 +357,13 @@ class TenantApplicationTests(TestCase):
         self.assertTrue(content.startswith(b"PK"))
         workbook = load_workbook(BytesIO(content))
         sheet = workbook["Bahan"]
-        self.assertEqual(len(sheet.data_validations.dataValidation), 4)
+        self.assertEqual(len(sheet.data_validations.dataValidation), 5)
         validation_ranges = {validation.sqref.__str__(): validation.formula1 for validation in sheet.data_validations.dataValidation}
         self.assertIn("B2:B1001", validation_ranges)
         self.assertIn("C2:C1001", validation_ranges)
         self.assertIn("G2:G1001", validation_ranges)
         self.assertIn("H2:H1001", validation_ranges)
+        self.assertIn("I2:I1001", validation_ranges)
         self.assertIn("Referensi", workbook.sheetnames)
 
     def test_material_import_is_tenant_scoped_and_posts_opening_stock(self):
@@ -353,6 +384,21 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(MaterialMovement.objects.get(material=material).kind, MaterialMovement.Kind.OPENING)
         with self.assertRaises(ValueError):
             confirm_import(sign_preview(rows, self.tenant), self.other_tenant, self.other_owner)
+
+    def test_material_import_accepts_two_phases(self):
+        for code, name in MaterialUse.Kind.choices:
+            MaterialUse.objects.get_or_create(tenant=self.tenant, code=code, defaults={"name": name})
+        for code, name in MaterialPhase.Code.choices:
+            MaterialPhase.objects.get_or_create(tenant=self.tenant, code=code, defaults={"name": name})
+        content = self._material_excel([[
+            "Majun impor", "Bahan pendukung", "kg", 0, 100, 0,
+            "Keduanya", "Inokulasi", "Logging",
+        ]])
+        rows = preview_workbook(SimpleUploadedFile("materials.xlsx", content), self.tenant)
+        self.assertEqual(rows[0]["errors"], [])
+        self.assertEqual(rows[0]["phase_label"], "Inokulasi, Logging")
+        imported = confirm_import(sign_preview(rows, self.tenant), self.tenant, self.owner)
+        self.assertEqual(imported[0].production_phase_codes, {"inoculation", "logging"})
 
     def test_material_import_preview_is_available_to_operator_but_confirmation_is_not(self):
         operator = self.User.objects.create_user("operator", password="SecurePass123!")
@@ -561,12 +607,12 @@ class TenantApplicationTests(TestCase):
         self.client.force_login(self.owner)
         form_response = self.client.get("/stock/materials/new/")
         self.assertEqual(form_response.status_code, 200)
-        self.assertEqual(list(form_response.context["form"].fields), ["name", "kind", "unit", "material_use", "production_phase", "seed_variety", "follows_baglog_count", "quantity_per_baglog", "opening_stock", "minimum_stock", "unit_price"])
+        self.assertEqual(list(form_response.context["form"].fields), ["name", "kind", "unit", "material_use", "production_phases", "seed_variety", "follows_baglog_count", "quantity_per_baglog", "opening_stock", "minimum_stock", "unit_price"])
         self.assertContains(form_response, "Jumlah Stock Awal")
         self.assertNotContains(form_response, "Aktif")
         response = self.client.post("/stock/materials/new/", {
             "name": "Dedak Awal", "kind": Material.Kind.RAW, "unit": self.unit.pk,
-            "material_use": "", "production_phase": "", "opening_stock": "12,5",
+            "material_use": "", "opening_stock": "12,5",
             "minimum_stock": "2", "unit_price": "3500",
         })
         self.assertEqual(response.status_code, 302)
@@ -732,18 +778,18 @@ class TenantApplicationTests(TestCase):
         Variety.objects.create(tenant=self.other_tenant, name="Jamur Tenant Lain", code="tenant-lain")
         seed_use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         inoculation_phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
-        inoculation_material = Material.objects.create(
+        inoculation_material = create_material(
             tenant=self.tenant, name="Bibit F2 Valid", unit=self.unit,
-            material_use=seed_use, production_phase=inoculation_phase,
+            material_use=seed_use, phases=[inoculation_phase],
         )
-        support_material = Material.objects.create(
+        support_material = create_material(
             tenant=self.tenant, name="Alkohol Inokulasi", kind=Material.Kind.SUPPORT,
-            unit=self.unit, material_use=seed_use, production_phase=inoculation_phase,
+            unit=self.unit, material_use=seed_use, phases=[inoculation_phase],
         )
         preset = InoculationPreset.objects.create(tenant=self.tenant, name="Alkohol 100")
         preset_version = InoculationPresetVersion.objects.create(preset=preset, version=1, standard_baglog_count=100)
         InoculationPresetLine.objects.create(version=preset_version, material=support_material, quantity=Decimal("0.25"))
-        Material.objects.create(tenant=self.other_tenant, name="Bibit Tenant Lain", unit=self.other_tenant.units.get_or_create(code="kg", defaults={"name": "Kilogram"})[0])
+        create_material(tenant=self.other_tenant, name="Bibit Tenant Lain", unit=self.other_tenant.units.get_or_create(code="kg", defaults={"name": "Kilogram"})[0])
         own_batch = self._make_logging_lot(
             number="LG-INOC-OWN", baglog_count=20, mixing_cost="10000", logging_cost="0",
         )
@@ -967,17 +1013,17 @@ class TenantApplicationTests(TestCase):
         sterilization = self.tenant.material_phases.create(code="sterilization", name="Sterilisasi")
         logging_phase = self.tenant.material_phases.create(code="logging", name="Logging")
         accepted = {
-            Material.objects.create(tenant=self.tenant, name="Bahan Steril Baglog", unit=self.unit, material_use=baglog, production_phase=sterilization),
-            Material.objects.create(tenant=self.tenant, name="Bahan Steril Keduanya", unit=self.unit, material_use=both, production_phase=sterilization),
+            create_material(tenant=self.tenant, name="Bahan Steril Baglog", unit=self.unit, material_use=baglog, phases=[sterilization]),
+            create_material(tenant=self.tenant, name="Bahan Steril Keduanya", unit=self.unit, material_use=both, phases=[sterilization]),
         }
-        Material.objects.create(tenant=self.tenant, name="Bahan Steril Kemasan", kind=Material.Kind.PACKAGING, unit=self.unit, material_use=baglog, production_phase=sterilization)
-        Material.objects.create(tenant=self.tenant, name="Bahan Fase Logging", unit=self.unit, material_use=baglog, production_phase=logging_phase)
-        Material.objects.create(tenant=self.tenant, name="Bahan Steril Tanpa Penggunaan", unit=self.unit, production_phase=sterilization)
-        Material.objects.create(tenant=self.tenant, name="Bahan Steril Nonaktif", unit=self.unit, material_use=baglog, production_phase=sterilization, is_active=False)
+        create_material(tenant=self.tenant, name="Bahan Steril Kemasan", kind=Material.Kind.PACKAGING, unit=self.unit, material_use=baglog, phases=[sterilization])
+        create_material(tenant=self.tenant, name="Bahan Fase Logging", unit=self.unit, material_use=baglog, phases=[logging_phase])
+        create_material(tenant=self.tenant, name="Bahan Steril Tanpa Penggunaan", unit=self.unit, phases=[sterilization])
+        create_material(tenant=self.tenant, name="Bahan Steril Nonaktif", unit=self.unit, material_use=baglog, phases=[sterilization], is_active=False)
         other_unit = self.other_tenant.units.get_or_create(code="kg", defaults={"name": "Kilogram"})[0]
         other_use = self.other_tenant.material_uses.create(code="baglog", name="Baglog")
         other_phase = self.other_tenant.material_phases.create(code="sterilization", name="Sterilisasi")
-        Material.objects.create(tenant=self.other_tenant, name="Bahan Tenant Lain", unit=other_unit, material_use=other_use, production_phase=other_phase)
+        create_material(tenant=self.other_tenant, name="Bahan Tenant Lain", unit=other_unit, material_use=other_use, phases=[other_phase])
 
         self.assertEqual(set(sterilization_materials(self.tenant)), accepted)
 
@@ -988,9 +1034,9 @@ class TenantApplicationTests(TestCase):
         steamer = self._make_steamer(capacity=20)
         use = self.tenant.material_uses.get_or_create(code="baglog", defaults={"name": "Baglog"})[0]
         phase = self.tenant.material_phases.get_or_create(code="sterilization", defaults={"name": "Sterilisasi"})[0]
-        fuel = Material.objects.create(
+        fuel = create_material(
             tenant=self.tenant, name="Solar Steamer", kind=Material.Kind.ENERGY,
-            unit=self.unit, material_use=use, production_phase=phase,
+            unit=self.unit, material_use=use, phases=[phase],
         )
         MaterialBalance.objects.create(
             material=fuel, on_hand=Decimal("10"),
@@ -1015,18 +1061,18 @@ class TenantApplicationTests(TestCase):
         baglog = self.tenant.material_uses.create(code="baglog", name="Baglog")
         inoculation = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
         sterilization = self.tenant.material_phases.create(code="sterilization", name="Sterilisasi")
-        seed_a = Material.objects.create(tenant=self.tenant, name="Bibit Inokulasi", unit=self.unit, material_use=baglog, production_phase=inoculation)
-        seed_b = Material.objects.create(tenant=self.tenant, name="Bahan Keduanya Inokulasi", unit=self.unit, material_use=both, production_phase=inoculation)
-        support = Material.objects.create(tenant=self.tenant, name="Disinfektan Pendukung", kind=Material.Kind.SUPPORT, unit=self.unit, material_use=baglog, production_phase=inoculation)
+        seed_a = create_material(tenant=self.tenant, name="Bibit Inokulasi", unit=self.unit, material_use=baglog, phases=[inoculation])
+        seed_b = create_material(tenant=self.tenant, name="Bahan Keduanya Inokulasi", unit=self.unit, material_use=both, phases=[inoculation])
+        support = create_material(tenant=self.tenant, name="Disinfektan Pendukung", kind=Material.Kind.SUPPORT, unit=self.unit, material_use=baglog, phases=[inoculation])
         accepted = {seed_a, seed_b, support}
-        Material.objects.create(tenant=self.tenant, name="Penggunaan Bibit saja", unit=self.unit, material_use=seed, production_phase=inoculation)
-        Material.objects.create(tenant=self.tenant, name="Kategori Kemasan", kind=Material.Kind.PACKAGING, unit=self.unit, material_use=baglog, production_phase=inoculation)
-        Material.objects.create(tenant=self.tenant, name="Fase Sterilisasi", unit=self.unit, material_use=baglog, production_phase=sterilization)
-        Material.objects.create(tenant=self.tenant, name="Nonaktif", unit=self.unit, material_use=seed, production_phase=inoculation, is_active=False)
+        create_material(tenant=self.tenant, name="Penggunaan Bibit saja", unit=self.unit, material_use=seed, phases=[inoculation])
+        create_material(tenant=self.tenant, name="Kategori Kemasan", kind=Material.Kind.PACKAGING, unit=self.unit, material_use=baglog, phases=[inoculation])
+        create_material(tenant=self.tenant, name="Fase Sterilisasi", unit=self.unit, material_use=baglog, phases=[sterilization])
+        create_material(tenant=self.tenant, name="Nonaktif", unit=self.unit, material_use=seed, phases=[inoculation], is_active=False)
         other_unit = self.other_tenant.units.get_or_create(code="kg", defaults={"name": "Kilogram"})[0]
         other_use = self.other_tenant.material_uses.create(code="baglog", name="Baglog")
         other_phase = self.other_tenant.material_phases.create(code="inoculation", name="Inokulasi")
-        Material.objects.create(tenant=self.other_tenant, name="Tenant Lain", unit=other_unit, material_use=other_use, production_phase=other_phase)
+        create_material(tenant=self.other_tenant, name="Tenant Lain", unit=other_unit, material_use=other_use, phases=[other_phase])
 
         self.assertEqual(set(inoculation_materials(self.tenant)), accepted)
         from .material_filters import inoculation_preset_materials
@@ -1035,8 +1081,8 @@ class TenantApplicationTests(TestCase):
     def test_inoculation_preset_form_saves_tenant_scoped_basis_and_material_lines(self):
         use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
-        seed = Material.objects.create(tenant=self.tenant, name="Bibit F2", unit=self.unit, material_use=use, production_phase=phase)
-        support = Material.objects.create(tenant=self.tenant, name="Disinfektan", kind=Material.Kind.SUPPORT, unit=self.unit, material_use=use, production_phase=phase)
+        seed = create_material(tenant=self.tenant, name="Bibit F2", unit=self.unit, material_use=use, phases=[phase])
+        support = create_material(tenant=self.tenant, name="Disinfektan", kind=Material.Kind.SUPPORT, unit=self.unit, material_use=use, phases=[phase])
         self.client.force_login(self.owner)
         response = self.client.post("/production/baglog/inoculation/", {
             "action": "save_inoculation_preset", "name": "Standar 100", "standard_baglog_count": "100",
@@ -1067,9 +1113,9 @@ class TenantApplicationTests(TestCase):
 
         seed_use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         inoculation_phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
-        seed_white = Material.objects.create(tenant=self.tenant, name="Bibit Putih", unit=self.unit, material_use=seed_use, production_phase=inoculation_phase)
-        seed_brown = Material.objects.create(tenant=self.tenant, name="Bibit Coklat", unit=self.unit, material_use=seed_use, production_phase=inoculation_phase)
-        support = Material.objects.create(tenant=self.tenant, name="Alkohol", kind=Material.Kind.SUPPORT, unit=self.unit, material_use=seed_use, production_phase=inoculation_phase)
+        seed_white = create_material(tenant=self.tenant, name="Bibit Putih", unit=self.unit, material_use=seed_use, phases=[inoculation_phase])
+        seed_brown = create_material(tenant=self.tenant, name="Bibit Coklat", unit=self.unit, material_use=seed_use, phases=[inoculation_phase])
+        support = create_material(tenant=self.tenant, name="Alkohol", kind=Material.Kind.SUPPORT, unit=self.unit, material_use=seed_use, phases=[inoculation_phase])
         MaterialBalance.objects.create(material=seed_white, on_hand=Decimal("100"), average_unit_cost=Decimal("8000"), inventory_value=Decimal("800000"))
         MaterialBalance.objects.create(material=seed_brown, on_hand=Decimal("100"), average_unit_cost=Decimal("8000"), inventory_value=Decimal("800000"))
         MaterialBalance.objects.create(material=support, on_hand=Decimal("100"), average_unit_cost=Decimal("1000"), inventory_value=Decimal("100000"))
@@ -1110,7 +1156,7 @@ class TenantApplicationTests(TestCase):
         use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
         variety = Variety.objects.create(tenant=self.tenant, name="Tiram Putih", code="tiram-putih")
-        seed = Material.objects.create(tenant=self.tenant, name="Bibit Putih", unit=self.unit, material_use=use, production_phase=phase)
+        seed = create_material(tenant=self.tenant, name="Bibit Putih", unit=self.unit, material_use=use, phases=[phase])
         MaterialBalance.objects.create(material=seed, on_hand=Decimal("10"), average_unit_cost=Decimal("100"), inventory_value=Decimal("1000"))
         self._make_logging_lot(number="LG-RACK-STOCK", baglog_count=10, mixing_cost="10000", logging_cost="0")
         machine = self._make_steamer(capacity=10)
@@ -1304,7 +1350,7 @@ class TenantApplicationTests(TestCase):
         variety = Variety.objects.create(tenant=self.tenant, name="Tiram Jual", code="tiram-jual", incubation_days=30)
         use = self.tenant.material_uses.get_or_create(code="baglog", defaults={"name": "Baglog"})[0]
         phase = self.tenant.material_phases.get_or_create(code="inoculation", defaults={"name": "Inokulasi"})[0]
-        seed = Material.objects.create(tenant=self.tenant, name="Bibit Jual", unit=self.unit, material_use=use, production_phase=phase)
+        seed = create_material(tenant=self.tenant, name="Bibit Jual", unit=self.unit, material_use=use, phases=[phase])
         machine = self._make_steamer(capacity=count)
         sterilized = SterilizationRun.objects.create(
             tenant=self.tenant, process_date=process_date, machine=machine,
@@ -1492,8 +1538,8 @@ class TenantApplicationTests(TestCase):
         phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
         variety = Variety.objects.create(tenant=self.tenant, name="Tiram Putih", code="tiram-putih")
         variety_unused = Variety.objects.create(tenant=self.tenant, name="Tiram Coklat", code="tiram-coklat")
-        seed = Material.objects.create(tenant=self.tenant, name="Bibit F2 Tiram Putih", unit=self.unit, material_use=use, production_phase=phase, seed_variety=variety)
-        unused_seed = Material.objects.create(tenant=self.tenant, name="Bibit F2 Tiram Coklat", unit=self.unit, material_use=use, production_phase=phase, seed_variety=variety_unused)
+        seed = create_material(tenant=self.tenant, name="Bibit F2 Tiram Putih", unit=self.unit, material_use=use, phases=[phase], seed_variety=variety)
+        unused_seed = create_material(tenant=self.tenant, name="Bibit F2 Tiram Coklat", unit=self.unit, material_use=use, phases=[phase], seed_variety=variety_unused)
         MaterialBalance.objects.create(material=seed, on_hand=Decimal("5"), average_unit_cost=Decimal("8000"), inventory_value=Decimal("40000"))
         MaterialBalance.objects.create(material=unused_seed, on_hand=Decimal("5"), average_unit_cost=Decimal("8000"), inventory_value=Decimal("40000"))
         self._make_logging_lot(number="LG-INOC-POST", baglog_count=10, mixing_cost="1000", logging_cost="0")
@@ -1547,7 +1593,7 @@ class TenantApplicationTests(TestCase):
         use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
         variety = Variety.objects.create(tenant=self.tenant, name="Tiram Putih", code="tiram-putih")
-        seed = Material.objects.create(tenant=self.tenant, name="Bibit", unit=self.unit, material_use=use, production_phase=phase)
+        seed = create_material(tenant=self.tenant, name="Bibit", unit=self.unit, material_use=use, phases=[phase])
         MaterialBalance.objects.create(material=seed, on_hand=Decimal("10"), average_unit_cost=Decimal("0"), inventory_value=Decimal("0"))
         self._make_logging_lot(number="LG-SOURCE-A", baglog_count=10, mixing_cost="10000", logging_cost="0")
         self._make_logging_lot(number="LG-SOURCE-B", baglog_count=10, mixing_cost="20000", logging_cost="0")
@@ -1591,7 +1637,7 @@ class TenantApplicationTests(TestCase):
 
         use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
-        seed = Material.objects.create(tenant=self.tenant, name="Bibit Stok Kurang", unit=self.unit, material_use=use, production_phase=phase)
+        seed = create_material(tenant=self.tenant, name="Bibit Stok Kurang", unit=self.unit, material_use=use, phases=[phase])
         MaterialBalance.objects.create(material=seed, on_hand=Decimal("1"), average_unit_cost=Decimal("100"), inventory_value=Decimal("100"))
         variety = Variety.objects.create(tenant=self.tenant, name="Tiram Putih", code="tiram-putih")
         self._make_logging_lot(number="LG-INOC-ROLLBACK", baglog_count=10, mixing_cost="1000", logging_cost="0")
@@ -1615,7 +1661,7 @@ class TenantApplicationTests(TestCase):
 
         use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
-        seed = Material.objects.create(tenant=self.tenant, name="Bibit Lokal", unit=self.unit, material_use=use, production_phase=phase)
+        seed = create_material(tenant=self.tenant, name="Bibit Lokal", unit=self.unit, material_use=use, phases=[phase])
         other_variety = Variety.objects.create(tenant=self.other_tenant, name="Jamur Lain", code="jamur-lain")
         self._make_logging_lot(number="LG-INOC-TENANT", baglog_count=10, mixing_cost="1000", logging_cost="0")
         machine = self._make_steamer(capacity=10)
@@ -1630,11 +1676,11 @@ class TenantApplicationTests(TestCase):
     def test_inoculation_preset_rejects_cross_tenant_material_and_operator_cannot_manage(self):
         use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
-        local = Material.objects.create(tenant=self.tenant, name="Disinfektan Lokal", kind=Material.Kind.SUPPORT, unit=self.unit, material_use=use, production_phase=phase)
+        local = create_material(tenant=self.tenant, name="Disinfektan Lokal", kind=Material.Kind.SUPPORT, unit=self.unit, material_use=use, phases=[phase])
         other_unit = self.other_tenant.units.get_or_create(code="kg", defaults={"name": "Kilogram"})[0]
         other_use = self.other_tenant.material_uses.create(code="baglog", name="Baglog")
         other_phase = self.other_tenant.material_phases.create(code="inoculation", name="Inokulasi")
-        foreign = Material.objects.create(tenant=self.other_tenant, name="Bibit Asing", unit=other_unit, material_use=other_use, production_phase=other_phase)
+        foreign = create_material(tenant=self.other_tenant, name="Bibit Asing", unit=other_unit, material_use=other_use, phases=[other_phase])
         self.client.force_login(self.owner)
         denied = self.client.post("/production/baglog/inoculation/", {
             "action": "save_inoculation_preset", "name": "Preset Silang", "standard_baglog_count": "100",
@@ -1643,7 +1689,7 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(denied.status_code, 200)
         self.assertTrue(denied.context["preset_modal_open"])
         self.assertFalse(InoculationPreset.objects.filter(tenant=self.tenant).exists())
-        seed = Material.objects.create(tenant=self.tenant, name="Bibit F2", unit=self.unit, material_use=use, production_phase=phase)
+        seed = create_material(tenant=self.tenant, name="Bibit F2", unit=self.unit, material_use=use, phases=[phase])
         raw_denied = self.client.post("/production/baglog/inoculation/", {
             "action": "save_inoculation_preset", "name": "Preset Bibit", "standard_baglog_count": "100",
             "material_id_1": str(seed.pk), "material_qty_1": "1",
@@ -1668,7 +1714,7 @@ class TenantApplicationTests(TestCase):
         machine = self._make_steamer(capacity=50)
         use = self.tenant.material_uses.get_or_create(code="baglog", defaults={"name": "Baglog"})[0]
         phase = self.tenant.material_phases.get_or_create(code="sterilization", defaults={"name": "Sterilisasi"})[0]
-        material = Material.objects.create(tenant=self.tenant, name="Kapur Sterilisasi", unit=self.unit, material_use=use, production_phase=phase)
+        material = create_material(tenant=self.tenant, name="Kapur Sterilisasi", unit=self.unit, material_use=use, phases=[phase])
         MaterialBalance.objects.create(material=material, on_hand=Decimal("10"), average_unit_cost=Decimal("2000"), inventory_value=Decimal("20000"))
         self.client.force_login(self.owner)
         page = self.client.get("/production/baglog/sterilization/")
@@ -1715,7 +1761,7 @@ class TenantApplicationTests(TestCase):
         machine = self._make_steamer(capacity=20)
         use = self.tenant.material_uses.get_or_create(code="baglog", defaults={"name": "Baglog"})[0]
         phase = self.tenant.material_phases.get_or_create(code="sterilization", defaults={"name": "Sterilisasi"})[0]
-        material = Material.objects.create(tenant=self.tenant, name="Bahan Stok Kurang", unit=self.unit, material_use=use, production_phase=phase)
+        material = create_material(tenant=self.tenant, name="Bahan Stok Kurang", unit=self.unit, material_use=use, phases=[phase])
         MaterialBalance.objects.create(material=material, on_hand=Decimal("1"), average_unit_cost=Decimal("500"), inventory_value=Decimal("500"))
         self.client.force_login(self.owner)
         response = self.client.post("/production/baglog/sterilization/", {
@@ -1734,11 +1780,11 @@ class TenantApplicationTests(TestCase):
         machine = self._make_steamer(capacity=20)
         use = self.tenant.material_uses.get_or_create(code="baglog", defaults={"name": "Baglog"})[0]
         logging_phase = self.tenant.material_phases.get_or_create(code="logging", defaults={"name": "Logging"})[0]
-        wrong_phase = Material.objects.create(tenant=self.tenant, name="Bahan Logging saja", unit=self.unit, material_use=use, production_phase=logging_phase)
+        wrong_phase = create_material(tenant=self.tenant, name="Bahan Logging saja", unit=self.unit, material_use=use, phases=[logging_phase])
         other_unit = self.other_tenant.units.get_or_create(code="kg", defaults={"name": "Kilogram"})[0]
         other_use = self.other_tenant.material_uses.create(code="baglog", name="Baglog")
         other_phase = self.other_tenant.material_phases.create(code="sterilization", name="Sterilisasi")
-        remote = Material.objects.create(tenant=self.other_tenant, name="Bahan tenant lain", unit=other_unit, material_use=other_use, production_phase=other_phase)
+        remote = create_material(tenant=self.other_tenant, name="Bahan tenant lain", unit=other_unit, material_use=other_use, phases=[other_phase])
         self.client.force_login(self.owner)
         for material in (wrong_phase, remote):
             response = self.client.post("/production/baglog/sterilization/", {
@@ -1809,18 +1855,18 @@ class TenantApplicationTests(TestCase):
         mixing = self.tenant.material_phases.create(code="mixing", name="Mixing")
         logging = self.tenant.material_phases.create(code="logging", name="Logging")
         accepted = [
-            Material.objects.create(tenant=self.tenant, name="Serbuk Baglog", kind=Material.Kind.RAW, unit=self.unit, material_use=baglog, production_phase=mixing),
-            Material.objects.create(tenant=self.tenant, name="Dedak Keduanya", kind=Material.Kind.RAW, unit=self.unit, material_use=both, production_phase=mixing),
+            create_material(tenant=self.tenant, name="Serbuk Baglog", kind=Material.Kind.RAW, unit=self.unit, material_use=baglog, phases=[mixing]),
+            create_material(tenant=self.tenant, name="Dedak Keduanya", kind=Material.Kind.RAW, unit=self.unit, material_use=both, phases=[mixing]),
         ]
-        Material.objects.create(tenant=self.tenant, name="Kemasan Mixing", kind=Material.Kind.PACKAGING, unit=self.unit, material_use=baglog, production_phase=mixing)
-        Material.objects.create(tenant=self.tenant, name="Serbuk Bibit", kind=Material.Kind.RAW, unit=self.unit, material_use=self.tenant.material_uses.create(code="seed", name="Bibit"), production_phase=mixing)
-        Material.objects.create(tenant=self.tenant, name="Serbuk Logging", kind=Material.Kind.RAW, unit=self.unit, material_use=baglog, production_phase=logging)
-        Material.objects.create(tenant=self.tenant, name="Serbuk Tanpa Fase", kind=Material.Kind.RAW, unit=self.unit, material_use=baglog)
-        inactive = Material.objects.create(tenant=self.tenant, name="Serbuk Nonaktif", kind=Material.Kind.RAW, unit=self.unit, material_use=baglog, production_phase=mixing, is_active=False)
+        create_material(tenant=self.tenant, name="Kemasan Mixing", kind=Material.Kind.PACKAGING, unit=self.unit, material_use=baglog, phases=[mixing])
+        create_material(tenant=self.tenant, name="Serbuk Bibit", kind=Material.Kind.RAW, unit=self.unit, material_use=self.tenant.material_uses.create(code="seed", name="Bibit"), phases=[mixing])
+        create_material(tenant=self.tenant, name="Serbuk Logging", kind=Material.Kind.RAW, unit=self.unit, material_use=baglog, phases=[logging])
+        create_material(tenant=self.tenant, name="Serbuk Tanpa Fase", kind=Material.Kind.RAW, unit=self.unit, material_use=baglog)
+        inactive = create_material(tenant=self.tenant, name="Serbuk Nonaktif", kind=Material.Kind.RAW, unit=self.unit, material_use=baglog, phases=[mixing], is_active=False)
         other_unit = self.other_tenant.units.create(code="kg", name="Kilogram")
         other_use = self.other_tenant.material_uses.create(code="baglog", name="Baglog")
         other_phase = self.other_tenant.material_phases.create(code="mixing", name="Mixing")
-        Material.objects.create(tenant=self.other_tenant, name="Bahan tenant lain", kind=Material.Kind.RAW, unit=other_unit, material_use=other_use, production_phase=other_phase)
+        create_material(tenant=self.other_tenant, name="Bahan tenant lain", kind=Material.Kind.RAW, unit=other_unit, material_use=other_use, phases=[other_phase])
 
         results = list(mixing_recipe_materials(self.tenant))
         self.assertEqual(set(results), set(accepted))
@@ -1859,9 +1905,9 @@ class TenantApplicationTests(TestCase):
     def test_mixing_recipe_post_saves_tenant_scoped_version_and_lines(self):
         use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         phase = self.tenant.material_phases.create(code="mixing", name="Mixing")
-        material = Material.objects.create(
+        material = create_material(
             tenant=self.tenant, name="Dedak Resep", kind=Material.Kind.RAW,
-            unit=self.unit, material_use=use, production_phase=phase,
+            unit=self.unit, material_use=use, phases=[phase],
         )
         self.client.force_login(self.owner)
         response = self.client.post("/production/baglog/mixing/", {
@@ -1884,13 +1930,13 @@ class TenantApplicationTests(TestCase):
         other_use = self.other_tenant.material_uses.create(code="baglog", name="Baglog")
         other_phase = self.other_tenant.material_phases.create(code="mixing", name="Mixing")
         other_unit = self.other_tenant.units.create(code="kg", name="Kilogram")
-        other_material = Material.objects.create(
+        other_material = create_material(
             tenant=self.other_tenant, name="Rahasia tenant lain", kind=Material.Kind.RAW,
-            unit=other_unit, material_use=other_use, production_phase=other_phase,
+            unit=other_unit, material_use=other_use, phases=[other_phase],
         )
-        own_material = Material.objects.create(
+        own_material = create_material(
             tenant=self.tenant, name="Dedak Lokal", kind=Material.Kind.RAW,
-            unit=self.unit, material_use=use, production_phase=phase,
+            unit=self.unit, material_use=use, phases=[phase],
         )
         self.client.force_login(self.owner)
         response = self.client.post("/production/baglog/mixing/", {
@@ -1922,9 +1968,9 @@ class TenantApplicationTests(TestCase):
             use = tenant.material_uses.get_or_create(code="baglog", defaults={"name": "Baglog"})[0]
             phase = tenant.material_phases.get_or_create(code="mixing", defaults={"name": "Mixing"})[0]
             unit = self.unit if tenant == self.tenant else tenant.units.get_or_create(code="kg", defaults={"name": "Kilogram"})[0]
-            material = Material.objects.create(
+            material = create_material(
                 tenant=tenant, name=f"Bahan Resep Mixing {suffix}", kind=Material.Kind.RAW,
-                unit=unit, material_use=use, production_phase=phase,
+                unit=unit, material_use=use, phases=[phase],
             )
         recipe = MixingRecipe.objects.create(tenant=tenant, name=f"Resep Batch {suffix}")
         version = MixingRecipeVersion.objects.create(
@@ -2091,17 +2137,17 @@ class TenantApplicationTests(TestCase):
         use = self.tenant.material_uses.create(code="baglog", name="Baglog")
         sterilization_phase = self.tenant.material_phases.create(code="sterilization", name="Sterilisasi")
         mixing_phase = self.tenant.material_phases.create(code="mixing", name="Mixing")
-        raw = Material.objects.create(
+        raw = create_material(
             tenant=self.tenant, name="Bahan Sterilisasi", kind=Material.Kind.RAW,
-            unit=self.unit, material_use=use, production_phase=sterilization_phase,
+            unit=self.unit, material_use=use, phases=[sterilization_phase],
         )
-        fuel = Material.objects.create(
+        fuel = create_material(
             tenant=self.tenant, name="Solar Steamer", kind=Material.Kind.ENERGY,
-            unit=self.unit, material_use=use, production_phase=sterilization_phase,
+            unit=self.unit, material_use=use, phases=[sterilization_phase],
         )
-        mixing_material = Material.objects.create(
+        mixing_material = create_material(
             tenant=self.tenant, name="Bahan Mixing", kind=Material.Kind.RAW,
-            unit=self.unit, material_use=use, production_phase=mixing_phase,
+            unit=self.unit, material_use=use, phases=[mixing_phase],
         )
         self.assertEqual(set(sterilization_materials(self.tenant)), {raw, fuel})
         self.assertEqual(set(mixing_recipe_materials(self.tenant)), {mixing_material})
@@ -2114,19 +2160,20 @@ class TenantApplicationTests(TestCase):
         logging = self.tenant.material_phases.create(code="logging", name="Logging")
         mixing = self.tenant.material_phases.create(code="mixing", name="Mixing")
         accepted = [
-            Material.objects.create(tenant=self.tenant, name="Bahan Logging", kind=Material.Kind.RAW, unit=self.unit, material_use=baglog, production_phase=logging),
-            Material.objects.create(tenant=self.tenant, name="Bahan Logging Keduanya", kind=Material.Kind.RAW, unit=self.unit, material_use=both, production_phase=logging),
+            create_material(tenant=self.tenant, name="Bahan Logging", kind=Material.Kind.RAW, unit=self.unit, material_use=baglog, phases=[logging]),
+            create_material(tenant=self.tenant, name="Bahan Logging Keduanya", kind=Material.Kind.RAW, unit=self.unit, material_use=both, phases=[logging]),
+            create_material(tenant=self.tenant, name="Majun Logging", kind=Material.Kind.SUPPORT, unit=self.unit, material_use=both, phases=[logging]),
         ]
-        Material.objects.create(tenant=self.tenant, name="Kemasan Logging", kind=Material.Kind.PACKAGING, unit=self.unit, material_use=baglog, production_phase=logging)
-        Material.objects.create(tenant=self.tenant, name="Bahan Mixing", kind=Material.Kind.RAW, unit=self.unit, material_use=baglog, production_phase=mixing)
-        Material.objects.create(tenant=self.tenant, name="Bahan tanpa penggunaan", kind=Material.Kind.RAW, unit=self.unit, production_phase=logging)
-        Material.objects.create(tenant=self.tenant, name="Bahan tanpa fase", kind=Material.Kind.RAW, unit=self.unit, material_use=baglog)
-        Material.objects.create(tenant=self.tenant, name="Bahan Logging nonaktif", kind=Material.Kind.RAW, unit=self.unit, material_use=baglog, production_phase=logging, is_active=False)
+        create_material(tenant=self.tenant, name="Kemasan Logging", kind=Material.Kind.PACKAGING, unit=self.unit, material_use=baglog, phases=[logging])
+        create_material(tenant=self.tenant, name="Bahan Mixing", kind=Material.Kind.RAW, unit=self.unit, material_use=baglog, phases=[mixing])
+        create_material(tenant=self.tenant, name="Bahan tanpa penggunaan", kind=Material.Kind.RAW, unit=self.unit, phases=[logging])
+        create_material(tenant=self.tenant, name="Bahan tanpa fase", kind=Material.Kind.RAW, unit=self.unit, material_use=baglog)
+        create_material(tenant=self.tenant, name="Bahan Logging nonaktif", kind=Material.Kind.RAW, unit=self.unit, material_use=baglog, phases=[logging], is_active=False)
 
         other_unit = self.other_tenant.units.create(code="kg", name="Kilogram")
         other_use = self.other_tenant.material_uses.create(code="baglog", name="Baglog")
         other_phase = self.other_tenant.material_phases.create(code="logging", name="Logging")
-        Material.objects.create(tenant=self.other_tenant, name="Bahan Logging tenant lain", kind=Material.Kind.RAW, unit=other_unit, material_use=other_use, production_phase=other_phase)
+        create_material(tenant=self.other_tenant, name="Bahan Logging tenant lain", kind=Material.Kind.RAW, unit=other_unit, material_use=other_use, phases=[other_phase])
 
         self.assertEqual(set(logging_materials(self.tenant)), set(accepted))
         self.assertEqual(list(logging_materials(None)), [])
@@ -2141,9 +2188,9 @@ class TenantApplicationTests(TestCase):
         )
         use = self.tenant.material_uses.get_or_create(code="baglog", defaults={"name": "Baglog"})[0]
         phase = self.tenant.material_phases.get_or_create(code="logging", defaults={"name": "Logging"})[0]
-        material = Material.objects.create(
+        material = create_material(
             tenant=self.tenant, name="Plastik Logging", kind=Material.Kind.RAW,
-            unit=self.unit, material_use=use, production_phase=phase,
+            unit=self.unit, material_use=use, phases=[phase],
         )
         MaterialBalance.objects.create(material=material, on_hand=Decimal("10"), average_unit_cost=Decimal("2000"), inventory_value=Decimal("20000"))
         MachineEnergyRate.objects.create(
@@ -2225,14 +2272,14 @@ class TenantApplicationTests(TestCase):
         )
         use = self.tenant.material_uses.get_or_create(code="baglog", defaults={"name": "Baglog"})[0]
         phase = self.tenant.material_phases.get_or_create(code="logging", defaults={"name": "Logging"})[0]
-        majun = Material.objects.create(
+        majun = create_material(
             tenant=self.tenant, name="Majun", kind=Material.Kind.RAW, unit=self.unit,
-            material_use=use, production_phase=phase,
+            material_use=use, phases=[phase],
             follows_baglog_count=True, quantity_per_baglog=Decimal("0.005"),
         )
-        tali = Material.objects.create(
+        tali = create_material(
             tenant=self.tenant, name="Tali Pengikat", kind=Material.Kind.RAW, unit=self.unit,
-            material_use=use, production_phase=phase,
+            material_use=use, phases=[phase],
             follows_baglog_count=True, quantity_per_baglog=Decimal("0.25"),
         )
         MaterialBalance.objects.create(
@@ -2287,12 +2334,42 @@ class TenantApplicationTests(TestCase):
         }
         self.assertEqual(movements, {majun.pk: Decimal("-0.2000"), tali.pk: Decimal("-10.0000")})
 
+    def test_logging_accepts_support_material_assigned_to_logging(self):
+        from .logging_batches import create_baglog_logging
+
+        version, _ = self._make_mixing_recipe()
+        batch = MixingBatch.objects.create(
+            tenant=self.tenant, recipe_version=version, estimated_baglog_count=10,
+            total_cost=Decimal("1000"),
+        )
+        use = self.tenant.material_uses.get_or_create(code="baglog", defaults={"name": "Baglog"})[0]
+        phase = self.tenant.material_phases.get_or_create(code="logging", defaults={"name": "Logging"})[0]
+        majun = create_material(
+            tenant=self.tenant, name="Majun Pendukung", kind=Material.Kind.SUPPORT,
+            unit=self.unit, material_use=use, phases=[phase],
+        )
+        MaterialBalance.objects.create(
+            material=majun, on_hand=Decimal("10"), average_unit_cost=Decimal("100"),
+            inventory_value=Decimal("1000"),
+        )
+        record = create_baglog_logging(
+            tenant=self.tenant, user=self.owner, process_date=timezone.localdate(),
+            mixing_batch_id=batch.pk, baglog_count=10,
+            material_lines=[(majun, Decimal("2"))],
+        )
+        self.assertEqual(record.material_cost, Decimal("200.0000"))
+        self.assertEqual(record.cost_per_baglog, Decimal("20.0000"))
+        self.assertTrue(MaterialMovement.objects.filter(
+            material=majun, kind=MaterialMovement.Kind.CONSUMPTION,
+            quantity_delta=Decimal("-2"),
+        ).exists())
+
     def test_logging_rejects_insufficient_stock_without_partial_writes(self):
         version, _ = self._make_mixing_recipe()
         batch = MixingBatch.objects.create(tenant=self.tenant, recipe_version=version, estimated_baglog_count=10, total_cost=Decimal("100"))
         use = self.tenant.material_uses.get_or_create(code="baglog", defaults={"name": "Baglog"})[0]
         phase = self.tenant.material_phases.get_or_create(code="logging", defaults={"name": "Logging"})[0]
-        material = Material.objects.create(tenant=self.tenant, name="Bahan Logging Kurang", unit=self.unit, material_use=use, production_phase=phase)
+        material = create_material(tenant=self.tenant, name="Bahan Logging Kurang", unit=self.unit, material_use=use, phases=[phase])
         MaterialBalance.objects.create(material=material, on_hand=Decimal("1"), average_unit_cost=Decimal("200"), inventory_value=Decimal("200"))
         self.client.force_login(self.owner)
         response = self.client.post("/production/baglog/logging/", {
@@ -2311,14 +2388,14 @@ class TenantApplicationTests(TestCase):
         batch = MixingBatch.objects.create(tenant=self.tenant, recipe_version=version, estimated_baglog_count=10, total_cost=Decimal("100"))
         logging_use = self.tenant.material_uses.get_or_create(code="baglog", defaults={"name": "Baglog"})[0]
         logging_phase = self.tenant.material_phases.get_or_create(code="logging", defaults={"name": "Logging"})[0]
-        local_material = Material.objects.create(tenant=self.tenant, name="Bahan Logging", unit=self.unit, material_use=logging_use, production_phase=logging_phase)
+        local_material = create_material(tenant=self.tenant, name="Bahan Logging", unit=self.unit, material_use=logging_use, phases=[logging_phase])
         MaterialBalance.objects.create(material=local_material, on_hand=Decimal("5"), average_unit_cost=Decimal("200"), inventory_value=Decimal("1000"))
         other_version, _ = self._make_mixing_recipe(tenant=self.other_tenant)
         other_batch = MixingBatch.objects.create(tenant=self.other_tenant, recipe_version=other_version, estimated_baglog_count=10)
         other_unit = self.other_tenant.units.get(code="kg")
         other_use = self.other_tenant.material_uses.get_or_create(code="baglog", defaults={"name": "Baglog"})[0]
         other_phase = self.other_tenant.material_phases.get_or_create(code="logging", defaults={"name": "Logging"})[0]
-        other_material = Material.objects.create(tenant=self.other_tenant, name="Bahan Rahasia", unit=other_unit, material_use=other_use, production_phase=other_phase)
+        other_material = create_material(tenant=self.other_tenant, name="Bahan Rahasia", unit=other_unit, material_use=other_use, phases=[other_phase])
         self.client.force_login(self.owner)
 
         cross_batch = self.client.post("/production/baglog/logging/", {

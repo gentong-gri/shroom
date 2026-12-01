@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from django import forms
 from django.core.cache import cache
+from django.db import transaction
 from django.forms import BaseFormSet, formset_factory
 from django.utils.text import slugify
 from django.conf import settings
@@ -388,7 +389,7 @@ class MaterialForm(forms.ModelForm):
 
     class Meta:
         model = Material
-        fields = ["name", "kind", "unit", "material_use", "production_phase", "seed_variety", "follows_baglog_count", "quantity_per_baglog", "opening_stock", "minimum_stock", "unit_price"]
+        fields = ["name", "kind", "unit", "material_use", "production_phases", "seed_variety", "follows_baglog_count", "quantity_per_baglog", "opening_stock", "minimum_stock", "unit_price"]
         widgets = {
             "minimum_stock": AngkaInput(preset="qty"),
             "unit_price": AngkaInput(preset="rupiah"),
@@ -403,9 +404,10 @@ class MaterialForm(forms.ModelForm):
         self.fields["material_use"].required = False
         self.fields["material_use"].label = "Penggunaan produksi"
         self.fields["material_use"].help_text = "Opsional. Pilih jika bahan ini digunakan untuk produksi Baglog, Bibit, atau keduanya."
-        self.fields["production_phase"].label = "Fase produksi"
-        self.fields["production_phase"].required = False
-        self.fields["production_phase"].help_text = "Pilih satu fase jika bahan digunakan dalam proses produksi."
+        self.fields["production_phases"].label = "Fase produksi"
+        self.fields["production_phases"].required = False
+        self.fields["production_phases"].help_text = "Boleh pilih lebih dari satu fase. Contoh: Majun dipakai di Inokulasi dan Logging."
+        self.fields["production_phases"].widget = forms.CheckboxSelectMultiple(attrs={"class": "h-4 w-4 accent-brand-600"})
         self.fields["seed_variety"].label = "Jenis jamur untuk bibit F2"
         self.fields["seed_variety"].required = False
         self.fields["seed_variety"].help_text = "Opsional. Jika dipilih, bibit akan terkunci pada alokasi jenis jamur tersebut di form Inokulasi."
@@ -416,7 +418,7 @@ class MaterialForm(forms.ModelForm):
         if tenant:
             self.fields["unit"].queryset = UnitOfMeasure.objects.filter(tenant=tenant, is_active=True)
             self.fields["material_use"].queryset = MaterialUse.objects.filter(tenant=tenant)
-            self.fields["production_phase"].queryset = MaterialPhase.objects.filter(tenant=tenant)
+            self.fields["production_phases"].queryset = MaterialPhase.objects.filter(tenant=tenant)
             self.fields["seed_variety"].queryset = Variety.objects.filter(tenant=tenant, is_active=True).order_by("name", "id")
 
     def clean_material_use(self):
@@ -425,11 +427,11 @@ class MaterialForm(forms.ModelForm):
             raise forms.ValidationError("Klasifikasi penggunaan tidak dimiliki tenant aktif.")
         return material_use
 
-    def clean_production_phase(self):
-        phase = self.cleaned_data.get("production_phase")
-        if phase and self.tenant and phase.tenant_id != self.tenant.id:
+    def clean_production_phases(self):
+        phases = self.cleaned_data.get("production_phases")
+        if phases and self.tenant and any(phase.tenant_id != self.tenant.id for phase in phases):
             raise forms.ValidationError("Fase produksi tidak dimiliki tenant aktif.")
-        return phase
+        return phases
 
     def clean_seed_variety(self):
         variety = self.cleaned_data.get("seed_variety")
@@ -439,9 +441,11 @@ class MaterialForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
-        if cleaned.get("material_use") and not cleaned.get("production_phase"):
-            self.add_error("production_phase", "Pilih satu fase untuk bahan yang digunakan dalam produksi.")
-        if cleaned.get("production_phase") and not cleaned.get("material_use"):
+        phases = cleaned.get("production_phases") or []
+        codes = {phase.code for phase in phases}
+        if cleaned.get("material_use") and not phases:
+            self.add_error("production_phases", "Pilih minimal satu fase untuk bahan yang digunakan dalam produksi.")
+        if phases and not cleaned.get("material_use"):
             self.add_error("material_use", "Pilih pemakaian produksi untuk bahan yang memiliki fase.")
         follows_baglog_count = cleaned.get("follows_baglog_count")
         quantity_per_baglog = cleaned.get("quantity_per_baglog")
@@ -450,8 +454,7 @@ class MaterialForm(forms.ModelForm):
                 cleaned.get("kind") != Material.Kind.RAW
                 or not cleaned.get("material_use")
                 or cleaned["material_use"].code not in (MaterialUse.Kind.BAGLOG, MaterialUse.Kind.BOTH)
-                or not cleaned.get("production_phase")
-                or cleaned["production_phase"].code != MaterialPhase.Code.LOGGING
+                or MaterialPhase.Code.LOGGING not in codes
             ):
                 self.add_error(
                     "follows_baglog_count",
@@ -466,11 +469,20 @@ class MaterialForm(forms.ModelForm):
             cleaned.get("kind") != Material.Kind.RAW
             or not cleaned.get("material_use")
             or cleaned["material_use"].code not in (MaterialUse.Kind.BAGLOG, MaterialUse.Kind.BOTH)
-            or not cleaned.get("production_phase")
-            or cleaned["production_phase"].code != MaterialPhase.Code.INOCULATION
+            or MaterialPhase.Code.INOCULATION not in codes
         ):
             self.add_error("seed_variety", "Pemetaan jenis hanya berlaku untuk bahan baku bibit fase Inokulasi.")
         return cleaned
+
+    def save(self, commit=True):
+        material = super().save(commit=False)
+        if self.tenant:
+            material.tenant = self.tenant
+        if commit:
+            with transaction.atomic():
+                material.save()
+                self.save_m2m()
+        return material
 
 
 class CustomerForm(forms.ModelForm):

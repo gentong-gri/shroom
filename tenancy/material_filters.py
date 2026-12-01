@@ -25,9 +25,9 @@ def filter_materials_for_production(
         )
     if phase_code:
         materials = materials.filter(
-            production_phase__tenant=tenant,
-            production_phase__code=phase_code,
-        )
+            production_phases__tenant=tenant,
+            production_phases__code=phase_code,
+        ).distinct()
 
     return materials.select_related("unit").order_by("name", "id")
 
@@ -43,10 +43,10 @@ def mixing_recipe_materials(tenant):
 
 
 def logging_materials(tenant):
-    """Return active raw materials eligible for the Baglog Logging phase."""
+    """Return active raw and support materials eligible for the Baglog Logging phase."""
     return filter_materials_for_production(
         tenant,
-        kind=Material.Kind.RAW,
+        kind=(Material.Kind.RAW, Material.Kind.SUPPORT),
         use_codes=(MaterialUse.Kind.BAGLOG, MaterialUse.Kind.BOTH),
         phase_code=MaterialPhase.Code.LOGGING,
     )
