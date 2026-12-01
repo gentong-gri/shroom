@@ -210,6 +210,11 @@ Prinsip biaya **[KEPUTUSAN]**:
     di Inokulasi dan Logging. Logging menerima bahan baku dan bahan pendukung
     yang terdaftar pada fase Logging; aturan `follows_baglog_count` tetap
     hanya berlaku untuk bahan baku.
+14. Overhead mesin Inokulasi hanya dari mesin kategori `inoculation` yang
+    dipilih operator. Tarif energi yang berlaku pada tanggal proses dipakai;
+    overhead dibagi proporsional menurut baglog yang diproses, bukan baglog
+    baik. Tanpa mesin terpilih, overhead 0. Bahan pendukung tetap dibagi
+    menurut baglog baik.
 
 ### Contoh angka emas
 
@@ -221,6 +226,7 @@ Angka ini dipakai di tes (`core/test_*.py`, `tenancy/tests.py`).
 | Sterilisasi run 2 | 400 dari A (@500) + 600 dari B (@550), biaya 300 | (400×800 + 600×850)/1000 = **830** |
 | Sterilisasi + reject | 600 @500 + 300, reject 10 | 480.000 / 590 = **813,56**; memo 8.000 |
 | Inokulasi | 1000 @850, 20 botol F2 @8000, reject 20 | 1.010.000 / 980 = **1.030,61**; memo 20.200 |
+| Inokulasi + mesin | 1000 @850, 10 bibit @8000, penunjang 40.000, mesin 200, reject 20 | 970.200 / 980 = **990** |
 | Inokulasi per jenis | 1000 @850; TP 600 (12 botol, reject 6), JK 400 (8 botol), penunjang 40.000 sebanding | TP **1.060,61**; JK **1.050** |
 | Biaya F1 → F2 | F1 Rp4.000, 1 botol F1 menjadi 50–60 F2 | **80**–**66,67** per botol |
 | Overhead umum | 3.000.000/10.000 vs 3.200.000/8.000 | sementara **300**, final **400**; HPP 1000 → **1.100** |

@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from .angka_fields import AngkaDecimalField, AngkaInput, AngkaIntegerField
 from .material_filters import inoculation_materials, inoculation_preset_materials
-from .models import InoculationPreset, Material, SterilizationRun, Variety
+from .models import InoculationPreset, Material, ProductionMachine, SterilizationRun, Variety
 
 
 class InoculationPresetForm(forms.Form):
@@ -109,6 +109,17 @@ class InoculationRunForm(forms.Form):
         self.varieties = list(Variety.objects.filter(tenant=tenant, is_active=True).order_by("name", "id")) if tenant else []
         self.seed_materials = list(inoculation_materials(tenant).filter(kind=Material.Kind.RAW).select_related("unit", "balance")) if tenant else []
         self.support_materials = list(inoculation_preset_materials(tenant).select_related("unit", "balance")) if tenant else []
+        self.machine_queryset = ProductionMachine.objects.filter(
+            tenant=tenant, is_active=True, category=ProductionMachine.Category.INOCULATION,
+        ).order_by("name", "id") if tenant else ProductionMachine.objects.none()
+        self.machines = list(self.machine_queryset)
+        self.fields["machine"] = forms.ModelChoiceField(
+            queryset=self.machine_queryset,
+            required=False,
+            label="Mesin Inokulasi (opsional)",
+            empty_label="Tanpa overhead mesin",
+            widget=forms.Select(attrs={"class": "form-field"}),
+        )
         self.seed_by_id = {str(material.pk): material for material in self.seed_materials}
         self.support_by_id = {str(material.pk): material for material in self.support_materials}
         self.allocations = []

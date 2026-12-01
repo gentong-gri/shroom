@@ -1254,6 +1254,47 @@ class TenantApplicationTests(TestCase):
         self.assertEqual(MaterialBalance.objects.get(material=support).on_hand, Decimal("60.0000"))
         self.assertEqual(MaterialMovement.objects.filter(note__contains=run.run_number, kind=MaterialMovement.Kind.CONSUMPTION).count(), 3)
 
+    def test_inoculation_run_charges_selected_machine_overhead_by_input_baglog(self):
+        from .inoculation_runs import create_inoculation_run
+
+        use = self.tenant.material_uses.create(code="baglog", name="Baglog")
+        phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
+        seed = create_material(tenant=self.tenant, name="Bibit Mesin", unit=self.unit, material_use=use, phases=[phase])
+        support = create_material(tenant=self.tenant, name="Alkohol Mesin", kind=Material.Kind.SUPPORT, unit=self.unit, material_use=use, phases=[phase])
+        MaterialBalance.objects.create(material=seed, on_hand=Decimal("100"), average_unit_cost=Decimal("8000"), inventory_value=Decimal("800000"))
+        MaterialBalance.objects.create(material=support, on_hand=Decimal("100"), average_unit_cost=Decimal("1000"), inventory_value=Decimal("100000"))
+        variety = Variety.objects.create(tenant=self.tenant, name="Tiram Mesin", code="tiram-mesin")
+        self._make_logging_lot(number="LG-INOC-MACHINE", baglog_count=1000, mixing_cost="850000", logging_cost="0")
+        steamer = self._make_steamer(capacity=1000)
+        from .sterilization_runs import create_sterilization_run
+        sterilized = create_sterilization_run(tenant=self.tenant, user=self.owner, process_date=timezone.localdate(), machine_id=steamer.pk, reject_count=0)
+        machine = ProductionMachine.objects.create(
+            tenant=self.tenant, name="Laminar Inokulasi", category=ProductionMachine.Category.INOCULATION,
+            energy_type=MachineEnergyRate.EnergyType.ELECTRICITY,
+            standard_consumption=Decimal("1"), basis_baglogs=100,
+        )
+        self.client.force_login(self.owner)
+        page = self.client.get("/production/baglog/inoculation/")
+        self.assertContains(page, f'<option value="{machine.pk}">{machine.name}</option>', html=False)
+        self.assertContains(page, f'"{machine.pk}": "0.2000"')
+        run = create_inoculation_run(
+            tenant=self.tenant, user=self.owner, process_date=timezone.localdate(), source_run_id=sterilized.pk,
+            allocations=[{
+                "variety_id": variety.pk, "baglog_count": 1000, "reject_count": 20,
+                "seed_material_id": seed.pk, "seed_quantity": Decimal("10"),
+            }],
+            material_lines=[(support, Decimal("40"))], machine_id=machine.pk,
+        )
+        allocation = run.allocations.get()
+        self.assertEqual(run.machine, machine)
+        self.assertEqual(run.machine_overhead, Decimal("200.0000"))
+        self.assertEqual(allocation.machine_overhead, Decimal("200.0000"))
+        self.assertEqual(run.shared_material_cost, Decimal("40000.0000"))
+        self.assertEqual(run.total_cost, Decimal("970200.0000"))
+        self.assertEqual(allocation.total_cost, Decimal("970200.0000"))
+        self.assertEqual(allocation.cost_per_baglog, Decimal("990.0000"))
+        self.assertEqual(allocation.reject_memo, Decimal("19404.0000"))
+
     def test_inoculation_lot_stock_uses_variety_agnostic_racks_and_separate_transfers(self):
         from .baglog_racks import move_baglog_to_rack
         from .inoculation_runs import create_inoculation_run
@@ -1666,8 +1707,12 @@ class TenantApplicationTests(TestCase):
         self.assertContains(page, "Rumus HPP: total biaya kumulatif sampai Inokulasi ÷ jumlah baglog baik.")
         self.assertContains(page, 'data-inoculation-seed-cost=', html=False)
         self.assertContains(page, 'data-inoculation-cost-per-baglog', html=False)
+        self.assertContains(page, 'name="machine"', html=False)
+        self.assertContains(page, "Biaya Overhead Bahan Pendukung")
+        self.assertNotContains(page, "Overhead mesin tidak dibebankan")
         app_js = (Path(__file__).parent / "static/tenancy/app.js").read_text()
-        self.assertIn("const allocationCost=item.sourceCost+item.seedCost+shared", app_js)
+        self.assertIn("const allocationCost=item.sourceCost+item.seedCost+shared+item.machineCost", app_js)
+        self.assertIn("support:sharedMaterialCostScaled,machine:totalMachineCost", app_js)
         self.assertIn("totalSeedCost+=item.seedCost", app_js)
         self.assertIn("(totalCost+totalGood/2n)/totalGood", app_js)
         self.assertIn("`${this.formatRupiah(window.Angka.roundScaled(perGood,4))} / baglog baik`", app_js)
@@ -1777,6 +1822,41 @@ class TenantApplicationTests(TestCase):
             create_inoculation_run(
                 tenant=self.tenant, user=self.owner, process_date=timezone.localdate(), source_run_id=sterilized.pk,
                 allocations=[{"variety_id": other_variety.pk, "baglog_count": 10, "reject_count": 0, "seed_material_id": seed.pk, "seed_quantity": Decimal("1")}],
+            )
+
+    def test_inoculation_rejects_foreign_or_wrong_category_machine(self):
+        from .inoculation_runs import create_inoculation_run
+
+        use = self.tenant.material_uses.create(code="baglog", name="Baglog")
+        phase = self.tenant.material_phases.create(code="inoculation", name="Inokulasi")
+        seed = create_material(tenant=self.tenant, name="Bibit Mesin Asing", unit=self.unit, material_use=use, phases=[phase])
+        variety = Variety.objects.create(tenant=self.tenant, name="Tiram Mesin Asing", code="tiram-mesin-asing")
+        self._make_logging_lot(number="LG-INOC-MACHINE-ASING", baglog_count=10, mixing_cost="1000", logging_cost="0")
+        steamer = self._make_steamer(capacity=10)
+        from .sterilization_runs import create_sterilization_run
+        sterilized = create_sterilization_run(tenant=self.tenant, user=self.owner, process_date=timezone.localdate(), machine_id=steamer.pk, reject_count=0)
+        allocation = [{
+            "variety_id": variety.pk, "baglog_count": 10, "reject_count": 0,
+            "seed_material_id": seed.pk, "seed_quantity": Decimal("1"),
+        }]
+        foreign = ProductionMachine.objects.create(
+            tenant=self.other_tenant, name="Laminar Asing", category=ProductionMachine.Category.INOCULATION,
+        )
+        self.client.force_login(self.owner)
+        page = self.client.get("/production/baglog/inoculation/")
+        self.assertNotContains(page, foreign.name)
+        with self.assertRaisesMessage(ValueError, "Mesin Inokulasi tidak aktif atau bukan milik tenant ini"):
+            create_inoculation_run(
+                tenant=self.tenant, user=self.owner, process_date=timezone.localdate(),
+                source_run_id=sterilized.pk, allocations=allocation, machine_id=foreign.pk,
+            )
+        mixer = ProductionMachine.objects.create(
+            tenant=self.tenant, name="Mixer Bukan Inokulasi", category=ProductionMachine.Category.MIXER,
+        )
+        with self.assertRaisesMessage(ValueError, "Mesin Inokulasi tidak aktif atau bukan milik tenant ini"):
+            create_inoculation_run(
+                tenant=self.tenant, user=self.owner, process_date=timezone.localdate(),
+                source_run_id=sterilized.pk, allocations=allocation, machine_id=mixer.pk,
             )
 
     def test_inoculation_preset_rejects_cross_tenant_material_and_operator_cannot_manage(self):

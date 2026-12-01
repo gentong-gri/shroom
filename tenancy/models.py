@@ -727,6 +727,7 @@ class ProductionMachine(models.Model):
         MIXER = "mixer", "Mixer"
         STEAMER = "steamer", "Steamer"
         BAGLOG_PRESS = "baglog_press", "Press Baglog"
+        INOCULATION = "inoculation", "Inokulasi"
         AUTOCLAVE = "autoclave", "Autoclave"
         SPRAYER = "sprayer", "Sprayer"
 
@@ -892,11 +893,13 @@ class InoculationRun(models.Model):
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="inoculation_runs")
     run_number = models.CharField(max_length=32, blank=True, editable=False)
     source_run = models.ForeignKey(SterilizationRun, on_delete=models.PROTECT, related_name="inoculation_runs")
+    machine = models.ForeignKey(ProductionMachine, null=True, blank=True, on_delete=models.PROTECT, related_name="inoculation_runs")
     process_date = models.DateField(default=timezone.localdate)
     baglog_count = models.PositiveIntegerField()
     reject_count = models.PositiveIntegerField(default=0)
     good_count = models.PositiveIntegerField()
     shared_material_cost = models.DecimalField(max_digits=19, decimal_places=4, default=0)
+    machine_overhead = models.DecimalField(max_digits=19, decimal_places=4, default=0)
     total_cost = models.DecimalField(max_digits=19, decimal_places=4, default=0)
     reject_memo = models.DecimalField(max_digits=19, decimal_places=4, default=0)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="inoculation_runs_created")
@@ -918,6 +921,11 @@ class InoculationRun(models.Model):
             raise ValueError("Run Inokulasi yang sudah selesai tidak dapat diedit.")
         if self.source_run.tenant_id != self.tenant_id:
             raise ValueError("Lot Sterilisasi sumber harus berasal dari tenant yang sama.")
+        if self.machine_id:
+            if self.machine.tenant_id != self.tenant_id:
+                raise ValueError("Mesin Inokulasi harus berasal dari tenant yang sama.")
+            if self.machine.category != ProductionMachine.Category.INOCULATION:
+                raise ValueError("Mesin yang dipilih bukan mesin Inokulasi.")
         if self.good_count != self.baglog_count - self.reject_count or self.good_count <= 0:
             raise ValueError("Jumlah baglog baik Inokulasi tidak sesuai.")
         if not self.run_number:
@@ -976,6 +984,7 @@ class InoculationAllocation(models.Model):
     seed_cost = models.DecimalField(max_digits=19, decimal_places=4)
     source_cost = models.DecimalField(max_digits=19, decimal_places=4)
     shared_material_cost = models.DecimalField(max_digits=19, decimal_places=4)
+    machine_overhead = models.DecimalField(max_digits=19, decimal_places=4, default=0)
     total_cost = models.DecimalField(max_digits=19, decimal_places=4)
     reject_memo = models.DecimalField(max_digits=19, decimal_places=4)
     cost_per_baglog = models.DecimalField(max_digits=19, decimal_places=4)

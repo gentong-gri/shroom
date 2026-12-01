@@ -31,16 +31,39 @@ def weighted_source_unit_cost(sources):
     }
 
 
-def inoculation_costs(*, source_unit_cost, allocations, shared_material_cost=Decimal("0"), source_total_cost=None):
-    """Hitung biaya tiap jenis; biaya penunjang dibagi menurut baglog baik.
+def _allocate(total, weights):
+    """Bagi nilai uang proporsional dan berikan sisa pembulatan ke baris terakhir."""
+    total = Decimal(total)
+    weight_total = sum(weights)
+    amounts = []
+    running = Decimal("0")
+    for index, weight in enumerate(weights):
+        if index == len(weights) - 1:
+            amount = total - running
+        else:
+            amount = (total * Decimal(weight) / Decimal(weight_total)).quantize(
+                MONEY_PLACES, rounding=ROUND_HALF_UP,
+            )
+            running += amount
+        amounts.append(amount)
+    return amounts
+
+
+def inoculation_costs(
+    *, source_unit_cost, allocations, shared_material_cost=Decimal("0"),
+    machine_overhead=Decimal("0"), source_total_cost=None,
+):
+    """Hitung biaya tiap jenis; bahan penunjang dibagi menurut baglog baik.
 
     allocations berurutan berisi mappings dengan input_count, reject_count,
-    dan seed_cost. Sisa pembulatan biaya bersama dibagikan berurutan agar
-    jumlah alokasi tepat sama dengan biaya sumber.
+    dan seed_cost. Bahan penunjang dibagi menurut baglog baik, sedangkan
+    overhead mesin dibagi menurut baglog yang diproses. Sisa pembulatan
+    dibagikan berurutan agar jumlah alokasi tepat sama dengan biaya sumber.
     """
     source_unit_cost = Decimal(source_unit_cost)
     shared_material_cost = Decimal(shared_material_cost)
-    if source_unit_cost < 0 or shared_material_cost < 0 or not allocations:
+    machine_overhead = Decimal(machine_overhead)
+    if source_unit_cost < 0 or shared_material_cost < 0 or machine_overhead < 0 or not allocations:
         raise ValueError("Data biaya Inokulasi tidak valid.")
     normalized = []
     for item in allocations:
@@ -56,44 +79,33 @@ def inoculation_costs(*, source_unit_cost, allocations, shared_material_cost=Dec
             "seed_cost": seed_cost.quantize(MONEY_PLACES, rounding=ROUND_HALF_UP),
         })
     total_good = sum(item["good_count"] for item in normalized)
-    source_allocated = []
+    total_input = sum(item["input_count"] for item in normalized)
     if source_total_cost is not None:
         source_total_cost = Decimal(source_total_cost).quantize(MONEY_PLACES, rounding=ROUND_HALF_UP)
-        total_input = sum(item["input_count"] for item in normalized)
-        running_source = Decimal("0")
-        for index, item in enumerate(normalized):
-            if index == len(normalized) - 1:
-                amount = source_total_cost - running_source
-            else:
-                amount = (source_total_cost * Decimal(item["input_count"]) / Decimal(total_input)).quantize(
-                    MONEY_PLACES, rounding=ROUND_HALF_UP,
-                )
-                running_source += amount
-            source_allocated.append(amount)
-    shared_allocated = []
-    running = Decimal("0")
-    for index, item in enumerate(normalized):
-        if index == len(normalized) - 1:
-            share = shared_material_cost - running
-        else:
-            share = (shared_material_cost * Decimal(item["good_count"]) / Decimal(total_good)).quantize(
-                MONEY_PLACES, rounding=ROUND_HALF_UP,
-            )
-            running += share
-        shared_allocated.append(share)
+        source_allocated = _allocate(source_total_cost, [item["input_count"] for item in normalized])
+    else:
+        source_allocated = [
+            (source_unit_cost * item["input_count"]).quantize(MONEY_PLACES, rounding=ROUND_HALF_UP)
+            for item in normalized
+        ]
+    shared_allocated = _allocate(shared_material_cost, [item["good_count"] for item in normalized])
+    machine_allocated = _allocate(machine_overhead, [item["input_count"] for item in normalized])
     results = []
     for index, (item, shared_cost) in enumerate(zip(normalized, shared_allocated)):
-        source_cost = (
-            source_allocated[index] if source_total_cost is not None else
-            (source_unit_cost * item["input_count"]).quantize(MONEY_PLACES, rounding=ROUND_HALF_UP)
-        )
-        total_cost = source_cost + item["seed_cost"] + shared_cost
+        source_cost = source_allocated[index]
+        machine_cost = machine_allocated[index]
+        total_cost = source_cost + item["seed_cost"] + shared_cost + machine_cost
         results.append({
             **item,
             "source_cost": source_cost,
             "shared_material_cost": shared_cost,
+            "machine_overhead": machine_cost,
             "total_cost": total_cost,
-            "reject_memo": (total_cost * Decimal(item["reject_count"]) / Decimal(item["input_count"])).quantize(MONEY_PLACES, rounding=ROUND_HALF_UP),
-            "cost_per_baglog": (total_cost / Decimal(item["good_count"])).quantize(MONEY_PLACES, rounding=ROUND_HALF_UP),
+            "reject_memo": (
+                total_cost * Decimal(item["reject_count"]) / Decimal(item["input_count"])
+            ).quantize(MONEY_PLACES, rounding=ROUND_HALF_UP),
+            "cost_per_baglog": (total_cost / Decimal(item["good_count"])).quantize(
+                MONEY_PLACES, rounding=ROUND_HALF_UP,
+            ),
         })
     return results

@@ -5,19 +5,20 @@ from django.db import transaction
 
 from core.inoculation import inoculation_costs, weighted_source_unit_cost
 
+from .machine_costs import machine_overhead_for
 from .material_filters import inoculation_materials, inoculation_preset_materials
 from .material_stock import post_material_movement
 from .models import (
     InoculationAllocation, InoculationRun, InoculationRunMaterial,
     InoculationRunSource, Material, MaterialBalance, MaterialMovement,
-    SterilizationRun, Tenant, Variety,
+    ProductionMachine, SterilizationRun, Tenant, Variety,
 )
 
 MONEY_PLACES = Decimal("0.0001")
 
 
 @transaction.atomic
-def create_inoculation_run(*, tenant, user, process_date, allocations, source_runs=None, source_run_id=None, material_lines=()):
+def create_inoculation_run(*, tenant, user, process_date, allocations, source_runs=None, source_run_id=None, material_lines=(), machine_id=None):
     """Catat run dan alokasi varietas dari campuran lot sumber secara atomik."""
     Tenant.objects.select_for_update().get(pk=tenant.pk)
     if source_runs is None and source_run_id is not None:
@@ -145,6 +146,24 @@ def create_inoculation_run(*, tenant, user, process_date, allocations, source_ru
         shared_cost += line_cost
         shared_snapshots.append((locked, quantity, unit_cost, line_cost))
 
+    machine = None
+    machine_overhead = Decimal("0.0000")
+    if machine_id not in (None, ""):
+        try:
+            machine_pk = int(machine_id)
+        except (TypeError, ValueError) as error:
+            raise ValueError("Pilihan mesin Inokulasi tidak valid.") from error
+        machine = ProductionMachine.objects.select_for_update().filter(
+            pk=machine_pk, tenant=tenant, is_active=True,
+            category=ProductionMachine.Category.INOCULATION,
+        ).first()
+        if machine is None:
+            raise ValueError("Mesin Inokulasi tidak aktif atau bukan milik tenant ini.")
+        machine_overhead = machine_overhead_for(
+            tenant=tenant, machine=machine, process_date=process_date,
+            baglog_quantity=total_count, lock=True,
+        )
+
     seed_totals = {}
     for item in normalized:
         seed_totals[item["seed"].pk] = seed_totals.get(item["seed"].pk, Decimal("0")) + item["seed_quantity"]
@@ -160,13 +179,15 @@ def create_inoculation_run(*, tenant, user, process_date, allocations, source_ru
             "seed_cost": item["seed_cost"],
         } for item in normalized],
         shared_material_cost=shared_cost,
+        machine_overhead=machine_overhead,
         source_total_cost=weighted["total_cost"],
     )
     total_reject = sum(item["reject_count"] for item in normalized)
     run = InoculationRun.objects.create(
         tenant=tenant, source_run=source_by_id[source_snapshots[0][0].pk], process_date=process_date,
-        baglog_count=total_count, reject_count=total_reject,
+        machine=machine, baglog_count=total_count, reject_count=total_reject,
         good_count=total_count - total_reject, shared_material_cost=shared_cost,
+        machine_overhead=machine_overhead,
         total_cost=sum((row["total_cost"] for row in cost_rows), Decimal("0")),
         reject_memo=sum((row["reject_memo"] for row in cost_rows), Decimal("0")),
         created_by=user,
@@ -183,6 +204,7 @@ def create_inoculation_run(*, tenant, user, process_date, allocations, source_ru
             seed_material=item["seed"], seed_quantity=item["seed_quantity"],
             seed_unit_cost=item["seed_unit_cost"], seed_cost=item["seed_cost"],
             source_cost=costs["source_cost"], shared_material_cost=costs["shared_material_cost"],
+            machine_overhead=costs["machine_overhead"],
             total_cost=costs["total_cost"], reject_memo=costs["reject_memo"],
             cost_per_baglog=costs["cost_per_baglog"],
         )

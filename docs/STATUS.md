@@ -6,8 +6,8 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 ## Cara memeriksa
 
 ```bash
-python -m pytest                                # 9 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test      # 131 tes Django, sekitar 40 detik
+python -m pytest                                # 11 tes core, < 1 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 135 tes Django, sekitar 18 detik
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -15,8 +15,8 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-01
 
-- Suite Django: **131 tes, semua lulus** (39 detik dengan hasher cepat pada mesin ini).
-- Suite core: **9 tes, semua lulus**.
+- Suite Django: **135 tes, semua lulus** (18 detik dengan hasher cepat pada mesin ini).
+- Suite core: **11 tes, semua lulus**.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.
 - Git: repo diinisialisasi 2026-12-01, commit baseline `09b8a41`.
@@ -49,7 +49,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 - View `/platform/...` memang global dan hanya untuk superadmin.
 - `Customer` sengaja global; `CustomerForm` menolak perubahan identitas bila
   customer juga dipakai tenant lain, jadi tidak ada pengambilalihan data.
-- 39 tes menyebut isolasi lintas tenant; belum ada tes generik per view.
+- 40 tes menyebut isolasi lintas tenant; belum ada tes generik per view.
 - Celah yang ditutup 2026-12-01: throttle login (5 kegagalan / 15 menit per IP
   dan per IP+username) dan token API kedaluwarsa 30 hari.
 - Sisa celah: `select_for_update()` tidak efektif di SQLite; penghitung throttle
@@ -79,6 +79,13 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Riwayat singkat
 
+- 2026-12-01: HPP Inokulasi kini membebankan overhead mesin opsional. Operator
+  memilih satu mesin kategori Inokulasi; tarif energi pada tanggal proses dipakai,
+  lalu overhead dibagi proporsional menurut baglog yang diproses. Snapshot
+  disimpan di `InoculationRun.machine_overhead` dan tiap alokasi, sementara
+  biaya bahan pendukung tetap dibagi menurut baglog baik. Ringkasan dan riwayat
+  menampilkan bibit, bahan pendukung, overhead mesin, dan HPP per baglog secara
+  terpisah. Migrasi 0042. Jumlah tes Django menjadi 135 dan tes core 11.
 - 2026-12-01: penyiapan produksi dipecah menjadi wizard empat langkah
   (sumber bibit, jenis jamur, kesiapan bahan, ringkasan). Setiap langkah
   disimpan sendiri, boleh dilewati dan dilanjutkan kapan saja; tidak ada

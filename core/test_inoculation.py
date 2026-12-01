@@ -63,6 +63,37 @@ class InoculationCostTests(unittest.TestCase):
         ])
         self.assertEqual(sum(item["shared_material_cost"] for item in costs), Decimal("0.0002"))
 
+    def test_allocates_machine_overhead_by_input_and_keeps_remainder_exact(self):
+        costs = inoculation_costs(
+            source_unit_cost=Decimal("1"),
+            allocations=[
+                {"input_count": 1, "reject_count": 0, "seed_cost": Decimal("0")},
+                {"input_count": 1, "reject_count": 0, "seed_cost": Decimal("0")},
+                {"input_count": 1, "reject_count": 0, "seed_cost": Decimal("0")},
+            ],
+            machine_overhead=Decimal("0.0002"),
+        )
+        self.assertEqual([item["machine_overhead"] for item in costs], [
+            Decimal("0.0001"), Decimal("0.0001"), Decimal("0.0000"),
+        ])
+        self.assertEqual(sum(item["machine_overhead"] for item in costs), Decimal("0.0002"))
+
+    def test_machine_overhead_is_included_in_allocation_total_and_hpp(self):
+        costs = inoculation_costs(
+            source_unit_cost=Decimal("1000"),
+            allocations=[
+                {"input_count": 600, "reject_count": 6, "seed_cost": Decimal("96000")},
+                {"input_count": 400, "reject_count": 0, "seed_cost": Decimal("64000")},
+            ],
+            shared_material_cost=Decimal("40000"),
+            machine_overhead=Decimal("100000"),
+        )
+        self.assertEqual([item["machine_overhead"] for item in costs], [Decimal("60000.0000"), Decimal("40000.0000")])
+        self.assertEqual(costs[0]["total_cost"], Decimal("779903.4205"))
+        self.assertEqual(costs[0]["cost_per_baglog"], Decimal("1312.9687"))
+        self.assertEqual(costs[1]["total_cost"], Decimal("520096.5795"))
+        self.assertEqual(costs[1]["cost_per_baglog"], Decimal("1300.2414"))
+
     def test_rejects_allocations_without_good_units(self):
         with self.assertRaisesRegex(ValueError, "baglog baik"):
             inoculation_costs(

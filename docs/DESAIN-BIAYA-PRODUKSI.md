@@ -437,6 +437,19 @@ Inokulasi total
   “biaya penunjang lainnya” dengan alasan.
 - Alokasi ke beberapa output batch sebanding qty.
 
+### 7.5 Overhead mesin Inokulasi
+
+- Operator boleh memilih satu mesin kategori `inoculation`; pilihan bersifat
+  opsional dan tanpa mesin overhead 0.
+- Server memverifikasi tenant, status aktif, dan kategori mesin, lalu mengunci
+  baris mesin.
+- Tarif energi diambil dari `MachineEnergyRate` yang berlaku pada tanggal
+  proses; jika tidak ada tarif, overhead 0.
+- Overhead dihitung dari jumlah baglog yang diproses, lalu dibagi proporsional
+  ke alokasi jenis jamur. Bahan pendukung tetap dibagi menurut baglog baik.
+- Snapshot disimpan di `InoculationRun.machine_overhead` dan
+  `InoculationAllocation.machine_overhead`.
+
 ---
 
 ## 8. Fruiting dan Panen
@@ -634,7 +647,8 @@ Total overhead adalah penjumlahan mesin terpilih. Contoh: mixer dengan
 
 ### 10.5 Alur pencatatan
 
-1. Operator memilih satu atau lebih mesin pada form Mixing/Logging.
+1. Operator memilih satu atau lebih mesin pada form Mixing/Logging, atau satu
+   mesin opsional pada form Inokulasi.
 2. Server memverifikasi tenant, status aktif, dan kategori mesin.
 3. Baris mesin dikunci dengan `select_for_update()`.
 4. Server mengambil tarif energi yang berlaku pada tanggal proses.
@@ -646,6 +660,8 @@ Total overhead adalah penjumlahan mesin terpilih. Contoh: mixer dengan
 
 - `MixingBatch.machine_overhead` — total overhead mixer terpilih.
 - `BaglogLogging.machine_overhead` — total overhead press terpilih.
+- `InoculationRun.machine_overhead` dan
+  `InoculationAllocation.machine_overhead` — overhead mesin Inokulasi terpilih.
 - Tidak ada tabel `MachineUsage` terpisah pada implementasi saat ini.
 - Rincian per mesin dapat dihitung ulang dari master mesin dan tarif; yang
   disimpan sebagai angka final adalah totalnya.
@@ -1172,8 +1188,8 @@ Seluruh model dan view berada di satu aplikasi `tenancy`:
 | Bagian | Status |
 |---|---|
 | Desain aturan bisnis | sebagian berjalan, sebagian target |
-| Perubahan model/migrasi | sebagian; migrasi terakhir `0035` |
-| Perubahan layanan | sebagian (core costing, sterilisasi, inokulasi) |
+| Perubahan model/migrasi | sebagian; migrasi terakhir `0042` |
+| Perubahan layanan | sebagian (core costing, sterilisasi, inokulasi + overhead mesin) |
 | Perubahan UI | sebagian; form penyesuaian biaya belum dibuat |
 | Tes | ada untuk rumus inti; lihat STATUS.md |
 | Model late cost, panen, overhead pool | belum ada |

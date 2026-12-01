@@ -4,8 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import IntegrityError, transaction
 
-from core.machine_costing import estimate_machine_cost
-
+from .machine_costs import machine_overhead_for
 from .material_rules import baglog_quantity_for_material
 from .material_stock import post_material_movement
 from .models import (
@@ -13,7 +12,6 @@ from .models import (
     BaglogLoggingMaterial,
     Material,
     MaterialBalance,
-    MachineEnergyRate,
     MaterialMovement,
     MixingBatch,
     ProductionMachine,
@@ -86,18 +84,10 @@ def create_baglog_logging(*, tenant, user, process_date, mixing_batch_id, baglog
         if len(machines) != len(selected_machine_ids):
             raise ValueError("Mesin press yang dipilih tidak tersedia untuk tenant aktif.")
         for machine in machines:
-            rate = MachineEnergyRate.objects.select_for_update().filter(
-                tenant=tenant, energy_type=machine.energy_type, effective_from__lte=process_date,
-            ).order_by("-effective_from", "-id").first()
-            if rate is None:
-                continue
-            estimate = estimate_machine_cost(
-                standard_consumption=machine.standard_consumption,
-                basis_baglogs=machine.basis_baglogs,
-                baglog_quantity=baglog_count,
-                rate_per_unit=rate.rate_per_unit,
+            machine_overhead += machine_overhead_for(
+                tenant=tenant, machine=machine, process_date=process_date,
+                baglog_quantity=baglog_count, lock=True,
             )
-            machine_overhead += estimate["total_cost"]
 
     material_cost = _money(material_cost)
     machine_overhead = _money(machine_overhead)
