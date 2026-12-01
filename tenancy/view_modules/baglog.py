@@ -233,7 +233,7 @@ def baglog_stock(request):
         "orders": "Penjualan Baglog",
         "summary": "Manajemen Baglog",
     }
-    return render(request, "tenancy/baglog_stock.html", {
+    return render(request, "tenancy/baglog/stock.html", {
         "page_title": section_titles[section], "breadcrumbs": ["Produksi", "Manajemen Baglog", section_titles[section]],
         "active_baglog_section": section,
         "stock_groups": groups,
@@ -321,7 +321,7 @@ def baglog_rack_detail(request, token):
     stock_total = sum(row["quantity"] for row in rows)
     has_kumbung_destination = move_form.fields["target_rack"].queryset.exists()
     rack_url = request.build_absolute_uri(reverse("baglog-rack-detail", args=[rack.qr_token]))
-    return render(request, "tenancy/baglog_rack_detail.html", {
+    return render(request, "tenancy/baglog/rack_detail.html", {
         "page_title": f"Rak {rack.code or rack.name}", "breadcrumbs": ["Produksi", "Manajemen Baglog", rack.code or rack.name],
         "rack": rack, "stock_rows": rows, "stock_total": stock_total,
         "rack_remaining_capacity": max(rack.capacity - stock_total, 0) if rack.capacity is not None else None,

@@ -12,7 +12,7 @@ def tenant_required(view_func):
     @wraps(view_func)
     def wrapped(request, *args, **kwargs):
         if not getattr(request, "tenant", None):
-            return render(request, "tenancy/no_tenant.html", status=403)
+            return render(request, "tenancy/auth/no_tenant.html", status=403)
         if not request.user.is_superuser and not Membership.objects.filter(
             user=request.user, tenant=request.tenant, is_active=True,
         ).exists():

@@ -185,7 +185,7 @@ def baglog_sales(request):
         invoice.balance = invoice.total - invoice.paid_total
         invoice.payment_status = "Lunas" if invoice.balance == 0 else "Sebagian" if invoice.paid_total else "Belum dibayar"
     prices = list(BaglogSalePrice.objects.filter(tenant=tenant).select_related("variety", "customer__customer").order_by("variety__name", "customer__customer__name", "-effective_from", "-id")[:200])
-    return render(request, "tenancy/baglog_sales.html", {
+    return render(request, "tenancy/baglog/sales.html", {
         "page_title": "Penjualan Baglog", "breadcrumbs": ["Produksi", "Manajemen Baglog", "Penjualan Baglog"],
         "metrics": metrics, "orders": orders, "invoices": invoices, "prices": prices,
         "order_form": order_form, "line_formset": line_formset,

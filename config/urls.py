@@ -6,7 +6,7 @@ from tenancy.auth_views import ExpiringObtainAuthToken
 
 urlpatterns = [
     path("django-admin/", admin.site.urls),
-    path("accounts/login/", auth_views.LoginView.as_view(template_name="tenancy/login.html", authentication_form=TenantLoginForm), name="login"),
+    path("accounts/login/", auth_views.LoginView.as_view(template_name="tenancy/auth/login.html", authentication_form=TenantLoginForm), name="login"),
     path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("api/auth/token/", ExpiringObtainAuthToken.as_view(), name="api-token"),
     path("api/", include("tenancy.api_urls")),

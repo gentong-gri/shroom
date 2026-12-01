@@ -79,6 +79,12 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Riwayat singkat
 
+- 2026-12-01: template `tenancy` dirapikan per domain: `auth`, `public`,
+  `platform`, `materials`, `customers`, `machines`, `baglog`, `production`,
+  dan `settings`. Nama file dipendekkan sesuai konteks folder, sementara
+  `base.html`, `form_page.html`, `dashboard.html`, `global_search.html`, dan
+  `partials/` tetap sebagai komponen bersama. Tidak ada perubahan perilaku;
+  seluruh 142 tes tetap lulus.
 - 2026-12-01: form mesin dan tarif energi digabung dalam satu modal. Mesin
   listrik memakai daya HP, efisiensi (default 85%), throughput pengamatan
   tenant, dan faktor beban 1,0; mesin bensin/solar memakai laju liter/jam.

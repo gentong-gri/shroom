@@ -141,7 +141,7 @@ def logging_home(request):
             "checked": str(machine.pk) in selected_machine_ids,
         })
     logging_machine_cost_per_baglog = sum(logging_machine_costs, Decimal("0"))
-    return render(request, "tenancy/logging_home.html", {
+    return render(request, "tenancy/production/logging.html", {
         "page_title": "Logging",
         "breadcrumbs": ["Produksi", "Produksi Baglog", "Logging"],
         "form": form,

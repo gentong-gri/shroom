@@ -229,7 +229,7 @@ def production_setup(request):
         {**item, "done": setup_checklist["items"][item["number"] - 1]["done"]}
         for item in SETUP_STEPS
     ]
-    return render(request, "tenancy/variety_settings.html" if editing_varieties else "tenancy/production_setup.html", {
+    return render(request, "tenancy/production/varieties.html" if editing_varieties else "tenancy/production/setup.html", {
         "page_title": "Jenis Jamur" if editing_varieties else "Penyiapan Produksi",
         "breadcrumbs": ["Pengaturan", "Jenis Jamur"] if editing_varieties else ["Penyiapan Produksi"],
         "source_form": source_form,
@@ -307,7 +307,7 @@ def seed_production_settings(request):
                 tenant.save(update_fields=["seed_sourcing", "updated_at"])
                 messages.success(request, "Cara memperoleh bibit berhasil disimpan.")
                 return redirect("seed-production-settings")
-    return render(request, "tenancy/seed_production_settings.html", {
+    return render(request, "tenancy/production/seed_settings.html", {
         "page_title": "Pengaturan Usaha",
         "breadcrumbs": ["Pengaturan", "Pengaturan Usaha"],
         "form": form,
@@ -324,7 +324,7 @@ def seed_production_settings(request):
 def member_list(request):
     members = Membership.objects.filter(tenant=request.tenant).select_related("user").order_by("user__username")
     page_obj = _paginate(members, request)
-    return render(request, "tenancy/member_list.html", {"page_title": "Pengguna Tenant", "breadcrumbs": ["Pengaturan", "Pengguna"], "members": page_obj.object_list, "page_obj": page_obj, "metrics": {"total": members.count(), "active": members.filter(is_active=True).count()}, "role_choices": Membership.Role.choices})
+    return render(request, "tenancy/settings/members.html", {"page_title": "Pengguna Tenant", "breadcrumbs": ["Pengaturan", "Pengguna"], "members": page_obj.object_list, "page_obj": page_obj, "metrics": {"total": members.count(), "active": members.filter(is_active=True).count()}, "role_choices": Membership.Role.choices})
 
 
 @login_required

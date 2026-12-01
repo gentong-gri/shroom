@@ -108,7 +108,7 @@ def sterilization_home(request):
             "loaded_count": loaded_count,
             "input_cost": str(input_cost),
         }
-    return render(request, "tenancy/sterilization_home.html", {
+    return render(request, "tenancy/production/sterilization.html", {
         "page_title": "Sterilisasi",
         "breadcrumbs": ["Produksi", "Produksi Baglog", "Sterilisasi"],
         "mixing_batch_count": MixingBatch.objects.filter(tenant=tenant).count(),

@@ -37,7 +37,7 @@ def material_list(request):
     if search:
         movement_query = movement_query.filter(material__name__icontains=search)
     movement_page_obj = paginate(movement_query, request, parameter="movement_page")
-    return render(request, "tenancy/material_list.html", {
+    return render(request, "tenancy/materials/list.html", {
         "page_title": "Stock Material", "breadcrumbs": ["Stock Material"],
         "page_obj": page_obj, "materials": page_obj.object_list, "metrics": metric_data,
         "movements": movement_page_obj.object_list, "movement_page_obj": movement_page_obj,
@@ -77,7 +77,7 @@ def material_import_preview(request):
             rows = None
             request.session.pop("material_import_preview", None)
             request.session.pop("material_import_token", None)
-    return render(request, "tenancy/material_import_preview.html", {
+    return render(request, "tenancy/materials/import_preview.html", {
         "page_title": "Impor Bahan dari Excel", "breadcrumbs": ["Stock Material", "Impor Excel"],
         "rows": rows,
         "valid_count": sum(1 for row in rows or [] if not row["errors"]),
@@ -149,7 +149,7 @@ def _material_purchases_context(request, *, purchase_form=None, line_forms=None,
 def material_purchases(request):
     if not feature_enabled(request.tenant, "stock-material"):
         return HttpResponseForbidden("Modul Stock Material tidak aktif.")
-    return render(request, "tenancy/material_purchases.html", _material_purchases_context(request))
+    return render(request, "tenancy/materials/purchases.html", _material_purchases_context(request))
 
 
 @login_required
@@ -202,7 +202,7 @@ def material_purchase_create(request):
         line_forms[0].add_error(None, "Tambahkan minimal satu baris material pembelian.")
     if not header_valid or line_errors or not rows or save_error:
         messages.error(request, "Draft pembelian belum tersimpan. Periksa kembali data pada formulir.")
-    return render(request, "tenancy/material_purchases.html", _material_purchases_context(
+    return render(request, "tenancy/materials/purchases.html", _material_purchases_context(
         request, purchase_form=header, line_forms=line_forms, modal_open=True,
     ))
 

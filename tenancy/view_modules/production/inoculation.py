@@ -206,7 +206,7 @@ def inoculation_home(request):
         .prefetch_related("allocations__variety", "materials__material__unit", "sources__sterilization_run")
         .order_by("-process_date", "-id")[:100]
     )
-    return render(request, "tenancy/inoculation_home.html", {
+    return render(request, "tenancy/production/inoculation.html", {
         "page_title": "Inokulasi", "breadcrumbs": ["Produksi", "Produksi Baglog", "Inokulasi"],
         "sterilized_runs": sterilized_runs, "sterilized_run_count": len(sterilized_runs),
         "source_options": source_options,

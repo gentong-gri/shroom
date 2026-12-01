@@ -167,7 +167,7 @@ def mixing_home(request):
         role__in=[Membership.Role.OWNER, Membership.Role.ADMIN, Membership.Role.MANAGER, Membership.Role.OPERATOR],
     ).exists()
     show_batch_form = can_record_batch and (has_ready_mixing_recipe or batch_modal_open)
-    return render(request, "tenancy/mixing_home.html", {
+    return render(request, "tenancy/production/mixing.html", {
         "page_title": "Mixing",
         "breadcrumbs": ["Produksi", "Produksi Baglog", "Mixing"],
         "material_picker_options": material_picker_options,

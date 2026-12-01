@@ -81,7 +81,7 @@ def machine_costing(request):
         machine_form.data.get("category") if machine_form.is_bound
         else machine_form.initial.get("category") or getattr(machine_form.instance, "category", "")
     )
-    return render(request, "tenancy/machine_costing.html", {
+    return render(request, "tenancy/machines/costing.html", {
         "page_title": "Mesin & Kalkulator Biaya", "breadcrumbs": ["Pengaturan", "Mesin"],
         "machines": machines, "rates": rates, "can_manage": can_manage,
         "machine_form": machine_form,

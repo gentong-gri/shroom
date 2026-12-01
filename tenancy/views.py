@@ -40,7 +40,7 @@ def home(request):
     if request.user.is_authenticated:
         return dashboard(request)
     plans = Plan.objects.filter(is_active=True).prefetch_related("features").order_by("sort_order", "monthly_price")
-    return render(request, "tenancy/landing.html", {
+    return render(request, "tenancy/public/landing.html", {
         "plans": plans,
         "features": Feature.objects.filter(is_active=True, parent__isnull=True).prefetch_related("children").order_by("sort_order", "name"),
     })
@@ -53,7 +53,7 @@ def dashboard(request):
             return redirect("tenant-admin")
         if Membership.objects.filter(user=request.user, role=Membership.Role.OWNER, tenant__status__in=[Tenant.Status.PENDING, Tenant.Status.SUSPENDED, Tenant.Status.REJECTED, Tenant.Status.ARCHIVED]).exists():
             return redirect("registration-status")
-        return render(request, "tenancy/no_tenant.html", status=403)
+        return render(request, "tenancy/auth/no_tenant.html", status=403)
     if not feature_enabled(request.tenant, "dashboard"):
         return HttpResponseForbidden("Fitur Dashboard belum aktif untuk tenant ini.")
     tenant = request.tenant

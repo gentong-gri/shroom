@@ -179,7 +179,7 @@ halaman publik/marketing lain. Satu sumber nilai:
   (kanal RGB terpisah).
 - Pemetaan Tailwind: `tailwind.config.js`, kunci warna di `theme.extend.colors`.
 - Nilai lampau yang sempat ditulis langsung sebagai `[#hex]` di
-  `tenancy/templates/tenancy/landing.html` sudah dimigrasikan ke token ini.
+  `tenancy/templates/tenancy/public/landing.html` sudah dimigrasikan ke token ini.
 
 Jangan menulis hex langsung di template atau CSS landing baru. Gunakan kelas
 (`bg-cream`, `text-ink-muted`, `border-fern/20`, `shadow-forest/25`) atau, di
