@@ -7,7 +7,7 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 
 ```bash
 python -m pytest                                # 9 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test      # 118 tes Django, 15–25 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 119 tes Django, 15–25 detik
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -15,7 +15,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-01
 
-- Suite Django: **118 tes, semua lulus** (24 detik dengan hasher cepat pada mesin ini).
+- Suite Django: **119 tes, semua lulus** (24 detik dengan hasher cepat pada mesin ini).
 - Suite core: **9 tes, semua lulus**.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.
@@ -79,6 +79,8 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Riwayat singkat
 
+- 2026-12-01: WeasyPrint ditambahkan untuk PDF server-side beserta tes
+  render dan pustaka Pango di CI; jumlah tes Django menjadi 119.
 - 2026-12-01: keputusan integrasi perangkat dicatat di
   `docs/INTEGRASI-PERANGKAT.md`: absensi BYOD dengan daftar model teruji,
   payroll harian/borongan + kasbon dengan PPh 21/BPJS yang dapat dimatikan,

@@ -65,7 +65,8 @@ Fase 8, dan IoT kumbung Fase 9.
   Formatter angka ada di `tenancy/static/tenancy/app.js` (`window.Angka`).
 - **Database:** SQLite default; MariaDB/MySQL opsional lewat `DB_ENGINE`.
   PostgreSQL belum dipakai.
-- **Berkas tambahan:** `openpyxl` (impor Excel), `qrcode` (QR rak).
+- **Berkas tambahan:** `openpyxl` (impor/ekspor Excel), `qrcode` (QR rak),
+  `weasyprint` (PDF server-side; butuh Pango di sistem).
 
 ```text
 config/            settings.py (env, DB, cache), urls.py

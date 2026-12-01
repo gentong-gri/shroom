@@ -16,6 +16,10 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
+Pembuatan PDF server-side memakai WeasyPrint dan membutuhkan Pango. Di
+Debian/Ubuntu: `sudo apt-get install libpango-1.0-0 libpangoft2-1.0-0
+libgdk-pixbuf-2.0-0 fonts-dejavu-core`.
+
 UI tersedia di `http://127.0.0.1:8000/`; registrasi publik di `/register/`, login di `/accounts/login/`, dan tinjauan registrasi oleh Admin Platform di `/platform/tenants/`. Registrant menentukan password sendiri; akun pemilik menjadi anggota tenant berstatus Menunggu dan tidak mendapat akses workspace/API sampai admin menyetujui serta memilih paket. Admin dapat menyetujui, menangguhkan, menolak, atau mengarsipkan tenant. Django Admin untuk konfigurasi katalog dan paket tersedia di `/django-admin/`.
 
 ### Verifikasi email registrant
