@@ -315,7 +315,7 @@ overhead.
 | Katalog paket | `/platform/plans/` | superadmin |
 | Katalog fitur | `/platform/features/` | superadmin |
 | Django Admin | `/django-admin/` | staff/superuser |
-| Pengaturan produksi | `/settings/production-setup/` | admin tenant |
+| Pengaturan produksi | `/settings/production-setup/` | admin tenant (wizard 4 langkah) |
 | Varietas | `/settings/varieties/` | admin tenant |
 | Produksi bibit | `/settings/seed-production/` | admin tenant |
 | Pengguna | `/settings/users/` | admin tenant |
@@ -331,6 +331,12 @@ overhead.
 URL lama yang muncul di dokumen sebelumnya (`/dashboard/`, `/login/`,
 `/multi-tenant/platform-admin/`, `/multi-tenant/subscription/`,
 `/settings/recipes/`, `/purchases/`) **tidak dipakai**; jangan menyalinnya.
+
+Penyiapan produksi memakai wizard empat langkah yang disimpan per langkah dan
+boleh dilewati. Dashboard menampilkan checklist kemajuan; tidak ada redirect
+paksa ke wizard. Penyelesaian mensyaratkan sumber bibit dan minimal satu jenis
+jamur aktif. Halaman `/settings/varieties/` tetap berdiri sendiri untuk
+mengelola jenis jamur.
 
 Superadmin yang login tanpa tenant diarahkan ke `/platform/tenants/`.
 Superadmin tetap bisa membuka Django Admin lewat menu.

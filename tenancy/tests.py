@@ -106,23 +106,40 @@ class TenantApplicationTests(TestCase):
             with self.subTest(value=value):
                 self.assertEqual(angka_ringkas(value), expected)
 
-    def test_production_setup_redirects_approved_owner_and_saves_tenant_varieties(self):
+    def test_production_setup_wizard_saves_each_step_and_completes(self):
         self.tenant.reviewed_at = timezone.now()
         self.tenant.save(update_fields=["reviewed_at"])
         self.client.force_login(self.owner)
         dashboard = self.client.get("/workspace/")
-        self.assertRedirects(dashboard, "/settings/production-setup/")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertContains(dashboard, "0 dari 4 langkah selesai")
+        self.assertContains(dashboard, "Lanjutkan penyiapan")
+
         page = self.client.get("/settings/production-setup/")
         self.assertEqual(page.status_code, 200)
-        self.assertContains(page, "Selamat datang di MP Mushroom")
-        self.assertContains(page, "Tiram Putih")
-        self.assertContains(page, "Tiram Coklat")
-        self.assertContains(page, "Jamur Kuping")
+        self.assertContains(page, "LANGKAH 1 DARI 4")
         self.assertContains(page, 'data-open-on-load="true"')
-        self.assertContains(page, 'data-angka="int"')
+        self.assertNotContains(page, "Tiram Coklat")
+
+        saved_source = self.client.post("/settings/production-setup/", {
+            "step": "1", "seed_sourcing": "purchased",
+        })
+        self.assertRedirects(saved_source, "/settings/production-setup/?step=2")
+        self.tenant.refresh_from_db()
+        self.assertEqual(self.tenant.seed_sourcing, Tenant.SeedSourcing.PURCHASED)
+        self.assertEqual(self.tenant.production_setup_step, Tenant.SetupStep.VARIETIES)
+        self.assertIsNone(self.tenant.production_setup_completed_at)
+
+        varieties_page = self.client.get("/settings/production-setup/?step=2")
+        self.assertEqual(varieties_page.status_code, 200)
+        self.assertContains(varieties_page, "LANGKAH 2 DARI 4")
+        self.assertContains(varieties_page, "Tiram Putih")
+        self.assertContains(varieties_page, "Tiram Coklat")
+        self.assertContains(varieties_page, "Jamur Kuping")
+        self.assertContains(varieties_page, 'data-angka="int"')
 
         payload = {
-            "seed_sourcing": "purchased",
+            "step": "2",
             "varieties-TOTAL_FORMS": "3",
             "varieties-INITIAL_FORMS": "0",
             "varieties-MIN_NUM_FORMS": "0",
@@ -137,22 +154,43 @@ class TenantApplicationTests(TestCase):
             "varieties-2-name": "Jamur Lokal",
             "varieties-2-code": "jamur-lokal",
         }
-        saved = self.client.post("/settings/production-setup/", payload)
-        self.assertRedirects(saved, "/workspace/")
+        saved_varieties = self.client.post("/settings/production-setup/", payload)
+        self.assertRedirects(saved_varieties, "/settings/production-setup/?step=3")
         self.tenant.refresh_from_db()
-        self.assertIsNotNone(self.tenant.production_setup_completed_at)
-        self.assertEqual(self.tenant.seed_sourcing, Tenant.SeedSourcing.PURCHASED)
+        self.assertEqual(self.tenant.production_setup_step, Tenant.SetupStep.MATERIALS)
+        self.assertIsNone(self.tenant.production_setup_completed_at)
         selected = list(Variety.objects.filter(tenant=self.tenant, is_active=True).order_by("code"))
         self.assertEqual([item.code for item in selected], ["jamur-lokal", "tiram-putih"])
         self.assertEqual(Variety.objects.get(tenant=self.tenant, code="tiram-putih").incubation_days, 45)
         self.assertIsNone(Variety.objects.get(tenant=self.tenant, code="jamur-lokal").incubation_days)
-        self.assertEqual(self.client.get("/workspace/").status_code, 200)
+
+        materials_page = self.client.get("/settings/production-setup/?step=3")
+        self.assertContains(materials_page, "Kesiapan bahan produksi")
+        self.assertContains(materials_page, "Serbuk kayu")
+        self.assertContains(materials_page, "Belum lengkap")
+
+        saved_materials = self.client.post("/settings/production-setup/", {"step": "3"})
+        self.assertRedirects(saved_materials, "/settings/production-setup/?step=4")
+        self.tenant.refresh_from_db()
+        self.assertEqual(self.tenant.production_setup_step, Tenant.SetupStep.SUMMARY)
+
+        summary = self.client.get("/settings/production-setup/?step=4")
+        self.assertContains(summary, "Ringkasan penyiapan")
+        self.assertContains(summary, "Membeli dari pemasok")
+        self.assertContains(summary, "Tiram Putih")
+
+        completed = self.client.post("/settings/production-setup/", {"step": "4", "action": "complete"})
+        self.assertRedirects(completed, "/workspace/")
+        self.tenant.refresh_from_db()
+        self.assertIsNotNone(self.tenant.production_setup_completed_at)
+        self.assertEqual(self.tenant.production_setup_step, Tenant.SetupStep.SUMMARY)
+        self.assertNotContains(self.client.get("/workspace/"), "langkah selesai")
 
     def test_production_setup_rejects_cross_tenant_or_duplicate_varieties_atomically(self):
         foreign = Variety.objects.create(tenant=self.other_tenant, name="Jamur Tetangga", code="jamur-tetangga")
         self.client.force_login(self.owner)
         payload = {
-            "seed_sourcing": "purchased",
+            "step": "2",
             "varieties-TOTAL_FORMS": "1",
             "varieties-INITIAL_FORMS": "0",
             "varieties-MIN_NUM_FORMS": "0",
@@ -164,17 +202,85 @@ class TenantApplicationTests(TestCase):
         }
         response = self.client.post("/settings/production-setup/", payload)
         self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Jenis jamur tidak ditemukan pada tenant ini.")
         self.assertFalse(Variety.objects.filter(tenant=self.tenant).exists())
         self.tenant.refresh_from_db()
         self.assertIsNone(self.tenant.production_setup_completed_at)
 
-        payload["varieties-TOTAL_FORMS"] = "2"
-        payload["varieties-1-selected"] = "on"
-        payload["varieties-1-name"] = "Jamur Duplikat"
-        payload["varieties-1-code"] = "manipulasi"
+        payload = {
+            "step": "2",
+            "varieties-TOTAL_FORMS": "2",
+            "varieties-INITIAL_FORMS": "0",
+            "varieties-MIN_NUM_FORMS": "0",
+            "varieties-MAX_NUM_FORMS": "100",
+            "varieties-0-selected": "on",
+            "varieties-0-name": "Tiram Putih",
+            "varieties-0-code": "tiram-putih",
+            "varieties-1-selected": "on",
+            "varieties-1-name": "Jamur Duplikat",
+            "varieties-1-code": "tiram-putih",
+        }
         response = self.client.post("/settings/production-setup/", payload)
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Variety.objects.filter(tenant=self.tenant).exists())
+        self.tenant.refresh_from_db()
+        self.assertEqual(self.tenant.production_setup_step, Tenant.SetupStep.SEED_SOURCING)
+
+    def test_production_setup_can_skip_varieties_but_blocks_completion(self):
+        self.client.force_login(self.owner)
+        self.client.post("/settings/production-setup/", {"step": "1", "seed_sourcing": "purchased"})
+        skipped = self.client.post("/settings/production-setup/", {"step": "2", "action": "skip"})
+        self.assertRedirects(skipped, "/settings/production-setup/?step=3")
+        self.tenant.refresh_from_db()
+        self.assertEqual(self.tenant.production_setup_step, Tenant.SetupStep.MATERIALS)
+
+        advanced = self.client.post("/settings/production-setup/", {"step": "3"})
+        self.assertRedirects(advanced, "/settings/production-setup/?step=4")
+
+        blocked = self.client.post("/settings/production-setup/", {"step": "4", "action": "complete"}, follow=True)
+        self.assertEqual(blocked.redirect_chain[-1][0], "/settings/production-setup/?step=2")
+        self.assertContains(blocked, "Pilih setidaknya satu jenis jamur")
+        self.tenant.refresh_from_db()
+        self.assertIsNone(self.tenant.production_setup_completed_at)
+        self.assertFalse(Variety.objects.filter(tenant=self.tenant).exists())
+
+    def test_variety_settings_saves_without_completing_the_wizard(self):
+        self.client.force_login(self.owner)
+        page = self.client.get("/settings/varieties/")
+        self.assertContains(page, "Kelola jenis jamur yang dibudidayakan tenant")
+
+        response = self.client.post("/settings/varieties/", {
+            "varieties-TOTAL_FORMS": "1",
+            "varieties-INITIAL_FORMS": "0",
+            "varieties-MIN_NUM_FORMS": "0",
+            "varieties-MAX_NUM_FORMS": "100",
+            "varieties-0-selected": "on",
+            "varieties-0-name": "Tiram Putih",
+            "varieties-0-code": "tiram-putih",
+        })
+        self.assertRedirects(response, "/settings/varieties/")
+        self.assertTrue(Variety.objects.filter(tenant=self.tenant, code="tiram-putih", is_active=True).exists())
+        self.tenant.refresh_from_db()
+        self.assertIsNone(self.tenant.production_setup_completed_at)
+        self.assertEqual(self.tenant.production_setup_step, Tenant.SetupStep.SEED_SOURCING)
+
+    def test_dashboard_checklist_counts_classified_materials(self):
+        use = MaterialUse.objects.create(tenant=self.tenant, code=MaterialUse.Kind.BAGLOG, name="Baglog")
+        phase = MaterialPhase.objects.create(tenant=self.tenant, code=MaterialPhase.Code.LOGGING, name="Logging")
+        create_material(
+            tenant=self.tenant, name="Cincin Baglog", unit=self.unit,
+            kind=Material.Kind.RAW, material_use=use, phases=[phase],
+        )
+        Variety.objects.create(tenant=self.tenant, name="Tiram Putih", code="tiram-putih")
+        self.tenant.seed_sourcing = Tenant.SeedSourcing.PURCHASED
+        self.tenant.reviewed_at = timezone.now()
+        self.tenant.save(update_fields=["seed_sourcing", "reviewed_at"])
+        self.client.force_login(self.owner)
+
+        page = self.client.get("/workspace/")
+        self.assertContains(page, "3 dari 4 langkah selesai")
+        self.assertContains(page, "1 dari 2 bahan siap")
+        self.assertContains(page, "Konfirmasi")
 
     def test_stock_value_metrics_render_as_indonesian_rupiah(self):
         self.client.force_login(self.owner)

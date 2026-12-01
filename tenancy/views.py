@@ -12,7 +12,7 @@ from .view_modules.materials import (material_list, material_import_template, ma
 from .view_modules.customers import customer_list
 from .view_modules.machines import machine_costing
 from .view_modules.settings import member_create, production_setup, seed_production_settings, member_list, member_update, select_tenant
-from .view_modules.common import metrics as _metrics, paginate as _paginate
+from .view_modules.common import metrics as _metrics, paginate as _paginate, production_setup_checklist as _production_setup_checklist
 from .view_modules.platform import (tenant_admin, register_tenant, verify_registration_email, resend_registration_verification, registration_status, tenant_review, tenant_edit, feature_list, feature_create, feature_edit, plan_list, plan_create, plan_edit, tenant_features, subscription_update)
 
 
@@ -58,13 +58,9 @@ def dashboard(request):
         return HttpResponseForbidden("Fitur Dashboard belum aktif untuk tenant ini.")
     tenant = request.tenant
     membership = Membership.objects.filter(user=request.user, tenant=tenant, is_active=True).first()
-    if (
-        membership and membership.role == Membership.Role.OWNER
-        and tenant.reviewed_at is not None
-        and tenant.production_setup_completed_at is None
-        and request.resolver_match.url_name != "production-setup"
-    ):
-        return redirect("production-setup")
+    setup_checklist = None
+    if membership and membership.role in (Membership.Role.OWNER, Membership.Role.ADMIN) and tenant.reviewed_at is not None:
+        setup_checklist = _production_setup_checklist(tenant)
     metrics = _metrics(tenant)
     recent_query = request.GET.get("q", "").strip()
     movements = MaterialMovement.objects.filter(tenant=tenant).select_related("material").order_by("-recorded_at")
@@ -87,6 +83,7 @@ def dashboard(request):
         baglog_alerts.sort(key=lambda row: (row["ready_date"], row["allocation"].lot_number))
     return render(request, "tenancy/dashboard.html", {
         "page_title": "Dashboard", "breadcrumbs": ["Dashboard"], "metrics": metrics,
+        "setup_checklist": setup_checklist,
         "recent_movements": recent, "page_obj": recent, "active_feature": "dashboard", "search_query": recent_query,
         "baglog_alerts": baglog_alerts[:8],
         "baglog_ready_alert_count": sum(row["readiness_status"] == "ready" for row in baglog_alerts),

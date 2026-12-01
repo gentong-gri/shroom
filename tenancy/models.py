@@ -56,6 +56,12 @@ class Tenant(models.Model):
         PURCHASED = "purchased", "Membeli dari pemasok"
         BOTH = "both", "Produksi sendiri dan membeli"
 
+    class SetupStep(models.IntegerChoices):
+        SEED_SOURCING = 1, "Sumber bibit"
+        VARIETIES = 2, "Jenis jamur"
+        MATERIALS = 3, "Bahan produksi"
+        SUMMARY = 4, "Ringkasan"
+
     name = models.CharField(max_length=120)
     slug = models.SlugField(max_length=50, unique=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING, db_index=True)
@@ -63,6 +69,7 @@ class Tenant(models.Model):
     phone = models.CharField(max_length=30, blank=True)
     address = models.TextField(blank=True)
     seed_sourcing = models.CharField(max_length=12, choices=SeedSourcing.choices, blank=True, default="")
+    production_setup_step = models.PositiveSmallIntegerField(choices=SetupStep.choices, default=SetupStep.SEED_SOURCING)
     production_setup_completed_at = models.DateTimeField(null=True, blank=True)
     email_verified_at = models.DateTimeField(null=True, blank=True)
     review_note = models.TextField(blank=True)

@@ -1,0 +1,6 @@
+{{ variety_formset.management_form }}
+{% if variety_formset.non_form_errors %}<div class="mb-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700" role="alert">{{ variety_formset.non_form_errors }}</div>{% endif %}
+<div id="production-setup-variety-rows" class="space-y-3">{% for form in variety_formset %}{% include 'tenancy/partials/production_setup_variety_row.html' with form=form %}{% endfor %}</div>
+<button type="button" class="btn-secondary mt-3" data-add-variety>{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah jenis jamur lain</button>
+<template id="production-setup-variety-template">{% with form=variety_formset.empty_form %}{% include 'tenancy/partials/production_setup_variety_row.html' with form=form %}{% endwith %}</template>
+<p class="mt-4 text-xs leading-5 text-fg-muted">Lama inkubasi opsional pada penyiapan. Jenis tanpa durasi tetap tersimpan, tetapi belum dapat digunakan untuk membuat jadwal inokulasi sampai durasi diatur.</p>
