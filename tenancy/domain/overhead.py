@@ -1,12 +1,22 @@
-"""Layanan input overhead produksi bulanan."""
+"""Layanan input dan tutup bulan overhead produksi."""
 
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
+from django.utils import timezone
 
-from ..models import ProductionOverheadItem, ProductionOverheadPeriod
+from .months import shift_month
+from ..models import (
+    BaglogLogging,
+    ProductionOverheadAllocation,
+    ProductionOverheadItem,
+    ProductionOverheadPeriod,
+    Tenant,
+)
 
 ZERO = Decimal("0")
+MONEY_PLACES = Decimal("0.0001")
+RATE_PLACES = Decimal("0.00000001")
 
 
 def overhead_items(tenant, month_start):
@@ -69,6 +79,145 @@ def save_overhead_item(*, tenant, user, month_start, category, description, amou
         if old_period is not None and old_period.pk != overhead_period.pk:
             _delete_empty_period(old_period)
     return item
+
+
+def _month_loggings(tenant, month_start):
+    return list(
+        BaglogLogging.objects.filter(
+            tenant=tenant,
+            process_date__gte=month_start,
+            process_date__lt=shift_month(month_start, 1),
+        ).order_by("process_date", "id")
+    )
+
+
+def _rate(total, baglog_count):
+    if not baglog_count:
+        return ZERO
+    return (total / Decimal(baglog_count)).quantize(RATE_PLACES, rounding=ROUND_HALF_UP)
+
+
+def _allocation_rows(loggings, total):
+    """Bagi pool proporsional dengan residu pembulatan di Logging terakhir."""
+    if not loggings:
+        return []
+    total_qty = sum(logging.baglog_count for logging in loggings)
+    if not total_qty:
+        return []
+    rows = []
+    cumulative_qty = 0
+    allocated = ZERO
+    for index, logging in enumerate(loggings):
+        cumulative_qty += logging.baglog_count
+        if index == len(loggings) - 1:
+            amount = total - allocated
+        else:
+            cumulative = (
+                total * Decimal(cumulative_qty) / Decimal(total_qty)
+            ).quantize(MONEY_PLACES, rounding=ROUND_HALF_UP)
+            amount = cumulative - allocated
+            allocated = cumulative
+        rows.append({"logging": logging, "amount": amount})
+    return rows
+
+
+def overhead_close_preview(tenant, month_start):
+    """Pratinjau pool dan pembagian ke Logging sebelum tutup bulan."""
+    period = ProductionOverheadPeriod.objects.filter(
+        tenant=tenant, period=month_start,
+    ).first()
+    if period and period.status == ProductionOverheadPeriod.Status.FINAL:
+        allocations = list(
+            period.allocations.select_related("logging").order_by(
+                "logging__process_date", "logging_id",
+            )
+        )
+        return {
+            "period": period,
+            "is_final": True,
+            "total": period.total_cost,
+            "baglog_count": period.baglog_count,
+            "rate": period.rate_per_baglog,
+            "rows": [
+                {"logging": allocation.logging, "amount": allocation.amount}
+                for allocation in allocations
+            ],
+            "can_close": False,
+            "reason": "Periode sudah final.",
+        }
+
+    items = list(overhead_items(tenant, month_start))
+    total = sum((item.amount for item in items), ZERO)
+    loggings = _month_loggings(tenant, month_start)
+    baglog_count = sum(logging.baglog_count for logging in loggings)
+    reason = ""
+    if not items:
+        reason = "Belum ada item overhead pada bulan ini."
+    elif not loggings:
+        reason = "Belum ada Logging baglog pada bulan ini."
+    return {
+        "period": period,
+        "is_final": False,
+        "total": total,
+        "baglog_count": baglog_count,
+        "rate": _rate(total, baglog_count),
+        "rows": _allocation_rows(loggings, total),
+        "can_close": bool(items and loggings and total > 0),
+        "reason": reason,
+    }
+
+
+def close_overhead_month(*, tenant, user, month_start):
+    """Kunci pool dan snapshot alokasi ke seluruh Logging bulan itu."""
+    month_start = month_start.replace(day=1)
+    with transaction.atomic():
+        Tenant.objects.select_for_update().get(pk=tenant.pk)
+        period = ProductionOverheadPeriod.objects.select_for_update().filter(
+            tenant=tenant, period=month_start,
+        ).first()
+        if period is None:
+            raise ValueError("Belum ada data overhead pada bulan ini.")
+        if period.status == ProductionOverheadPeriod.Status.FINAL:
+            raise ValueError("Periode overhead ini sudah final.")
+
+        items = list(period.items.all())
+        total = sum((item.amount for item in items), ZERO)
+        if total <= 0:
+            raise ValueError("Belum ada biaya overhead yang bisa ditutup.")
+        loggings = list(
+            BaglogLogging.objects.select_for_update().filter(
+                tenant=tenant,
+                process_date__gte=month_start,
+                process_date__lt=shift_month(month_start, 1),
+            ).order_by("process_date", "id")
+        )
+        if not loggings:
+            raise ValueError("Belum ada Logging baglog pada bulan ini.")
+
+        baglog_count = sum(logging.baglog_count for logging in loggings)
+        rate = _rate(total, baglog_count)
+        rows = _allocation_rows(loggings, total)
+        period.status = ProductionOverheadPeriod.Status.FINAL
+        period.baglog_count = baglog_count
+        period.total_cost = total
+        period.rate_per_baglog = rate
+        period.finalized_by = user
+        period.finalized_at = timezone.now()
+        period.save(update_fields=[
+            "status", "baglog_count", "total_cost", "rate_per_baglog",
+            "finalized_by", "finalized_at", "updated_at",
+        ])
+        for row in rows:
+            ProductionOverheadAllocation.objects.create(
+                tenant=tenant,
+                period=period,
+                logging=row["logging"],
+                baglog_count=row["logging"].baglog_count,
+                rate_per_baglog=rate,
+                amount=row["amount"],
+                created_by=user,
+            )
+    return period
 
 
 def delete_overhead_item(*, tenant, item_id):

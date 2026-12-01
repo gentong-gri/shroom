@@ -23,12 +23,20 @@ class HppLot:
     seed_cost: Decimal
     shared_material_cost: Decimal
     machine_overhead: Decimal
+    overhead_cost: Decimal
     total_cost: Decimal
     cost_per_baglog: Decimal
     reject_memo: Decimal
 
     @classmethod
-    def from_allocation(cls, allocation):
+    def from_allocation(cls, allocation, overhead_cost=ZERO):
+        total_cost = allocation.total_cost + overhead_cost
+        if allocation.good_count:
+            cost_per_baglog = (total_cost / Decimal(allocation.good_count)).quantize(
+                COST_QUANTUM, rounding=ROUND_HALF_UP,
+            )
+        else:
+            cost_per_baglog = ZERO
         return cls(
             process_date=allocation.run.process_date,
             lot_number=allocation.lot_number or f"Lot #{allocation.pk}",
@@ -40,8 +48,9 @@ class HppLot:
             seed_cost=allocation.seed_cost,
             shared_material_cost=allocation.shared_material_cost,
             machine_overhead=allocation.machine_overhead,
-            total_cost=allocation.total_cost,
-            cost_per_baglog=allocation.cost_per_baglog,
+            overhead_cost=overhead_cost,
+            total_cost=total_cost,
+            cost_per_baglog=cost_per_baglog,
             reject_memo=allocation.reject_memo,
         )
 
@@ -55,6 +64,7 @@ class HppTotals:
     seed_cost: Decimal = ZERO
     shared_material_cost: Decimal = ZERO
     machine_overhead: Decimal = ZERO
+    overhead_cost: Decimal = ZERO
     total_cost: Decimal = ZERO
     reject_memo: Decimal = ZERO
 
@@ -83,6 +93,45 @@ class HppReport:
     months: list[HppMonth]
 
 
+def _sterilization_overhead_per_good(sterilization_run):
+    """Overhead per baglog baik yang terserap ke satu run Sterilisasi."""
+    if not sterilization_run.good_count:
+        return ZERO
+    total = ZERO
+    for item in sterilization_run.inputs.all():
+        allocation = getattr(item.logging, "overhead_allocation", None)
+        if allocation is None:
+            continue
+        total += (
+            allocation.amount * Decimal(item.loaded_count)
+            / Decimal(item.logging.baglog_count)
+        )
+    return (total / Decimal(sterilization_run.good_count)).quantize(
+        COST_QUANTUM, rounding=ROUND_HALF_UP,
+    )
+
+
+def overhead_for_allocation(allocation):
+    """Bagian overhead Logging sumber yang menempel pada satu lot Inokulasi."""
+    run = allocation.run
+    if not run.baglog_count:
+        return ZERO
+    source_links = list(run.sources.all())
+    if source_links:
+        total = sum((
+            _sterilization_overhead_per_good(link.sterilization_run)
+            * Decimal(link.baglog_count)
+            for link in source_links
+        ), ZERO)
+    else:
+        total = (
+            _sterilization_overhead_per_good(run.source_run)
+            * Decimal(run.baglog_count)
+        )
+    share = Decimal(allocation.baglog_count) / Decimal(run.baglog_count)
+    return (total * share).quantize(COST_QUANTUM, rounding=ROUND_HALF_UP)
+
+
 def hpp_lots(tenant, month_start):
     """Ambil snapshot HPP lot yang selesai pada bulan tertentu."""
     next_month = shift_month(month_start, 1)
@@ -92,10 +141,17 @@ def hpp_lots(tenant, month_start):
             run__process_date__gte=month_start,
             run__process_date__lt=next_month,
         )
-        .select_related("run", "variety")
+        .select_related("run", "run__source_run", "variety")
+        .prefetch_related(
+            "run__sources__sterilization_run__inputs__logging__overhead_allocation",
+            "run__source_run__inputs__logging__overhead_allocation",
+        )
         .order_by("run__process_date", "lot_number", "id")
     )
-    return [HppLot.from_allocation(allocation) for allocation in allocations]
+    return [
+        HppLot.from_allocation(allocation, overhead_for_allocation(allocation))
+        for allocation in allocations
+    ]
 
 
 def summarize_lots(rows):
@@ -110,6 +166,7 @@ def summarize_lots(rows):
         seed_cost=sum((row.seed_cost for row in rows), ZERO),
         shared_material_cost=sum((row.shared_material_cost for row in rows), ZERO),
         machine_overhead=sum((row.machine_overhead for row in rows), ZERO),
+        overhead_cost=sum((row.overhead_cost for row in rows), ZERO),
         total_cost=sum((row.total_cost for row in rows), ZERO),
         reject_memo=sum((row.reject_memo for row in rows), ZERO),
     )

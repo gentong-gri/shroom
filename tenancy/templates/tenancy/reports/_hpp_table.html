@@ -13,6 +13,7 @@
         <th class="text-right">Bibit</th>
         <th class="text-right">Pendukung</th>
         <th class="text-right">Mesin</th>
+        <th class="text-right">Overhead</th>
         <th class="text-right">Total HPP</th>
         <th class="text-right">HPP/Baglog</th>
         <th class="text-right">Memo Reject</th>
@@ -31,12 +32,13 @@
           <td class="text-right whitespace-nowrap">{{ row.seed_cost|rupiah }}</td>
           <td class="text-right whitespace-nowrap">{{ row.shared_material_cost|rupiah }}</td>
           <td class="text-right whitespace-nowrap">{{ row.machine_overhead|rupiah }}</td>
+          <td class="text-right whitespace-nowrap">{{ row.overhead_cost|rupiah }}</td>
           <td class="text-right whitespace-nowrap font-semibold">{{ row.total_cost|rupiah }}</td>
           <td class="text-right whitespace-nowrap">{{ row.cost_per_baglog|rupiah }}</td>
           <td class="text-right whitespace-nowrap">{{ row.reject_memo|rupiah }}</td>
         </tr>
       {% empty %}
-        <tr><td colspan="13" class="py-8 text-center text-sm text-fg-muted">Belum ada lot Inokulasi pada bulan ini.</td></tr>
+        <tr><td colspan="14" class="py-8 text-center text-sm text-fg-muted">Belum ada lot Inokulasi pada bulan ini.</td></tr>
       {% endfor %}
     </tbody>
     {% if rows %}
@@ -50,6 +52,7 @@
           <td class="text-right font-bold whitespace-nowrap">{{ summary.seed_cost|rupiah }}</td>
           <td class="text-right font-bold whitespace-nowrap">{{ summary.shared_material_cost|rupiah }}</td>
           <td class="text-right font-bold whitespace-nowrap">{{ summary.machine_overhead|rupiah }}</td>
+          <td class="text-right font-bold whitespace-nowrap">{{ summary.overhead_cost|rupiah }}</td>
           <td class="text-right font-bold whitespace-nowrap">{{ summary.total_cost|rupiah }}</td>
           <td class="text-right font-bold whitespace-nowrap">{{ summary.cost_per_baglog|rupiah }}</td>
           <td class="text-right font-bold whitespace-nowrap">{{ summary.reject_memo|rupiah }}</td>

@@ -20,8 +20,9 @@ from .access import tenant_role_required
 REPORT_ROLES = (Membership.Role.OWNER, Membership.Role.ADMIN, Membership.Role.MANAGER)
 FORBIDDEN_MESSAGE = "Fitur Laporan HPP belum aktif untuk tenant ini."
 REPORT_NOTE = (
-    "HPP adalah snapshot biaya per lot saat Inokulasi selesai. "
-    "Overhead bulanan, tenaga kerja, dan biaya setelah Inokulasi belum termasuk."
+    "HPP per lot adalah snapshot biaya saat Inokulasi selesai ditambah "
+    "alokasi overhead produksi bila periodenya sudah final. Tenaga kerja "
+    "manual dan biaya setelah Inokulasi belum termasuk."
 )
 
 
@@ -114,7 +115,7 @@ def _write_lot_sheet(sheet, context):
     headers = [
         "Tanggal", "Lot", "Varietas", "Baglog", "Reject", "Baglog Baik",
         "Biaya Sumber", "Bibit", "Bahan Pendukung", "Overhead Mesin",
-        "Total HPP", "HPP/Baglog", "Memo Reject",
+        "Overhead Produksi", "Total HPP", "HPP/Baglog", "Memo Reject",
     ]
     sheet.merge_cells(start_row=1, start_column=1, end_row=1, end_column=len(headers))
     sheet.cell(1, 1, "Laporan HPP Produksi").font = Font(bold=True, size=14)
@@ -131,8 +132,8 @@ def _write_lot_sheet(sheet, context):
             row.process_date, _excel_text(row.lot_number), _excel_text(row.variety_name),
             row.baglog_count, row.reject_count, row.good_count,
             row.source_cost, row.seed_cost, row.shared_material_cost,
-            row.machine_overhead, row.total_cost, row.cost_per_baglog,
-            row.reject_memo,
+            row.machine_overhead, row.overhead_cost, row.total_cost,
+            row.cost_per_baglog, row.reject_memo,
         ])
         _style_lot_row(sheet, sheet.max_row)
 
@@ -141,14 +142,15 @@ def _write_lot_sheet(sheet, context):
         "Total", "", "", totals.baglog_count, totals.reject_count,
         totals.good_count, totals.source_cost, totals.seed_cost,
         totals.shared_material_cost, totals.machine_overhead,
-        totals.total_cost, totals.cost_per_baglog, totals.reject_memo,
+        totals.overhead_cost, totals.total_cost, totals.cost_per_baglog,
+        totals.reject_memo,
     ])
     total_row = sheet.max_row
     for cell in sheet[total_row]:
         cell.font = Font(bold=True)
     _style_lot_row(sheet, total_row)
 
-    widths = [12, 18, 18, 10, 10, 12, 14, 14, 16, 16, 16, 14, 14]
+    widths = [12, 18, 18, 10, 10, 12, 14, 14, 16, 16, 16, 16, 14, 14]
     for index, width in enumerate(widths, start=1):
         sheet.column_dimensions[get_column_letter(index)].width = width
     sheet.freeze_panes = f"A{header_row + 1}"
@@ -159,7 +161,7 @@ def _style_lot_row(sheet, row_number):
     sheet.cell(row_number, 1).number_format = "DD-MM-YYYY"
     for column in range(4, 7):
         sheet.cell(row_number, column).number_format = "#,##0"
-    for column in range(7, 14):
+    for column in range(7, 15):
         sheet.cell(row_number, column).number_format = "#,##0.0000"
 
 

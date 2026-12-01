@@ -5,5 +5,9 @@ from .logging import logging_home as logging_home
 from .sterilization import sterilization_home as sterilization_home
 from .inoculation import inoculation_home as inoculation_home
 from .overhead import production_overhead as production_overhead
+from .overhead import production_overhead_close as production_overhead_close
 
-__all__ = ["mixing_home", "logging_home", "sterilization_home", "inoculation_home", "production_overhead"]
+__all__ = [
+    "mixing_home", "logging_home", "sterilization_home", "inoculation_home",
+    "production_overhead", "production_overhead_close",
+]
