@@ -39,6 +39,17 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 | M7 UI/PWA/QR | sebagian |
 | M8–M10 | belum (PostgreSQL, IoT, pilot) |
 
+## Audit isolasi tenant (2026-12-01)
+
+- 53 view function dan query pada 24 model ber-FK `tenant` diperiksa: tidak
+  ditemukan IDOR langsung; filter `tenant`/`tenant_id` konsisten.
+- View `/platform/...` memang global dan hanya untuk superadmin.
+- `Customer` sengaja global; `CustomerForm` menolak perubahan identitas bila
+  customer juga dipakai tenant lain, jadi tidak ada pengambilalihan data.
+- 39 tes menyebut isolasi lintas tenant; belum ada tes generik per view.
+- Sisa celah: `select_for_update()` tidak efektif di SQLite; belum ada throttle
+  login; token API tidak kedaluwarsa.
+
 ## Risiko terbuka
 
 - SQLite belum mendukung `select_for_update()` secara efektif; tes konkurensi
