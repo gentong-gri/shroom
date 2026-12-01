@@ -1131,7 +1131,8 @@ Setiap logika biaya baru wajib punya tes dengan angka yang bisa dihitung tangan.
 ### 17.2 Tes yang sudah ada
 
 Tes terkait yang sudah ada antara lain:
-- `tenancy/tests/test_views.py` — alur web, format angka, isolasi tenant.
+- `tenancy/tests/test_ui.py` — format angka, template, dan modal.
+- `tenancy/tests/test_*.py` — alur web per domain dan isolasi tenant.
 - `tenancy/tests/test_regressions.py` — regresi UI dan biaya.
 - `core/test_inoculation.py`, `core/test_sterilization.py` — rumus murni.
 

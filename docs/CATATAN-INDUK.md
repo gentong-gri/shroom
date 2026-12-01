@@ -269,7 +269,7 @@ menetapkan standar.
   (cleave-zen dari CDN). Satu parser Python: `core/angka.py`.
 - Input memakai `AngkaInput`/`data-angka`; preset menentukan desimal dan
   batas. Jangan membuat formatter per halaman.
-- Tes emas format angka ada di `tenancy/tests/test_views.py`.
+- Tes emas format angka ada di `tenancy/tests/test_ui.py`.
 
 ## 7. UI global
 

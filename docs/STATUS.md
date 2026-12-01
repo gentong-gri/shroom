@@ -7,7 +7,7 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 
 ```bash
 python -m pytest                                # 16 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test      # 142 tes (termasuk 5 tes core), sekitar 40 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 142 tes (termasuk 16 tes core), sekitar 40 detik
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -15,7 +15,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-01
 
-- Suite Django penuh: **142 tes, semua lulus** (sekitar 40 detik dengan hasher cepat pada mesin ini; termasuk 5 tes core mesin yang ditemukan).
+- Suite Django penuh: **142 tes, semua lulus** (sekitar 40 detik dengan hasher cepat pada mesin ini; termasuk 16 tes core, 5 di antaranya mesin).
 - Suite core via pytest: **16 tes, semua lulus**.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.
@@ -79,6 +79,13 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Riwayat singkat
 
+- 2026-12-01: berkas tes besar `tenancy/tests/test_views.py` (2.834 baris,
+  88 tes) dipecah per domain: `test_setup.py`, `test_ui.py`,
+  `test_materials.py`, `test_machines.py`, `test_customers.py`,
+  `test_baglog.py`, `test_mixing.py`, `test_logging.py`,
+  `test_sterilization.py`, dan `test_inoculation.py`. Fixture `setUp`, lima
+  helper, dan import umum dipusatkan di `tests/base.py`. Jumlah dan isi tes
+  tidak berubah; 142 tes Django dan 16 tes core tetap lulus.
 - 2026-12-01: paket Python `tenancy` dirapikan. Form dikelompokkan di
   `tenancy/forms/`, logika alur produksi dan stok di `tenancy/domain/`,
   dan seluruh tes di `tenancy/tests/`. Modul inti tetap di akar aplikasi
