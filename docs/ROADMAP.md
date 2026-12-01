@@ -11,7 +11,7 @@ dan tes hijau. Jangan mulai fitur besar sebelum fondasi dan keamanan beres.
 
 - Backup `db.sqlite3`, hapus/rotasi cookie sesi lama, git init + commit baseline.
 - Dokumen dirapikan: satu sumber kebenaran, dokumen usang dihapus.
-- Suite tes hijau (114 Django + 9 core), `pytest.ini`, hasher cepat untuk tes.
+- Suite tes hijau (119 Django + 9 core), `pytest.ini`, hasher cepat untuk tes.
 
 **Kriteria keluar:** suite hijau < 30 detik; dokumen cocok dengan kode;
 working tree bersih di cabang.
@@ -38,7 +38,8 @@ dibatasi; perubahan status tenant tercatat.
 ## Fase 3 — Fitur inti: pembelian dan laporan HPP (minggu 2–3)
 
 - Selesaikan alur pembelian: faktur → penerimaan → stok → pembayaran.
-- Laporan HPP per lot dan per bulan, siap dicetak/ekspor PDF–Excel.
+- Laporan HPP per lot dan per bulan: halaman cetak, PDF server-side
+  (WeasyPrint dengan CSS khusus, bukan Tailwind), dan Excel.
 - Tutup bulan menampilkan HPP sementara vs final.
 
 **Kriteria keluar:** pemilik bisa menutup satu bulan dan mencetak HPP tanpa
@@ -53,7 +54,21 @@ hitung manual; tes memakai angka hitung tangan.
 **Kriteria keluar:** restore teruji; beberapa pengguna bisa menulis bersamaan;
 tidak ada rute yang lolos dari gating.
 
-## Fase 5 — Portal pelanggan dan pesanan (setelah ada permintaan nyata)
+## Fase 5 — Kepegawaian, absensi, dan payroll
+
+- Data pekerja harian/borongan, penempatan, dan status keluar.
+- Integrasi mesin absensi BYOD dari daftar model teruji lewat agen lokal.
+- Koreksi kehadiran dengan persetujuan; rekap periode terkunci.
+- Payroll: upah harian/borongan, kasbon, slip PDF; PPh 21/BPJS dapat
+  diaktifkan/dimatikan per tenant.
+- Rincian arsitektur dan batas data ada di
+  [INTEGRASI-PERANGKAT.md](INTEGRASI-PERANGKAT.md).
+
+**Kriteria keluar:** 50+ pekerja satu tenant tercatat dan digaji dari sistem;
+selisih dengan hitungan manual nol; koreksi absen dan kasbon teruji; fitur pajak
+dapat dimatikan per tenant.
+
+## Fase 6 — Portal pelanggan dan pesanan (setelah ada permintaan nyata)
 
 - Stok jamur, pesanan, invoice, bukti transfer, harga per pelanggan.
 - Isolasi dua lapis (tenant dan pelanggan); tanpa HPP/lot/reject/overhead.
@@ -61,28 +76,35 @@ tidak ada rute yang lolos dari gating.
 **Kriteria keluar:** pelanggan bisa memesan dan melihat riwayat tanpa data
 internal; 3–5 calon pengguna memintanya.
 
-## Fase 6 — Produksi bibit lanjutan
+## Fase 7 — Produksi bibit lanjutan
 
 - Alur bibit terpisah (mixing media → sterilisasi → inkubasi → pemeriakan)
   bila keputusan pemilik menghendaki, memakai mesin lot yang sama.
 
 **Kriteria keluar:** keputusan pemilik tertulis; HPP bibit vs beli terbanding.
 
-## Fase 7 — PWA, mobile, dan QR rak
+## Fase 8 — Aplikasi Android native dan QR rak
 
-- Service worker, build Tailwind produksi, uji perangkat Android/iOS.
-- Scan QR rak → modal aksi (pindah, panen, afkir) dengan login staf.
+- Lengkapi REST API untuk kebutuhan aplikasi: auth, tenant, material,
+  produksi, penjualan, dan QR rak.
+- Aplikasi Android native (Kotlin): login, pilih tenant, alur rak (pindah,
+  panen, afkir), dan layar operasional lapangan.
+- Scan QR rak dengan kamera; validasi dan aturan tetap di server.
 
-**Kriteria keluar:** alur rak selesai di ponsel tanpa regresi desktop.
+**Kriteria keluar:** staf menyelesaikan alur rak di Android tanpa membuka web;
+endpoint yang dipakai punya tes lintas tenant. PWA bukan jalur utama.
 
-## Fase 8 — IoT kumbung
+## Fase 9 — IoT kumbung
 
-- ESP32 → MQTT → TimescaleDB sebagai layanan terpisah; sensor suhu/kelembapan.
-- Kontrol aktuator tetap lokal di perangkat, tidak bergantung cloud.
+- Sensor suhu/kelembapan + alert real-time; broker MQTT dan layanan ingest
+  terpisah dari aplikasi web.
+- Jadwal penyiraman berjalan lokal dengan override dari cloud; fail-safe wajib
+  (lihat [INTEGRASI-PERANGKAT.md](INTEGRASI-PERANGKAT.md)).
 
-**Kriteria keluar:** satu kumbung pilot mengirim data stabil ≥ 2 minggu.
+**Kriteria keluar:** satu sampai dua kumbung stabil dua minggu; alert < 1 menit;
+jadwal tetap jalan saat internet diputus; tidak ada penyiraman ganda.
 
-## Fase 9 — Peluncuran
+## Fase 10 — Peluncuran
 
 - Halaman hukum (Syarat/Privasi), harga dan penagihan, onboarding mandiri.
 - Dukungan pengguna dan dokumentasi bantuan.
@@ -96,11 +118,14 @@ internal; 3–5 calon pengguna memintanya.
 | 1 | Remote repo dan alur PR dipakai atau tidak |
 | 2 | Verifikasi email wajib atau cukup approval admin |
 | 4 | Tanggal migrasi PostgreSQL dan penyedia hosting |
-| 5 | Portal dijual di paket mana |
-| 6 | Produksi bibit dijadwalkan atau ditunda |
-| 8 | Anggaran dan vendor perangkat IoT |
+| 5 | Daftar model mesin absensi; sumber parameter PPh 21/BPJS; satuan borongan |
+| 6 | Portal dijual di paket mana |
+| 7 | Produksi bibit dijadwalkan atau ditunda |
+| 8 | Platform iOS menyusul atau Android saja; strategi token native |
+| 9 | Anggaran sensor/aktuator, batas penyiraman, dan kanal alert |
 
 ## Tidak dikerjakan sekarang
 
-Absensi fingerprint, payroll penuh, akuntansi umum, aplikasi native, dan
-analitik ad-hoc. Ditinjau kembali setelah pilot.
+Akuntansi umum, analitik ad-hoc, aplikasi iOS, dan integrasi bank/pajak
+otomatis. Absensi/payroll masuk Fase 5, aplikasi Android native Fase 8, dan IoT
+Fase 9 — direncanakan, tetapi tidak dikerjakan sekarang.

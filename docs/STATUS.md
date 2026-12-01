@@ -7,7 +7,7 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 
 ```bash
 python -m pytest                                # 9 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test      # 118 tes Django, 15–25 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 119 tes Django, 15–25 detik
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -15,7 +15,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-01
 
-- Suite Django: **118 tes, semua lulus** (24 detik dengan hasher cepat pada mesin ini).
+- Suite Django: **119 tes, semua lulus** (24 detik dengan hasher cepat pada mesin ini).
 - Suite core: **9 tes, semua lulus**.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.
@@ -37,8 +37,10 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 | M5 panen/penjualan/laporan | sebagian; laporan PDF/Excel belum |
 | M5b portal & pesanan | sebagian |
 | M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
-| M7 UI/PWA/QR | sebagian |
-| M8–M10 | belum (PostgreSQL, IoT, pilot) |
+| M7 aplikasi Android native & QR | belum; API baru sebagian |
+| M5c kepegawaian, absensi, payroll | belum; desain & keputusan tercatat |
+| M8 IoT kumbung | belum; desain tercatat |
+| M9–M10 PostgreSQL, pilot | belum |
 
 ## Audit isolasi tenant (2026-12-01)
 
@@ -59,15 +61,32 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
   dilewati dan penulisan bersamaan belum aman.
 - Belum ada backup terjadwal, staging, atau monitoring.
 - Isolasi tenant masih eksplisit per query; belum ada audit menyeluruh.
+- API baru mencakup tenant dan material; aplikasi Android native di Fase 8
+  membutuhkan API produksi, penjualan, dan QR.
+- Payroll menyentuh upah, kasbon, PPh 21/BPJS: kesalahan hitung berisiko
+  finansial dan kepatuhan; butuh verifikasi akuntan sebelum dipakai.
+- Perangkat absensi/IoT adalah BYOD: variasi model, firmware, dan kualitas
+  jaringan tenant menambah beban dukungan.
 
 ## Langkah terdekat
 
 1. Fase 1 sisa: push, buka PR, aktifkan branch protection + CI wajib.
-2. Fase 2 sisa: cache bersama untuk throttle, tes lintas tenant generik.
-3. Fase 3: selesaikan pembelian dan laporan HPP.
+2. Fase 3: selesaikan pembelian dan laporan HPP (prioritas sekarang).
+3. Fase 4: PostgreSQL, backup, dan monitoring.
+4. Fase 5: kepegawaian, absensi BYOD, dan payroll; uji protokol mesin lebih
+   awal agar lead time tidak menahan fase ini.
+5. Fase 8: lengkapi REST API untuk aplikasi Android native (Kotlin).
 
 ## Riwayat singkat
 
+- 2026-12-01: WeasyPrint ditambahkan untuk PDF server-side beserta tes
+  render dan pustaka Pango di CI; jumlah tes Django menjadi 119.
+- 2026-12-01: keputusan integrasi perangkat dicatat di
+  `docs/INTEGRASI-PERANGKAT.md`: absensi BYOD dengan daftar model teruji,
+  payroll harian/borongan + kasbon dengan PPh 21/BPJS yang dapat dimatikan,
+  serta IoT alert real-time + jadwal penyiraman lokal dengan override.
+- 2026-12-01: keputusan UI mobile native Android (Kotlin) dicatat; PWA bukan
+  jalur utama, iOS masih terbuka.
 - 2026-12-01: throttle login (5 gagal/15 menit per IP dan per IP+username) dan
   token API berumur 30 hari ditambahkan beserta tes; merek template diseragamkan
   menjadi MP Mushroom; pesan error login kini menampilkan pesan sebenarnya.

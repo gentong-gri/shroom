@@ -19,6 +19,8 @@ Berkomunikasi dalam Bahasa Indonesia; UI dan pesan error juga Bahasa Indonesia.
 - [docs/ATURAN-UI-GLOBAL.md](docs/ATURAN-UI-GLOBAL.md) dan
   [docs/KOMPONEN-UI.md](docs/KOMPONEN-UI.md) — standar UI.
 - [docs/DESAIN-BIAYA-PRODUKSI.md](docs/DESAIN-BIAYA-PRODUKSI.md) — desain biaya.
+- [docs/INTEGRASI-PERANGKAT.md](docs/INTEGRASI-PERANGKAT.md) — absensi BYOD,
+  payroll, dan IoT kumbung.
 
 Jangan menyalin isi dokumen itu ke sini; tautkan. Jika dokumen dan kode
 bertentangan, kode + tes yang menang, lalu perbaiki dokumennya.
@@ -53,6 +55,12 @@ Formatter angka ada di `tenancy/static/tenancy/app.js` (`window.Angka`).
 - Portal pelanggan: Stok Jamur, Pesanan, histori transaksi, harga per
   pelanggan. Tidak menampilkan HPP, lot internal, reject, atau overhead;
   isolasi dua lapis (tenant dan pelanggan).
+- UI mobile: aplikasi **Android native (Kotlin)** di atas REST API `/api/...`;
+  web server-rendered tetap untuk desktop/admin. PWA bukan jalur utama. iOS
+  belum diputuskan.
+- Perangkat absensi BYOD dengan daftar model teruji; pekerja harian/borongan
+  dan kasbon; PPh 21/BPJS opsional per tenant. IoT: alert real-time + jadwal
+  penyiraman lokal dengan override.
 - QR di level rak, bukan per batch.
 - Istilah **kumbung** (bukan “kebun”); modul **Manajemen Baglog** (bukan
   “Stok Baglog”).
@@ -104,7 +112,7 @@ Formatter angka ada di `tenancy/static/tenancy/app.js` (`window.Angka`).
 
 ```bash
 python -m pytest                                # tes core (pytest.ini: testpaths=core)
-DJANGO_FAST_HASHER=1 python manage.py test      # 114 tes Django, 15–25 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 119 tes Django, 15–25 detik
 python manage.py test                           # tanpa hasher cepat, ~287 detik
 python manage.py makemigrations && python manage.py migrate
 python manage.py seed_catalog                   # katalog fitur & paket (idempoten)
@@ -118,3 +126,6 @@ python manage.py seed_catalog                   # katalog fitur & paket (idempot
 - Verifikasi email wajib atau cukup approval admin.
 - Konkurensi, antrean tugas (Celery/Redis), dan hosting bersama.
 - PostgreSQL: kapan migrasi dari SQLite.
+- Platform iOS, strategi token aplikasi native, cakupan layar native.
+- Daftar model mesin absensi, parameter PPh 21/BPJS, satuan borongan, batas
+  kasbon, kanal alert IoT, dan batas penyiraman.

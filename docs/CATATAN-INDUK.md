@@ -5,7 +5,8 @@ teknis. Status pengujian dan rencana dekat ada di [STATUS.md](STATUS.md);
 standar UI di [ATURAN-UI-GLOBAL.md](ATURAN-UI-GLOBAL.md) dan
 [KOMPONEN-UI.md](KOMPONEN-UI.md); desain biaya rinci di
 [DESAIN-BIAYA-PRODUKSI.md](DESAIN-BIAYA-PRODUKSI.md); checklist uji konsol
-platform di [UJI-MANUAL-ADMIN-PLATFORM.md](UJI-MANUAL-ADMIN-PLATFORM.md).
+platform di [UJI-MANUAL-ADMIN-PLATFORM.md](UJI-MANUAL-ADMIN-PLATFORM.md);
+integrasi perangkat di [INTEGRASI-PERANGKAT.md](INTEGRASI-PERANGKAT.md).
 
 ## 0. Cara memakai dokumen
 
@@ -34,18 +35,38 @@ pada HPP per lot dan pelacakan baglog dari mixing sampai kumbung, bukan ERP
 umum. Jenis jamur awal: Tiram Putih, Tiram Coklat, Jamur Kuping. Model bisnis:
 klien mendaftar, admin platform menyetujui, lalu memakai server bersama.
 
-Ditunda sampai tahap utama selesai: absensi fingerprint, payroll, akuntansi
-umum, aplikasi native, dan analitik ad-hoc.
+### Keputusan UI mobile
+
+**[KEPUTUSAN] UI mobile memakai aplikasi Android native (Kotlin)**, bukan PWA.
+Web server-rendered tetap menjadi UI untuk desktop, admin tenant, dan platform.
+Aplikasi native memakai REST API `/api/...` (token + `X-Tenant-ID`), sehingga
+kelengkapan dan kestabilan API menjadi prasyarat. Pengembangan masuk Fase 8
+ROADMAP; iOS belum diputuskan.
+
+### Keputusan perangkat, absensi, dan payroll
+
+**[KEPUTUSAN]** Perangkat absensi memakai skema **BYOD**: tenant membeli dan
+merawat mesin, platform menyediakan daftar model yang didukung dan dukungan
+integrasi. Pekerja terdiri dari **harian dan borongan**, dengan **kasbon**.
+Payroll menghitung **PPh 21/BPJS** hanya bila tenant mengaktifkannya; fitur itu
+dapat dimatikan per tenant. IoT memakai alert real-time dan jadwal penyiraman
+lokal yang dapat di-override dari cloud. Arsitektur, batas data pribadi, dan
+kriteria pilot ada di [INTEGRASI-PERANGKAT.md](INTEGRASI-PERANGKAT.md).
+
+Ditunda sampai tahap utama selesai: akuntansi umum, analitik ad-hoc, dan
+aplikasi iOS. Absensi/payroll masuk Fase 5 ROADMAP, aplikasi Android native
+Fase 8, dan IoT kumbung Fase 9.
 
 ## 2. Stack dan struktur
 
 - **Backend:** Django 5.2.x (`requirements.txt`: `>=5.2,<6.0`), Django REST
-  Framework untuk API Android.
+  Framework untuk API aplikasi Android native (Kotlin).
 - **Frontend:** Django Templates, AlpineJS, TailwindCSS, HTMX, cleave-zen.
   Formatter angka ada di `tenancy/static/tenancy/app.js` (`window.Angka`).
 - **Database:** SQLite default; MariaDB/MySQL opsional lewat `DB_ENGINE`.
   PostgreSQL belum dipakai.
-- **Berkas tambahan:** `openpyxl` (impor Excel), `qrcode` (QR rak).
+- **Berkas tambahan:** `openpyxl` (impor/ekspor Excel), `qrcode` (QR rak),
+  `weasyprint` (PDF server-side; butuh Pango di sistem).
 
 ```text
 config/            settings.py (env, DB, cache), urls.py
@@ -307,16 +328,18 @@ Superadmin tetap bisa membuka Django Admin lewat menu.
 | M5 panen/penjualan/laporan | sebagian; laporan PDF/Excel belum |
 | M5b portal & pesanan | sebagian |
 | M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
-| M7 UI/PWA/QR | sebagian |
-| M8–M10 | belum (PostgreSQL, IoT, pilot) |
+| M5c kepegawaian, absensi, payroll | belum; desain & keputusan tercatat |
+| M7 aplikasi Android native & QR | belum; API baru sebagian |
+| M8 IoT kumbung | belum; desain tercatat |
+| M9–M10 PostgreSQL, pilot | belum |
 
 Rincian dan bukti ada di STATUS.md; urutan langkah ada di ROADMAP.md.
 
 ## 11. Pekerjaan berikutnya dan keputusan terbuka
 
-Urutan yang disarankan: push + PR + branch protection → audit isolasi tenant
-per view (sudah jalan) → PostgreSQL + backup + monitoring → selesaikan alur
-pembelian dan laporan HPP.
+Urutan yang disarankan: selesaikan HPP/laporan → PostgreSQL + backup +
+monitoring → kepegawaian/absensi/payroll → portal → bibit → Android native →
+IoT → peluncuran. Push + PR + branch protection tetap langkah rilis.
 
 Keamanan yang sudah aktif (2026-12-01):
 
@@ -334,6 +357,13 @@ Belum diputuskan:
   ditutup).
 - Row-Level Security PostgreSQL sebagai lapisan kedua isolasi.
 - Login berbasis email (sekarang `username` diisi email).
+- Platform iOS: menyusul atau Android saja.
+- Strategi token aplikasi native: login ulang tiap 30 hari atau refresh token.
+- Cakupan layar native: staf lapangan (rak/produksi) dulu atau termasuk penjualan.
+- Daftar model mesin absensi, parameter PPh 21/BPJS, satuan borongan, dan
+  batas kasbon (rincian di INTEGRASI-PERANGKAT.md).
+- Kanal alert IoT, batas durasi penyiraman, dan siapa yang berwenang
+  mengubah jadwal.
 - Verifikasi email wajib atau cukup approval admin (saran: approval dulu).
 - Konkurensi/antrean tugas (Celery/Redis) dan hosting server bersama.
 - IoT kumbung (ESP32 → MQTT → TimescaleDB) sebagai layanan terpisah.

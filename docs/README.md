@@ -9,6 +9,7 @@ historis; riwayat perubahan cukup lewat Git.
 | [ROADMAP.md](ROADMAP.md) | Urutan fase dari keadaan sekarang sampai pilot | Saat prioritas berubah |
 | [CATATAN-INDUK.md](CATATAN-INDUK.md) | Aturan, keputusan, domain, tenancy, peta URL | Saat ada keputusan/aturan baru |
 | [DESAIN-BIAYA-PRODUKSI.md](DESAIN-BIAYA-PRODUKSI.md) | Desain biaya per fase dan overhead | Saat aturan biaya berubah |
+| [INTEGRASI-PERANGKAT.md](INTEGRASI-PERANGKAT.md) | Absensi BYOD, payroll, dan IoT kumbung | Saat keputusan/desain perangkat berubah |
 | [ATURAN-UI-GLOBAL.md](ATURAN-UI-GLOBAL.md) | Standar modal, toast, angka, warna, aksesibilitas | Saat standar UI berubah |
 | [KOMPONEN-UI.md](KOMPONEN-UI.md) | Katalog kelas dan komponen | Saat komponen baru ditambahkan |
 | [UJI-MANUAL-ADMIN-PLATFORM.md](UJI-MANUAL-ADMIN-PLATFORM.md) | Checklist uji konsol admin platform | Sebelum rilis/pilot |
