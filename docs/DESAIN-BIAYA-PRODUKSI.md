@@ -84,9 +84,9 @@ Label yang dipakai mengikuti `CATATAN-INDUK.md`:
 | Logging | Bahan plastik/bahan logging + snapshot `lot.machine_overhead` dari mixing | Overhead mesin logging tidak dikapitalisasi; snapshot bisa tertinggal saat biaya mixing berubah |
 | Sterilisasi | Input manual `cost_per_baglog`; `MachineUsage` sterilisasi tidak masuk HPP | Biaya tidak dipecah menjadi bahan/overhead mesin; pemakaian mesin tidak dikapitalisasi |
 | Inokulasi | Input manual `support_materials_total`; `MachineUsage` tidak masuk HPP | Bahan penunjang tidak berbasis pemakaian stok; overhead mesin tidak dikapitalisasi |
-| Overhead produksi | Pool bulanan dialokasikan ke lot `MIXED` berdasarkan `qty_in` | Basis qty belum final; alokasi belum memakai qty logging aktual |
+| Overhead produksi | Pool final bulanan dialokasikan ke Logging berdasarkan qty aktual; HPP menambahkan porsi lewat Logging sumber | Tarif provisional dan true-up/late cost belum ada |
 | Harvest | `Harvest.hpp_per_kg` memakai `lot.unit_cost` | Biaya logging tidak ikut ke `lot.unit_cost`, sehingga HPP panen bisa kurang |
-| Late cost | `MachineUsageAdjustment` dan true-up overhead sudah ada sebagian | `BaglogLogging` tidak ikut diperbarui; lot `final` masih bisa berubah; belum ada penyesuaian terpadu untuk sterilisasi sebagian |
+| Late cost | `MachineUsageAdjustment` ada; tutup bulan overhead sudah ada | True-up/penyesuaian terpadu dan late cost lot belum ada |
 | Format Rupiah | Preset `rupiah` 0 desimal; `rp` satu-satunya formatter uang | Tampilan lama 2 desimal sudah dibersihkan pada Fase 8 |
 
 ---
@@ -749,36 +749,49 @@ Overhead Produksi per baglog
 
 - Dasar qty: `qty_in` baglog logging (bukan `qty_out`), supaya reject ikut
   menanggung overhead dan HPP unit tetap dibagi `qty_out`.
-- Alokasi dilakukan sekali di Logging, lalu dibawa maju lewat `unit_cost`.
+- Alokasi dilakukan sekali di Logging dan disimpan sebagai snapshot
+  `ProductionOverheadAllocation`. Porsi yang terbawa ke lot dihitung dari
+  Logging sumber Sterilisasi/Inokulasi saat laporan dibaca; snapshot
+  `InoculationAllocation` tidak diubah.
 - Tidak dialokasikan ulang di Sterilisasi/Inokulasi untuk menghindari double
   counting.
 
 ### 11.3 Provisional dan final
 
-1. **Provisional** — pakai tarif final bulan sebelumnya. Bulan pertama yang
-   belum punya tarif final memakai **0** dan diberi label belum ada tarif
-   overhead; tidak ada backfill historis.
-2. **Final** — saat tutup bulan, hitung pool aktual dan tarif final.
-3. **True-up** — selisih diterapkan ke lot.
-4. Jika lot masih di stok, nilai disesuaikan.
+1. **Sebelum tutup** — HPP memakai snapshot biaya Inokulasi tanpa overhead
+   produksi (overhead 0). Tarif final bulan sebelumnya sebagai provisional
+   **belum diimplementasikan**; tidak ada backfill historis.
+2. **Final** — tutup bulan menghitung pool aktual dan tarif final, lalu
+   menyimpan snapshot alokasi per Logging.
+3. **True-up** — selisih diterapkan lewat ledger penyesuaian; **belum
+   diimplementasikan**.
+4. Jika lot masih di stok, nilai disesuaikan saat true-up nanti.
 5. Jika lot sudah dipindahkan ke kumbung (fruiting) atau terjual, selisih
    masuk kebijakan late cost. Baglog di kumbung **bukan** penjualan; jangan
    menganggapnya otomatis sebagai unit terjual saat true-up.
 6. Tutup bulan hanya owner; tidak ada reopen pada v1; koreksi dilakukan pada
-   bulan berikutnya. Ini masih rencana, belum diimplementasikan.
+   bulan berikutnya.
 
-### 11.4 Implementasi input draft (2026-12-01)
+### 11.4 Implementasi input draft dan tutup bulan (2026-12-01)
 
 - `ProductionOverheadPeriod` menyimpan satu periode per tenant dan bulan
-  (selalu tanggal 1), berstatus `draft` atau `final`.
+  (selalu tanggal 1), berstatus `draft` atau `final`, serta snapshot
+  `baglog_count`, `total_cost`, dan `rate_per_baglog` saat final.
 - `ProductionOverheadItem` menyimpan kategori, keterangan, jumlah, dan
   pencatat. Kategori: sewa, listrik/air/internet, penyusutan, tenaga kerja
   produksi, administrasi, lain-lain.
+- `ProductionOverheadAllocation` menyimpan snapshot satu Logging: qty,
+  tarif, dan nominal. Residu pembulatan ditempatkan deterministik pada
+  Logging terakhir sehingga jumlah alokasi sama dengan pool.
 - Halaman `/production/overhead/` menampilkan metrik, filter bulan, tabel
-  item, serta modal tambah/ubah/hapus. Hanya owner/admin dan fitur
-  `production-overhead`.
-- Item draft boleh diubah; periode `final` sudah ditolak di model dan layanan.
-  Tombol tutup bulan, alokasi ke lot, dan true-up **belum ada** pada irisan ini.
+  item, pratinjau tutup bulan, serta modal tambah/ubah/hapus. Hanya
+  owner/admin dan fitur `production-overhead`; tombol tutup bulan hanya
+  owner.
+- Tutup bulan memerlukan minimal satu item dan satu Logging, menolak bulan
+  tanpa Logging, lalu mengunci item dan Logging bulan itu. Tidak ada reopen
+  pada v1.
+- Laporan HPP menambahkan porsi overhead final lewat Logging sumber. True-up
+  dan late cost **belum ada** pada irisan ini.
 - Listrik mesin tidak diinput di sini karena sudah masuk overhead mesin pada
   run produksi; input listrik di halaman ini hanya listrik non-mesin.
 
@@ -931,8 +944,9 @@ Jika 600 baglog sudah dijual:
 ### 13.4 Mekanisme yang sudah ada
 
 - `MachineUsageAdjustment` untuk selisih tagihan energi.
-- `close_overhead_month()` untuk true-up overhead produksi.
-- `Lot.cost_status` untuk status provisional/final.
+- `close_overhead_month()` untuk menutup pool overhead produksi dan
+  menyimpan alokasi per Logging; true-up belum ada.
+- `Lot.cost_status` untuk status provisional/final (belum dipakai penuh).
 
 Kekurangan sebelum Fase 7 (sudah diperbaiki):
 - `BaglogLogging` snapshot bisa tertinggal setelah biaya mixing berubah.
@@ -1051,14 +1065,16 @@ Tampilan memakai filter `rupiah`. Tidak ada formatter lokal.
 - Rute `/reports/hpp/` menampilkan HPP per lot untuk satu bulan, dengan
   filter `?month=YYYY-MM`, rekap 12 bulan, tombol cetak, PDF server-side, dan
   Excel. PDF dan Excel memakai data yang sama dengan halaman.
-- Sumber angka adalah snapshot `InoculationAllocation`: biaya sumber
-  Sterilisasi, bibit, bahan pendukung, overhead mesin, total HPP, HPP per
-  baglog baik, dan memo reject. Harga material saat laporan dibuka tidak
-  dipakai untuk menghitung ulang.
+- Sumber angka adalah snapshot `InoculationAllocation` ditambah porsi
+  `ProductionOverheadAllocation` dari Logging sumber: biaya sumber
+  Sterilisasi, bibit, bahan pendukung, overhead mesin, overhead produksi,
+  total HPP, HPP per baglog baik, dan memo reject. Harga material saat
+  laporan dibuka tidak dipakai untuk menghitung ulang.
 - Akses hanya owner/admin/manager dan memerlukan fitur `hpp-report`.
-- Cakupan ini **belum** memasukkan pool Overhead Produksi bulanan, tenaga
-  kerja, penyusutan, atau late cost. HPP yang tampil adalah HPP per lot yang
-  sudah tersimpan, bukan HPP final tutup bulan.
+- Cakupan ini memasukkan porsi **Overhead Produksi final** yang terserap
+  lewat Logging sumber. Tenaga kerja manual dan late cost belum termasuk.
+- Overhead dibebankan ke lot saat Logging sumbernya dipakai; pool yang belum
+  terpakai di Sterilisasi/Inokulasi belum muncul sebagai HPP lot.
 - Laporan tidak mengubah data produksi maupun stok.
 
 ---
@@ -1258,19 +1274,20 @@ Seluruh model dan view berada di satu aplikasi `tenancy`:
   `tenancy/domain/sterilization_runs.py`, `tenancy/domain/inoculation_runs.py` —
   alur batch.
 - `tenancy/services.py` — layanan bersama (fitur, cache).
-- Model `CostAdjustment`, `Harvest`, `MachineUsage`, dan `OverheadPool` yang
-  disebut di atas **belum ada**; itu target rancangan.
+- Model `CostAdjustment`, `Harvest`, dan `MachineUsage` yang disebut di atas
+  **belum ada**; itu target rancangan. Pool overhead produksi memakai
+  `ProductionOverheadPeriod`/`ProductionOverheadAllocation`.
 
 ## 21. Status implementasi
 
 | Bagian | Status |
 |---|---|
 | Desain aturan bisnis | sebagian berjalan, sebagian target |
-| Perubahan model/migrasi | sebagian; migrasi terakhir `0042` |
-| Perubahan layanan | sebagian (core costing, sterilisasi, inokulasi + overhead mesin) |
+| Perubahan model/migrasi | sebagian; migrasi terakhir `0046` |
+| Perubahan layanan | sebagian (core costing, sterilisasi, inokulasi + overhead mesin, tutup overhead) |
 | Perubahan UI | sebagian; form penyesuaian biaya belum dibuat |
 | Tes | ada untuk rumus inti; lihat STATUS.md |
-| Model late cost, panen, overhead pool | belum ada |
+| Model late cost/panen dan true-up | belum ada |
 
 Jangan menandai bagian mana pun "selesai" tanpa perubahan kode dan tes yang
 benar-benar dijalankan.

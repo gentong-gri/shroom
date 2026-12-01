@@ -5,7 +5,7 @@
 <div class="mb-6">
   <p class="text-xs text-fg-subtle">Produksi / Laporan</p>
   <h1 class="mt-1 text-2xl font-bold tracking-tight">Laporan HPP</h1>
-  <p class="mt-1 text-sm text-fg-muted">Rekap snapshot HPP per lot Inokulasi dan rata-rata tertimbang per bulan.</p>
+  <p class="mt-1 text-sm text-fg-muted">Rekap snapshot HPP per lot Inokulasi, alokasi overhead produksi final, dan rata-rata tertimbang per bulan.</p>
 </div>
 
 <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -105,7 +105,7 @@
   >
     <div class="mb-3">
       <h3 class="text-sm font-bold">HPP per lot — {{ month_label }}</h3>
-      <p class="mt-1 text-xs text-fg-muted">Biaya sumber, bibit, bahan pendukung, dan overhead mesin sesuai snapshot saat Inokulasi.</p>
+      <p class="mt-1 text-xs text-fg-muted">Biaya sumber, bibit, bahan pendukung, overhead mesin, dan overhead produksi final sesuai snapshot saat Inokulasi dan tutup bulan.</p>
     </div>
     {% include 'tenancy/reports/_hpp_table.html' %}
   </div>

@@ -219,9 +219,10 @@ Prinsip biaya **[KEPUTUSAN]**:
 15. Overhead produksi diinput sebagai item draft per bulan. Kategori yang
     tersedia: sewa, listrik/air/internet, penyusutan, tenaga kerja produksi,
     administrasi, dan lain-lain. Listrik mesin tidak boleh dimasukkan lagi
-    karena sudah dihitung pada run produksi. Periode berstatus `final`
-    mengunci tambah/ubah/hapus; tutup bulan dan alokasi ke lot belum aktif
-    pada irisan ini.
+    karena sudah dihitung pada run produksi. Tutup bulan dilakukan owner,
+    memerlukan minimal satu item dan satu Logging, lalu membagi pool ke qty
+    Logging. Periode `final` mengunci item dan Logging bulan itu; tidak ada
+    reopen pada v1. True-up/late cost belum diimplementasikan.
 
 ### Contoh angka emas
 
@@ -266,9 +267,11 @@ menetapkan standar.
   (`filter_materials_for_production`).
 - Mesin punya tarif standar per baglog, pemakaian, penyusutan, dan
   rekonsiliasi tagihan energi bulanan.
-- Overhead umum diinput sebagai draft bulanan; penutupan bulan, alokasi ke
-  lot, dan `hpp.true_up` belum diimplementasikan. Keputusan: tutup bulan
-  hanya owner, tidak ada reopen pada v1, koreksi dilakukan bulan berikutnya.
+- Overhead umum diinput sebagai draft bulanan. Tutup bulan (owner) membagi
+  pool ke qty Logging dan menyimpan snapshot `ProductionOverheadAllocation`;
+  laporan HPP menambahkan porsi overhead lewat Logging sumber. `hpp.true_up`
+  belum diimplementasikan. Keputusan: tidak ada reopen pada v1, koreksi
+  dilakukan bulan berikutnya.
 
 ## 6. Format angka
 
@@ -342,6 +345,7 @@ overhead.
 | Pelanggan | `/customers/` | anggota tenant |
 | Produksi baglog | `/production/baglog/{mixing,logging,sterilization,inoculation}/` | sesuai fitur |
 | Overhead produksi | `/production/overhead/` | owner/admin, fitur `production-overhead` |
+| Tutup bulan overhead | `/production/overhead/close/` | owner, POST, fitur `production-overhead` |
 | Stok/inkubasi/kumbung | `/production/baglog/{stock,incubation,kumbung}/` | sesuai fitur |
 | Penjualan baglog | `/production/baglog/sales/` | sesuai fitur |
 | Laporan HPP | `/reports/hpp/`, `/reports/hpp/pdf/`, `/reports/hpp/excel/` | owner/admin/manager, fitur `hpp-report` |
@@ -368,7 +372,7 @@ Superadmin tetap bisa membuka Django Admin lewat menu.
 | M1–M2 alur lot & layar produksi | selesai |
 | M3 bahan/resep/overhead | selesai, divalidasi dogfooding |
 | M4 bibit F0/F1/F2 | backend + UI selesai |
-| M5 panen/penjualan/laporan | sebagian; laporan HPP dan input draft overhead selesai, tutup bulan belum |
+| M5 panen/penjualan/laporan | sebagian; laporan HPP, input draft overhead, dan tutup bulan overhead selesai; true-up belum |
 | M5b portal & pesanan | sebagian |
 | M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
 | M5c kepegawaian, absensi, payroll | belum; desain & keputusan tercatat |
