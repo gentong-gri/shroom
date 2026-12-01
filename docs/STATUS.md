@@ -22,7 +22,8 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 - Git: repo diinisialisasi 2026-12-01, commit baseline `09b8a41`.
   `cookies.txt`, `.env`, `*.sqlite3`, `.venv`, dan `node_modules` ter-ignore.
 - **Belum ada CI**: `.github/workflows/` tidak ada.
-- **Belum ada remote**: perubahannya masih berupa cabang lokal.
+- Remote: `origin` → `github.com/gentong-gri/shroom`. Cabang kerja 2 commit
+  di depan `origin/master` dan belum di-push.
 
 ## Status milestone
 

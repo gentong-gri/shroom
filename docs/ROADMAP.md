@@ -20,7 +20,7 @@ working tree bersih di cabang.
 
 - Workflow CI: `pytest` + `manage.py test` dengan `DJANGO_FAST_HASHER=1`.
 - Cek migrasi tertinggal (`makemigrations --check`).
-- Remote GitHub + aturan PR (sekarang repo lokal tanpa remote).
+- Remote GitHub sudah ada; aktifkan branch protection dan aturan PR.
 
 **Kriteria keluar:** setiap PR menjalankan tes otomatis; merge hanya saat hijau.
 
