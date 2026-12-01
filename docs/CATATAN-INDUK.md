@@ -186,17 +186,46 @@ Prinsip biaya **[KEPUTUSAN]**:
 2. Nilai kerugian reject hanya MEMO; sudah termasuk di HPP unit selamat.
 3. Biaya dibawa maju per unit dari fase ke fase.
 4. Beberapa lot dalam satu run sterilisasi dirata-ratakan tertimbang per run.
-5. Tiga lapisan: bahan langsung (aktual), overhead mesin (tarif standar,
-   dikoreksi terhadap tagihan), overhead umum bulanan (sewa, penyusutan,
-   listrik non-mesin, upah rutin).
+5. Tiga lapisan: bahan langsung (aktual), overhead mesin (daya/throughput
+   mesin + tarif energi; kWh per mesin terhitung karena hanya ada satu meter),
+   overhead umum bulanan (sewa, penyusutan, listrik non-mesin, upah rutin).
 6. Overhead umum: HPP sementara memakai tarif bulan lalu, final saat tutup
    bulan.
 7. Setelah inokulasi: `biaya keluar / baglog hidup`.
 8. Semua uang `Decimal`.
+9. Mixing punya dua mode: **resep** (estimasi baglog dari bahan acuan, qty
+   non-acuan dikunci) dan **manual** (tanpa resep, estimasi baglog wajib
+   diisi operator).
+10. Overhead mixer/press hanya dari mesin yang dipilih operator; tanpa mesin
+    terpilih, overhead 0. Jumlah baglog dan throughput mesin adalah variabel;
+    operator tidak memasukkan durasi.
+11. Bahan bakar steamer dicatat sebagai material `energy` dan masuk
+    `material_cost` run Sterilisasi, bukan overhead mesin.
+12. Pada Logging, bahan baku fase Logging dapat ditandai
+    `follows_baglog_count` dengan faktor `quantity_per_baglog`. Jumlahnya
+    dihitung server dari Jumlah Baglog Aktual, bukan dari nama bahan; cincin,
+    tali, atau bahan baku lain memakai aturan yang sama. Faktor per baglog
+    menangani satuan berbeda (mis. 1 cincin/baglog atau 0,25 m tali/baglog).
+13. Satu bahan boleh memiliki lebih dari satu fase produksi
+    (`production_phases`). Contoh: Majun adalah bahan pendukung yang dipakai
+    di Inokulasi dan Logging. Logging menerima bahan baku dan bahan pendukung
+    yang terdaftar pada fase Logging; aturan `follows_baglog_count` tetap
+    hanya berlaku untuk bahan baku.
+14. Overhead mesin Inokulasi hanya dari mesin kategori `inoculation` yang
+    dipilih operator. Tarif energi yang berlaku pada tanggal proses dipakai;
+    overhead dibagi proporsional menurut baglog yang diproses, bukan baglog
+    baik. Tanpa mesin terpilih, overhead 0. Bahan pendukung tetap dibagi
+    menurut baglog baik.
+15. Overhead produksi diinput sebagai item draft per bulan. Kategori yang
+    tersedia: sewa, listrik/air/internet, penyusutan, tenaga kerja produksi,
+    administrasi, dan lain-lain. Listrik mesin tidak boleh dimasukkan lagi
+    karena sudah dihitung pada run produksi. Periode berstatus `final`
+    mengunci tambah/ubah/hapus; tutup bulan dan alokasi ke lot belum aktif
+    pada irisan ini.
 
 ### Contoh angka emas
 
-Angka ini dipakai di tes (`core/test_*.py`, `tenancy/tests.py`).
+Angka ini dipakai di tes (`core/test_*.py`, `tenancy/tests/`).
 
 | Kasus | Hitungan | Hasil |
 |---|---|---|
@@ -204,7 +233,10 @@ Angka ini dipakai di tes (`core/test_*.py`, `tenancy/tests.py`).
 | Sterilisasi run 2 | 400 dari A (@500) + 600 dari B (@550), biaya 300 | (400×800 + 600×850)/1000 = **830** |
 | Sterilisasi + reject | 600 @500 + 300, reject 10 | 480.000 / 590 = **813,56**; memo 8.000 |
 | Inokulasi | 1000 @850, 20 botol F2 @8000, reject 20 | 1.010.000 / 980 = **1.030,61**; memo 20.200 |
+| Inokulasi + mesin | 1000 @850, 10 bibit @8000, penunjang 40.000, mesin 200, reject 20 | 970.200 / 980 = **990** |
 | Inokulasi per jenis | 1000 @850; TP 600 (12 botol, reject 6), JK 400 (8 botol), penunjang 40.000 sebanding | TP **1.060,61**; JK **1.050** |
+| Mesin listrik | 1 HP, efisiensi 85%, 500 baglog/jam, 500 baglog, Rp1.500/kWh | 0,877647 kWh; **Rp1.316,4706**; **Rp2,6329/baglog** |
+| Mesin BBM | 1,2 L/jam, 500 baglog/jam, 1.000 baglog, Rp6.800/L | 2,4 L; **Rp16.320**; **Rp16,32/baglog** |
 | Biaya F1 → F2 | F1 Rp4.000, 1 botol F1 menjadi 50–60 F2 | **80**–**66,67** per botol |
 | Overhead umum | 3.000.000/10.000 vs 3.200.000/8.000 | sementara **300**, final **400**; HPP 1000 → **1.100** |
 | Mixing | bahan 450.000 + mesin 13.500, 1000 baglog | **463,50**; reject 50 tanpa mesin → **473,68** |
@@ -225,15 +257,18 @@ menetapkan standar.
   edit angka saldo.
 - Uang dijumlahkan di Python dengan `Decimal`, bukan `Sum` database.
 - Impor Excel stok awal memakai klasifikasi bahan dan fase produksi tenant.
+  Template menyediakan dua kolom fase agar satu bahan dapat masuk ke dua fase.
 
 ### Bibit, mesin, dan overhead
 
 - Bibit F0/F1/F2 punya lot dan pergerakan sendiri; inokulasi memakai FIFO.
   Klasifikasi bahan menentukan mana yang boleh dipakai di fase mana
-  (`materials_for_phase`).
+  (`filter_materials_for_production`).
 - Mesin punya tarif standar per baglog, pemakaian, penyusutan, dan
   rekonsiliasi tagihan energi bulanan.
-- Overhead umum ditutup per bulan; `hpp.true_up` menyimpan koreksi final.
+- Overhead umum diinput sebagai draft bulanan; penutupan bulan, alokasi ke
+  lot, dan `hpp.true_up` belum diimplementasikan. Keputusan: tutup bulan
+  hanya owner, tidak ada reopen pada v1, koreksi dilakukan bulan berikutnya.
 
 ## 6. Format angka
 
@@ -242,7 +277,7 @@ menetapkan standar.
   (cleave-zen dari CDN). Satu parser Python: `core/angka.py`.
 - Input memakai `AngkaInput`/`data-angka`; preset menentukan desimal dan
   batas. Jangan membuat formatter per halaman.
-- Tes emas format angka ada di `tenancy/tests.py`.
+- Tes emas format angka ada di `tenancy/tests/test_ui.py`.
 
 ## 7. UI global
 
@@ -297,7 +332,7 @@ overhead.
 | Katalog paket | `/platform/plans/` | superadmin |
 | Katalog fitur | `/platform/features/` | superadmin |
 | Django Admin | `/django-admin/` | staff/superuser |
-| Pengaturan produksi | `/settings/production-setup/` | admin tenant |
+| Pengaturan produksi | `/settings/production-setup/` | admin tenant (wizard 4 langkah) |
 | Varietas | `/settings/varieties/` | admin tenant |
 | Produksi bibit | `/settings/seed-production/` | admin tenant |
 | Pengguna | `/settings/users/` | admin tenant |
@@ -306,13 +341,21 @@ overhead.
 | Pembelian | `/stock/materials/purchases/` | anggota tenant |
 | Pelanggan | `/customers/` | anggota tenant |
 | Produksi baglog | `/production/baglog/{mixing,logging,sterilization,inoculation}/` | sesuai fitur |
+| Overhead produksi | `/production/overhead/` | owner/admin, fitur `production-overhead` |
 | Stok/inkubasi/kumbung | `/production/baglog/{stock,incubation,kumbung}/` | sesuai fitur |
 | Penjualan baglog | `/production/baglog/sales/` | sesuai fitur |
+| Laporan HPP | `/reports/hpp/`, `/reports/hpp/pdf/`, `/reports/hpp/excel/` | owner/admin/manager, fitur `hpp-report` |
 | API | `/api/` | token |
 
 URL lama yang muncul di dokumen sebelumnya (`/dashboard/`, `/login/`,
 `/multi-tenant/platform-admin/`, `/multi-tenant/subscription/`,
 `/settings/recipes/`, `/purchases/`) **tidak dipakai**; jangan menyalinnya.
+
+Penyiapan produksi memakai wizard empat langkah yang disimpan per langkah dan
+boleh dilewati. Dashboard menampilkan checklist kemajuan; tidak ada redirect
+paksa ke wizard. Penyelesaian mensyaratkan sumber bibit dan minimal satu jenis
+jamur aktif. Halaman `/settings/varieties/` tetap berdiri sendiri untuk
+mengelola jenis jamur.
 
 Superadmin yang login tanpa tenant diarahkan ke `/platform/tenants/`.
 Superadmin tetap bisa membuka Django Admin lewat menu.
@@ -325,7 +368,7 @@ Superadmin tetap bisa membuka Django Admin lewat menu.
 | M1–M2 alur lot & layar produksi | selesai |
 | M3 bahan/resep/overhead | selesai, divalidasi dogfooding |
 | M4 bibit F0/F1/F2 | backend + UI selesai |
-| M5 panen/penjualan/laporan | sebagian; laporan PDF/Excel belum |
+| M5 panen/penjualan/laporan | sebagian; laporan HPP dan input draft overhead selesai, tutup bulan belum |
 | M5b portal & pesanan | sebagian |
 | M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
 | M5c kepegawaian, absensi, payroll | belum; desain & keputusan tercatat |

@@ -84,7 +84,7 @@ def customer_list(request):
 
     active_links = TenantCustomer.objects.filter(tenant=tenant, is_active=True)
     customer_page = paginate(links, request)
-    return render(request, "tenancy/customer_list.html", {
+    return render(request, "tenancy/customers/list.html", {
         "page_title": "Customer", "breadcrumbs": ["Customer"],
         "customer_links": customer_page.object_list, "page_obj": customer_page,
         "search_query": query, "role_filter": role_filter,

@@ -577,7 +577,7 @@ document.addEventListener('alpine:init',()=>{
         if(recipe)this.recipeBaseLines=recipe.lines.map(line=>({materialId:String(line.material_id),quantity:String(line.quantity)}));
         this.$nextTick(()=>this.totalCost());
       }else if(this.loggingMode){
-        this.$nextTick(()=>this.updateLoggingCostPreview());
+        this.$nextTick(()=>{this.syncLoggingBaglogCount();this.totalCost()});
       }else if(this.sterilizationMode){
         this.$nextTick(()=>this.totalCost());
       }
@@ -599,6 +599,34 @@ document.addEventListener('alpine:init',()=>{
       return this.materials.filter(item=>!selected.includes(String(item.id))||String(item.id)===String(row.materialId));
     },
     unitFor(row){return this.materials.find(item=>String(item.id)===String(row.materialId))?.unit_code||''},
+    autoBaglogMaterial(row){
+      return this.materials.find(item=>String(item.id)===String(row.materialId)&&item.follows_baglog_count);
+    },
+    loggingQuantityLocked(row){return this.loggingMode&&Boolean(this.autoBaglogMaterial(row))},
+    syncLoggingBaglogCount(){
+      if(!this.loggingMode)return;
+      const root=this.$root.closest('#logging-batch-modal');
+      const raw=root?.querySelector('[name="baglog_count"]')?.value||'';
+      const parsed=window.Angka.parse(raw);
+      const count=parsed!==null&&/^\d+$/.test(parsed)?BigInt(parsed):null;
+      this.rows.forEach((row,index)=>{
+        const material=this.autoBaglogMaterial(row);
+        if(!material)return;
+        let quantity='';
+        if(count!==null){
+          const factor=this.toScaledInteger(material.quantity_per_baglog||'1',4);
+          if(factor>0n){
+            const scaled=count*factor;
+            const whole=scaled/10000n;
+            const fraction=(scaled%10000n).toString().padStart(4,'0').replace(/0+$/,'');
+            quantity=fraction?`${whole}.${fraction}`:whole.toString();
+          }
+        }
+        row.quantity=quantity;
+        const input=root?.querySelector(`[name="material_qty_${index+1}"]`);
+        if(input)input.value=quantity;
+      });
+    },
     rowCost(row){
       const material=this.materials.find(item=>String(item.id)===String(row.materialId));
       return material?window.Angka.multiplyRounded(row.quantity,material.unit_cost):0n;
@@ -617,24 +645,30 @@ document.addEventListener('alpine:init',()=>{
       return total;
     },
     formatRupiah(value){return window.Angka.formatRupiah(value)},
-    updateCostSummary(root,{previous=0n,materials=0n,machine=0n,total=null,quantity=0n,quantityLabel='baglog',goodLabel='baglog'}={}){
+    updateCostSummary(root,{previous=0n,materials=0n,support=0n,machine=0n,total=null,quantity=0n,quantityLabel='baglog',goodLabel='baglog'}={}){
       if(!root)return;
-      const totalCost=total??(previous+materials+(machine??0n));
+      const totalCost=total??(previous+materials+support+(machine??0n));
       const display=value=>this.formatRupiah(window.Angka.roundScaled(value,4));
       root.querySelector('[data-cost-summary-value="previous"]')?.replaceChildren(display(previous));
       root.querySelector('[data-cost-summary-value="materials"]')?.replaceChildren(display(materials));
+      root.querySelector('[data-cost-summary-value="support"]')?.replaceChildren(display(support));
       if(machine!==null)root.querySelector('[data-cost-summary-value="machine"]')?.replaceChildren(display(machine));
       root.querySelector('[data-cost-summary-value="total"]')?.replaceChildren(display(totalCost));
       const hpp=quantity>0n?(totalCost+quantity/2n)/quantity:null;
       root.querySelector('[data-cost-summary-value="hpp"]')?.replaceChildren(hpp===null?'—':`${display(hpp)} / ${goodLabel}`);
       root.querySelector('[data-cost-summary-value="formula"]')?.replaceChildren(hpp===null?'Lengkapi data proses untuk menghitung HPP.':`${display(totalCost)} total ÷ ${quantity.toString()} ${quantityLabel}`);
     },
+    selectedMachineRate(root){
+      const inputs=[...root.querySelectorAll('[name="machine_ids"]')];
+      if(inputs.length)return inputs.filter(input=>input.checked).reduce((sum,input)=>sum+this.toScaledInteger(input.dataset.machineCostPerBaglog||'0',4),0n);
+      return this.toScaledInteger(root.querySelector('[data-machine-cost-per-baglog]')?.dataset.machineCostPerBaglog||'0',4);
+    },
     updateBatchCostPreview(materialCost){
       const recipe=this.selectedRecipe();
       const baglogCount=this.estimatedBaglogCount(recipe);
-      const machineRate=this.toScaledInteger(this.$root.closest('#mixing-batch-modal')?.querySelector('[data-machine-cost-per-baglog]')?.dataset.machineCostPerBaglog||'0',4);
-      const machineCost=baglogCount>0n?(machineRate*baglogCount+5000n)/10000n:0n;
       const root=this.$root.closest('#mixing-batch-modal');
+      const machineRate=this.selectedMachineRate(root);
+      const machineCost=baglogCount>0n?(machineRate*baglogCount+5000n)/10000n:0n;
       this.updateCostSummary(root,{materials:materialCost*10000n,machine:machineCost*10000n,quantity:baglogCount,quantityLabel:'baglog estimasi'});
     },
     selectedRecipe(){return this.recipes.find(item=>String(item.id)===String(this.$root.closest('#mixing-batch-modal')?.querySelector('[name="recipe_version_id"]')?.value))},
@@ -675,10 +709,15 @@ document.addEventListener('alpine:init',()=>{
       const countInputs=[...root.querySelectorAll('[data-inoculation-field="count"]')];
       const sourceCounts=countInputs.map(input=>this.toScaledInteger(input.value||'0',0));
       const totalInputCount=sourceCounts.reduce((sum,count)=>sum+count,0n);
+      const machineCosts=JSON.parse(root.querySelector('#inoculation-machine-costs')?.textContent||'{}');
+      const selectedMachine=root.querySelector('[name="machine"]')?.value||'';
+      const machineCostPerBaglog=this.toScaledInteger(machineCosts[selectedMachine]||'0',4);
+      const totalMachineCost=machineCostPerBaglog*totalInputCount;
       let lastSourceIndex=-1;
       sourceCounts.forEach((count,index)=>{if(count>0n)lastSourceIndex=index;});
       const sourceTotalCostScaled4=(sourceTotalCost+5000n)/10000n;
       let sourceCostAssigned=0n;
+      let machineCostAssigned=0n;
       for(const [inputIndex,input] of countInputs.entries()){
         const varietyId=input.dataset.varietyId;
         const count=this.toScaledInteger(input.value||'0',0);
@@ -693,7 +732,11 @@ document.addEventListener('alpine:init',()=>{
           ?(inputIndex===lastSourceIndex?sourceTotalCostScaled4-sourceCostAssigned:(sourceTotalCostScaled4*count+totalInputCount/2n)/totalInputCount)
           :0n;
         sourceCostAssigned+=sourceCost;
-        if(count>0n)allocations.push({varietyId,count,reject,good,seedCost,sourceCost});
+        const machineCost=count>0n&&totalInputCount>0n
+          ?(inputIndex===lastSourceIndex?totalMachineCost-machineCostAssigned:(totalMachineCost*count+totalInputCount/2n)/totalInputCount)
+          :0n;
+        machineCostAssigned+=machineCost;
+        if(count>0n)allocations.push({varietyId,count,reject,good,seedCost,sourceCost,machineCost});
       }
       const totalGood=allocations.reduce((sum,item)=>sum+item.good,0n);
       let sharedAssigned=0n;
@@ -703,7 +746,7 @@ document.addEventListener('alpine:init',()=>{
           shared=index===allocations.length-1?sharedMaterialCostScaled-sharedAssigned:(sharedMaterialCostScaled*item.good+totalGood/2n)/totalGood;
           sharedAssigned+=shared;
         }
-        const allocationCost=item.sourceCost+item.seedCost+shared;
+        const allocationCost=item.sourceCost+item.seedCost+shared+item.machineCost;
         totalCost+=allocationCost;
         totalSeedCost+=item.seedCost;
         totalSourceCost+=item.sourceCost;
@@ -715,13 +758,14 @@ document.addEventListener('alpine:init',()=>{
         }
       });
       root.querySelector('[data-inoculation-shared-material-cost]')?.replaceChildren(this.formatRupiah(window.Angka.roundScaled(sharedMaterialCostScaled,4)));
+      root.querySelector('[data-inoculation-machine-cost]')?.replaceChildren(this.formatRupiah(window.Angka.roundScaled(totalMachineCost,4)));
       const totalCostRounded=window.Angka.roundScaled(totalCost,4);
       root.querySelector('[data-inoculation-source-total-cost]')?.replaceChildren(this.formatRupiah(window.Angka.roundScaled(totalSourceCost,4)));
       root.querySelector('[data-inoculation-seed-total-cost]')?.replaceChildren(this.formatRupiah(window.Angka.roundScaled(totalSeedCost,4)));
       root.querySelector('[data-inoculation-total-cost]')?.replaceChildren(this.formatRupiah(totalCostRounded));
       root.querySelector('[data-inoculation-cost-per-baglog]')?.replaceChildren(totalGood>0n?`${this.formatRupiah(window.Angka.roundScaled((totalCost+totalGood/2n)/totalGood,4))} / baglog baik`:'—');
       root.querySelector('[data-inoculation-cost-formula]')?.replaceChildren(totalGood>0n?`${this.formatRupiah(totalCostRounded)} total ÷ ${totalGood.toString()} baglog baik`:'Isi alokasi baglog dan bibit untuk menghitung HPP.');
-      this.updateCostSummary(root,{previous:totalSourceCost,materials:totalSeedCost+sharedMaterialCostScaled,machine:null,total:totalCost,quantity:totalGood,quantityLabel:'baglog baik',goodLabel:'baglog baik'});
+      this.updateCostSummary(root,{previous:totalSourceCost,materials:totalSeedCost,support:sharedMaterialCostScaled,machine:totalMachineCost,total:totalCost,quantity:totalGood,quantityLabel:'baglog baik',goodLabel:'baglog baik'});
     },
     updateInoculationPresetScale(){
       const root=this.$root.closest('#inoculation-modal');
@@ -770,7 +814,7 @@ document.addEventListener('alpine:init',()=>{
       if(!root)return;
       const materialCost=this.materialCost();
       const count=this.toScaledInteger(root.querySelector('[name="baglog_count"]')?.value||'0',0);
-      const machineRate=this.toScaledInteger(root.dataset.loggingMachineCostPerBaglog||'0',4);
+      const machineRate=this.selectedMachineRate(root);
       const machineCost=count>0n?(machineRate*count+5000n)/10000n:0n;
       const batchId=root.querySelector('[name="mixing_batch_id"]')?.value||'';
       let sourceCosts={};
@@ -801,7 +845,10 @@ document.addEventListener('alpine:init',()=>{
       return negative?-valueScaled:valueScaled;
     },
     estimatedBaglogCount(recipe=this.selectedRecipe()){
-      if(!recipe)return 0n;
+      if(!recipe){
+        const input=this.$root.closest('#mixing-batch-modal')?.querySelector('[name="estimated_baglog_count"]');
+        return this.toScaledInteger(input?.value||'0',0);
+      }
       const reference=recipe.lines.find(line=>String(line.material_id)===String(recipe.reference_material_id));
       const selected=this.rows.find(row=>String(row.materialId)===String(recipe.reference_material_id));
       if(!reference||!selected)return 0n;
@@ -810,6 +857,12 @@ document.addEventListener('alpine:init',()=>{
       if(quantity<=0n||base<=0n)return 0n;
       const estimate=(BigInt(recipe.standard_baglog_count)*quantity+base/2n)/base;
       return estimate>0n?estimate:1n;
+    },
+    quantityLocked(row){
+      if(!this.batchMode||!this.recipeApplied)return false;
+      const recipe=this.selectedRecipe();
+      if(!recipe)return false;
+      return String(row.materialId)!==String(recipe.reference_material_id);
     },
     recalculate(row,value){
       if(!row)return;
@@ -868,7 +921,10 @@ document.addEventListener('alpine:init',()=>{
         const duplicates=this.rows.filter(item=>item!==row&&String(item.materialId)===String(row.materialId));
         if(duplicates.length)row.materialId='';
       }
-      if(this.loggingMode||this.sterilizationMode)this.totalCost();
+      if(this.loggingMode){
+        this.syncLoggingBaglogCount();
+        this.totalCost();
+      }else if(this.sterilizationMode)this.totalCost();
     }
   }));
 });

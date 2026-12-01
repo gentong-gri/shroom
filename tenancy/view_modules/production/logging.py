@@ -6,12 +6,12 @@ from django.contrib.auth.decorators import login_required
 from django.http import HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.utils import timezone
-from ...logging_forms import BaglogLoggingForm
-from ...models import MachineEnergyRate, Membership, BaglogLogging, MixingBatch, ProductionMachine
-from core.machine_costing import estimate_machine_cost
+from ...forms.logging import BaglogLoggingForm
+from ...domain.machine_costs import machine_cost_preview
+from ...models import Membership, BaglogLogging, MixingBatch, ProductionMachine
 from ...services import feature_enabled
-from ...material_filters import logging_materials
-from ...logging_batches import create_baglog_logging
+from ...domain.material_filters import logging_materials
+from ...domain.logging_batches import create_baglog_logging
 from ..access import tenant_required
 
 
@@ -53,6 +53,7 @@ def logging_home(request):
                     mixing_batch_id=form.cleaned_data["mixing_batch"].pk,
                     baglog_count=form.cleaned_data["baglog_count"],
                     material_lines=form.material_lines,
+                    machine_ids=request.POST.getlist("machine_ids"),
                 )
             except ValueError as error:
                 existing_record = BaglogLogging.objects.filter(
@@ -92,6 +93,8 @@ def logging_home(request):
                 if hasattr(material, "balance") and material.balance.on_hand > 0
                 else material.unit_price
             ),
+            "follows_baglog_count": material.follows_baglog_count,
+            "quantity_per_baglog": str(material.quantity_per_baglog),
         }
         for material in materials
     ]
@@ -118,35 +121,41 @@ def logging_home(request):
         str(batch.pk): str(batch.total_cost / Decimal(batch.estimated_baglog_count))
         for batch in available_batches
     }
+    selected_machine_ids = set(request.POST.getlist("machine_ids")) if request.method == "POST" else set()
+    press_machines = []
     logging_machine_costs = []
     for machine in ProductionMachine.objects.filter(
         tenant=tenant, is_active=True, category=ProductionMachine.Category.BAGLOG_PRESS,
-    ):
-        rate = MachineEnergyRate.objects.filter(
-            tenant=tenant, energy_type=machine.energy_type, effective_from__lte=timezone.localdate(),
-        ).order_by("-effective_from", "-id").first()
-        if rate:
-            estimate = estimate_machine_cost(
-                standard_consumption=machine.standard_consumption,
-                basis_baglogs=machine.basis_baglogs,
-                baglog_quantity=1,
-                rate_per_unit=rate.rate_per_unit,
-            )
-            logging_machine_costs.append(estimate["total_cost"])
+    ).order_by("name", "id"):
+        preview = machine_cost_preview(
+            tenant=tenant, machine=machine,
+            process_date=timezone.localdate(), baglog_quantity=1,
+        )
+        machine_cost = None
+        if preview:
+            machine_cost = preview["total_cost"]
+            logging_machine_costs.append(machine_cost)
+        press_machines.append({
+            "machine": machine,
+            "cost_per_baglog": machine_cost,
+            "checked": str(machine.pk) in selected_machine_ids,
+        })
     logging_machine_cost_per_baglog = sum(logging_machine_costs, Decimal("0"))
-    return render(request, "tenancy/logging_home.html", {
+    return render(request, "tenancy/production/logging.html", {
         "page_title": "Logging",
         "breadcrumbs": ["Produksi", "Produksi Baglog", "Logging"],
         "form": form,
         "modal_open": modal_open,
         "can_record_logging": can_record_logging,
         "material_picker_options": material_picker_options,
+        "auto_baglog_materials": [material.name for material in materials if material.follows_baglog_count],
         "initial_picker_rows": initial_rows,
         "available_batches": available_batches,
         "show_logging_form": can_record_logging and (bool(available_batches) or modal_open),
         "batch_picker_data": batch_picker_data,
         "logging_source_costs": logging_source_costs,
         "logging_machine_cost_per_baglog": logging_machine_cost_per_baglog,
+        "press_machines": press_machines,
         "logging_records": logging_records,
         "total_baglogs": total_baglogs,
         "average_cost": average_cost,

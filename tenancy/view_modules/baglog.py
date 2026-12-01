@@ -14,9 +14,9 @@ from .access import tenant_required
 @login_required
 @tenant_required
 def baglog_stock(request):
-    from ..baglog_racks import baglog_readiness, baglog_stock_rows, move_baglog_to_rack
+    from ..domain.baglog_racks import baglog_readiness, baglog_stock_rows, move_baglog_to_rack
     from ..models import BaglogRack
-    from ..rack_forms import BaglogLocationForm, BaglogMoveForm, BaglogRackEntryFormSet
+    from ..forms.rack import BaglogLocationForm, BaglogMoveForm, BaglogRackEntryFormSet
 
     tenant = request.tenant
     if not feature_enabled(tenant, "baglog-stock"):
@@ -233,7 +233,7 @@ def baglog_stock(request):
         "orders": "Penjualan Baglog",
         "summary": "Manajemen Baglog",
     }
-    return render(request, "tenancy/baglog_stock.html", {
+    return render(request, "tenancy/baglog/stock.html", {
         "page_title": section_titles[section], "breadcrumbs": ["Produksi", "Manajemen Baglog", section_titles[section]],
         "active_baglog_section": section,
         "stock_groups": groups,
@@ -280,8 +280,8 @@ def baglog_stock(request):
 @tenant_required
 def baglog_rack_detail(request, token):
     from django.urls import reverse
-    from ..baglog_racks import rack_stock_rows, transfer_baglog_to_kumbung
-    from ..rack_forms import BaglogMoveToKumbungForm
+    from ..domain.baglog_racks import rack_stock_rows, transfer_baglog_to_kumbung
+    from ..forms.rack import BaglogMoveToKumbungForm
     from ..qr_codes import rack_qr_data_uri
 
     if not feature_enabled(request.tenant, "baglog-stock"):
@@ -321,7 +321,7 @@ def baglog_rack_detail(request, token):
     stock_total = sum(row["quantity"] for row in rows)
     has_kumbung_destination = move_form.fields["target_rack"].queryset.exists()
     rack_url = request.build_absolute_uri(reverse("baglog-rack-detail", args=[rack.qr_token]))
-    return render(request, "tenancy/baglog_rack_detail.html", {
+    return render(request, "tenancy/baglog/rack_detail.html", {
         "page_title": f"Rak {rack.code or rack.name}", "breadcrumbs": ["Produksi", "Manajemen Baglog", rack.code or rack.name],
         "rack": rack, "stock_rows": rows, "stock_total": stock_total,
         "rack_remaining_capacity": max(rack.capacity - stock_total, 0) if rack.capacity is not None else None,

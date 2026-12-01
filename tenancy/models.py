@@ -1,10 +1,11 @@
 import re
 import unicodedata
 import uuid
+from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.utils import timezone
 
@@ -55,6 +56,12 @@ class Tenant(models.Model):
         PURCHASED = "purchased", "Membeli dari pemasok"
         BOTH = "both", "Produksi sendiri dan membeli"
 
+    class SetupStep(models.IntegerChoices):
+        SEED_SOURCING = 1, "Sumber bibit"
+        VARIETIES = 2, "Jenis jamur"
+        MATERIALS = 3, "Bahan produksi"
+        SUMMARY = 4, "Ringkasan"
+
     name = models.CharField(max_length=120)
     slug = models.SlugField(max_length=50, unique=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING, db_index=True)
@@ -62,6 +69,7 @@ class Tenant(models.Model):
     phone = models.CharField(max_length=30, blank=True)
     address = models.TextField(blank=True)
     seed_sourcing = models.CharField(max_length=12, choices=SeedSourcing.choices, blank=True, default="")
+    production_setup_step = models.PositiveSmallIntegerField(choices=SetupStep.choices, default=SetupStep.SEED_SOURCING)
     production_setup_completed_at = models.DateTimeField(null=True, blank=True)
     email_verified_at = models.DateTimeField(null=True, blank=True)
     review_note = models.TextField(blank=True)
@@ -338,6 +346,7 @@ class Material(models.Model):
         RAW = "raw", "Bahan baku"
         PACKAGING = "packaging", "Kemasan"
         SUPPORT = "support", "Bahan pendukung"
+        ENERGY = "energy", "Energi/bahan bakar"
         OTHER = "other", "Lainnya"
 
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="materials")
@@ -345,8 +354,23 @@ class Material(models.Model):
     kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.RAW)
     unit = models.ForeignKey(UnitOfMeasure, on_delete=models.PROTECT, related_name="materials")
     material_use = models.ForeignKey(MaterialUse, null=True, blank=True, on_delete=models.PROTECT, related_name="materials")
-    production_phase = models.ForeignKey(MaterialPhase, null=True, blank=True, on_delete=models.PROTECT, related_name="materials")
+    production_phases = models.ManyToManyField(
+        MaterialPhase, blank=True, related_name="materials",
+        verbose_name="Fase produksi",
+        help_text="Boleh lebih dari satu fase. Contoh: Majun dipakai di Inokulasi dan Logging.",
+    )
     seed_variety = models.ForeignKey(Variety, null=True, blank=True, on_delete=models.PROTECT, related_name="seed_materials")
+    follows_baglog_count = models.BooleanField(
+        default=False,
+        verbose_name="Jumlah mengikuti baglog aktual",
+        help_text="Hitung pemakaian bahan ini otomatis dari Jumlah Baglog Aktual pada Logging.",
+    )
+    quantity_per_baglog = models.DecimalField(
+        max_digits=15, decimal_places=4, default=1,
+        validators=[MinValueValidator(Decimal("0.0001"))],
+        verbose_name="Jumlah per baglog",
+        help_text="Faktor pemakaian per baglog. Contoh: 1 untuk cincin, 0,005 kg untuk majun, atau 0,25 meter untuk tali.",
+    )
     minimum_stock = models.DecimalField(max_digits=15, decimal_places=4, default=0, validators=[MinValueValidator(0)])
     unit_price = models.DecimalField(max_digits=19, decimal_places=4, default=0, validators=[MinValueValidator(0)])
     is_active = models.BooleanField(default=True)
@@ -367,19 +391,47 @@ class Material(models.Model):
     def save(self, *args, **kwargs):
         if self.material_use_id and self.material_use.tenant_id != self.tenant_id:
             raise ValueError("Klasifikasi penggunaan bahan harus dimiliki tenant yang sama.")
-        if self.production_phase_id and self.production_phase.tenant_id != self.tenant_id:
+        if self.seed_variety_id and self.seed_variety.tenant_id != self.tenant_id:
+            raise ValueError("Jenis jamur bibit harus dimiliki tenant yang sama.")
+        super().save(*args, **kwargs)
+
+    def validate_phase_rules(self, phases=None):
+        """Validasi aturan yang bergantung pada daftar fase material.
+
+        Relasi banyak-ke-banyak tidak dapat dibaca sebelum material disimpan,
+        jadi form, impor, dan layanan wajib memanggil metode ini setelah fase
+        ditetapkan. Jangan menaruh aturan ini di save() agar tidak memakai
+        daftar fase lama saat fase sedang diganti.
+        """
+        phases = list(phases if phases is not None else self.production_phases.all())
+        if any(phase.tenant_id != self.tenant_id for phase in phases):
             raise ValueError("Fase produksi bahan harus dimiliki tenant yang sama.")
-        if self.seed_variety_id:
-            if self.seed_variety.tenant_id != self.tenant_id:
-                raise ValueError("Jenis jamur bibit harus dimiliki tenant yang sama.")
+        codes = {phase.code for phase in phases}
+        if bool(self.material_use_id) != bool(codes):
+            raise ValueError("Penggunaan dan fase produksi bahan harus diisi bersama atau dikosongkan bersama.")
+        if self.seed_variety_id and (
+            self.kind != self.Kind.RAW or not self.material_use_id
+            or self.material_use.code not in (MaterialUse.Kind.BAGLOG, MaterialUse.Kind.BOTH)
+            or MaterialPhase.Code.INOCULATION not in codes
+        ):
+            raise ValueError("Jenis jamur hanya dapat ditetapkan pada bahan baku bibit fase Inokulasi.")
+        if self.follows_baglog_count:
             if (
                 self.kind != self.Kind.RAW or not self.material_use_id
                 or self.material_use.code not in (MaterialUse.Kind.BAGLOG, MaterialUse.Kind.BOTH)
-                or not self.production_phase_id
-                or self.production_phase.code != MaterialPhase.Code.INOCULATION
+                or MaterialPhase.Code.LOGGING not in codes
             ):
-                raise ValueError("Jenis jamur hanya dapat ditetapkan pada bahan baku bibit fase Inokulasi.")
-        super().save(*args, **kwargs)
+                raise ValueError("Aturan jumlah per baglog hanya berlaku untuk bahan baku fase Logging.")
+            if self.quantity_per_baglog is None or Decimal(self.quantity_per_baglog) < Decimal("0.0001"):
+                raise ValueError("Jumlah per baglog harus minimal 0,0001.")
+
+    @property
+    def production_phase_codes(self):
+        return {phase.code for phase in self.production_phases.all()}
+
+    @property
+    def production_phase_ids(self):
+        return {phase.pk for phase in self.production_phases.all()}
 
     @property
     def quantity(self):
@@ -489,7 +541,7 @@ class MixingBatch(models.Model):
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="mixing_batches")
     batch_number = models.CharField(max_length=32, blank=True, editable=False)
     process_date = models.DateField(default=timezone.localdate)
-    recipe_version = models.ForeignKey(MixingRecipeVersion, on_delete=models.PROTECT, related_name="mixing_batches")
+    recipe_version = models.ForeignKey(MixingRecipeVersion, null=True, blank=True, on_delete=models.PROTECT, related_name="mixing_batches")
     estimated_baglog_count = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     material_cost = models.DecimalField(max_digits=19, decimal_places=4, default=0)
     machine_overhead = models.DecimalField(max_digits=19, decimal_places=4, default=0)
@@ -506,7 +558,7 @@ class MixingBatch(models.Model):
 
     @transaction.atomic
     def save(self, *args, **kwargs):
-        if self.recipe_version.recipe.tenant_id != self.tenant_id:
+        if self.recipe_version_id and self.recipe_version.recipe.tenant_id != self.tenant_id:
             raise ValueError("Resep batch Mixing harus berasal dari tenant yang sama.")
         if not self.batch_number:
             self.batch_number = _next_daily_process_number(
@@ -585,7 +637,7 @@ class InoculationPresetLine(models.Model):
         if self.version_id:
             self.version = InoculationPresetVersion.objects.select_related("preset").get(pk=self.version_id)
         if self.material_id:
-            self.material = Material.objects.select_related("material_use", "production_phase").get(pk=self.material_id)
+            self.material = Material.objects.select_related("material_use").get(pk=self.material_id)
         material = self.material
         tenant_id = self.version.preset.tenant_id
         if material.tenant_id != tenant_id or not material.is_active:
@@ -594,7 +646,7 @@ class InoculationPresetLine(models.Model):
             raise ValueError("Preset Inokulasi hanya boleh memakai bahan pendukung.")
         if not material.material_use_id or material.material_use.tenant_id != tenant_id or material.material_use.code not in (MaterialUse.Kind.BAGLOG, MaterialUse.Kind.BOTH):
             raise ValueError("Penggunaan bahan preset harus Baglog atau Keduanya.")
-        if not material.production_phase_id or material.production_phase.tenant_id != tenant_id or material.production_phase.code != MaterialPhase.Code.INOCULATION:
+        if not material.production_phases.filter(tenant_id=tenant_id, code=MaterialPhase.Code.INOCULATION).exists():
             raise ValueError("Fase bahan preset harus Inokulasi.")
         super().save(*args, **kwargs)
 
@@ -675,6 +727,7 @@ class ProductionMachine(models.Model):
         MIXER = "mixer", "Mixer"
         STEAMER = "steamer", "Steamer"
         BAGLOG_PRESS = "baglog_press", "Press Baglog"
+        INOCULATION = "inoculation", "Inokulasi"
         AUTOCLAVE = "autoclave", "Autoclave"
         SPRAYER = "sprayer", "Sprayer"
 
@@ -683,6 +736,23 @@ class ProductionMachine(models.Model):
     category = models.CharField(max_length=20, choices=Category.choices)
     energy_type = models.CharField(max_length=16, choices=MachineEnergyRate.EnergyType.choices, null=True, blank=True)
     motor_power = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True, validators=[MinValueValidator(0)])
+    motor_power_hp = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True, validators=[MinValueValidator(0)])
+    motor_efficiency_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("85.00"), null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.01")), MaxValueValidator(Decimal("100"))],
+    )
+    throughput_baglogs_per_hour = models.DecimalField(
+        max_digits=15, decimal_places=4, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.0001"))],
+    )
+    fuel_rate_liters_per_hour = models.DecimalField(
+        max_digits=12, decimal_places=4, null=True, blank=True,
+        validators=[MinValueValidator(0)],
+    )
+    load_factor = models.DecimalField(
+        max_digits=5, decimal_places=4, default=Decimal("1.0000"),
+        validators=[MinValueValidator(Decimal("0.0001")), MaxValueValidator(Decimal("1"))],
+    )
     energy_unit = models.CharField(max_length=8, blank=True)
     standard_consumption = models.DecimalField(max_digits=15, decimal_places=6, null=True, blank=True, validators=[MinValueValidator(0)])
     basis_baglogs = models.PositiveIntegerField(default=100, null=True, blank=True, validators=[MinValueValidator(1)])
@@ -709,6 +779,16 @@ class ProductionMachine(models.Model):
             raise ValidationError({"residual_value": "Nilai residu tidak boleh melebihi harga perolehan."})
         if self.acquisition_year and self.acquisition_year > timezone.localdate().year:
             raise ValidationError({"acquisition_year": "Tahun perolehan tidak boleh di masa depan."})
+        if self.motor_power_hp is not None and self.motor_power_hp < 0:
+            raise ValidationError({"motor_power_hp": "Daya motor tidak boleh negatif."})
+        if self.motor_efficiency_percent is not None and not (Decimal("0") < self.motor_efficiency_percent <= Decimal("100")):
+            raise ValidationError({"motor_efficiency_percent": "Efisiensi motor harus lebih dari 0 dan maksimal 100%."})
+        if self.throughput_baglogs_per_hour is not None and self.throughput_baglogs_per_hour <= 0:
+            raise ValidationError({"throughput_baglogs_per_hour": "Throughput harus lebih besar dari nol."})
+        if self.fuel_rate_liters_per_hour is not None and self.fuel_rate_liters_per_hour < 0:
+            raise ValidationError({"fuel_rate_liters_per_hour": "Laju BBM tidak boleh negatif."})
+        if self.load_factor is not None and not (Decimal("0") < self.load_factor <= Decimal("1")):
+            raise ValidationError({"load_factor": "Faktor beban harus lebih dari 0 dan maksimal 1."})
 
     def save(self, *args, **kwargs):
         if self.energy_type == MachineEnergyRate.EnergyType.ELECTRICITY:
@@ -840,11 +920,13 @@ class InoculationRun(models.Model):
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="inoculation_runs")
     run_number = models.CharField(max_length=32, blank=True, editable=False)
     source_run = models.ForeignKey(SterilizationRun, on_delete=models.PROTECT, related_name="inoculation_runs")
+    machine = models.ForeignKey(ProductionMachine, null=True, blank=True, on_delete=models.PROTECT, related_name="inoculation_runs")
     process_date = models.DateField(default=timezone.localdate)
     baglog_count = models.PositiveIntegerField()
     reject_count = models.PositiveIntegerField(default=0)
     good_count = models.PositiveIntegerField()
     shared_material_cost = models.DecimalField(max_digits=19, decimal_places=4, default=0)
+    machine_overhead = models.DecimalField(max_digits=19, decimal_places=4, default=0)
     total_cost = models.DecimalField(max_digits=19, decimal_places=4, default=0)
     reject_memo = models.DecimalField(max_digits=19, decimal_places=4, default=0)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="inoculation_runs_created")
@@ -866,6 +948,11 @@ class InoculationRun(models.Model):
             raise ValueError("Run Inokulasi yang sudah selesai tidak dapat diedit.")
         if self.source_run.tenant_id != self.tenant_id:
             raise ValueError("Lot Sterilisasi sumber harus berasal dari tenant yang sama.")
+        if self.machine_id:
+            if self.machine.tenant_id != self.tenant_id:
+                raise ValueError("Mesin Inokulasi harus berasal dari tenant yang sama.")
+            if self.machine.category != ProductionMachine.Category.INOCULATION:
+                raise ValueError("Mesin yang dipilih bukan mesin Inokulasi.")
         if self.good_count != self.baglog_count - self.reject_count or self.good_count <= 0:
             raise ValueError("Jumlah baglog baik Inokulasi tidak sesuai.")
         if not self.run_number:
@@ -924,6 +1011,7 @@ class InoculationAllocation(models.Model):
     seed_cost = models.DecimalField(max_digits=19, decimal_places=4)
     source_cost = models.DecimalField(max_digits=19, decimal_places=4)
     shared_material_cost = models.DecimalField(max_digits=19, decimal_places=4)
+    machine_overhead = models.DecimalField(max_digits=19, decimal_places=4, default=0)
     total_cost = models.DecimalField(max_digits=19, decimal_places=4)
     reject_memo = models.DecimalField(max_digits=19, decimal_places=4)
     cost_per_baglog = models.DecimalField(max_digits=19, decimal_places=4)
@@ -946,13 +1034,12 @@ class InoculationAllocation(models.Model):
             raise ValueError("Jenis jamur dan bahan bibit harus berasal dari tenant yang sama.")
         if self.good_count != self.baglog_count - self.reject_count or self.good_count <= 0:
             raise ValueError("Jumlah baglog baik pada alokasi Inokulasi tidak sesuai.")
-        seed = Material.objects.select_related("material_use", "production_phase").get(pk=self.seed_material_id)
+        seed = Material.objects.select_related("material_use").get(pk=self.seed_material_id)
         if (
             not seed.is_active or seed.kind != Material.Kind.RAW
             or not seed.material_use_id or seed.material_use.tenant_id != self.run.tenant_id
             or seed.material_use.code not in (MaterialUse.Kind.BAGLOG, MaterialUse.Kind.BOTH)
-            or not seed.production_phase_id or seed.production_phase.tenant_id != self.run.tenant_id
-            or seed.production_phase.code != MaterialPhase.Code.INOCULATION
+            or not seed.production_phases.filter(tenant_id=self.run.tenant_id, code=MaterialPhase.Code.INOCULATION).exists()
             or (seed.seed_variety_id and seed.seed_variety_id != self.variety_id)
         ):
             raise ValueError("Bahan bibit harus aktif, sesuai fase Inokulasi, dan dipetakan untuk jenis jamur pada tenant yang sama.")
@@ -1235,7 +1322,7 @@ class BaglogReservation(models.Model):
             raise ValueError("Pesanan, lot, dan rak harus berasal dari tenant yang sama.")
         if allocation.variety_id != self.order_line.variety_id or rack.location.kind != BaglogLocation.Kind.KUMBUNG:
             raise ValueError("Reservasi harus memakai lot dengan jenis yang diminta pada rak Kumbung.")
-        from .baglog_racks import baglog_readiness
+        from .domain.baglog_racks import baglog_readiness
         if baglog_readiness(allocation)["readiness_status"] != "ready":
             raise ValueError("Hanya baglog yang diperkirakan siap di Kumbung dapat dicadangkan.")
         physical = sum(BaglogRackStockMovement.objects.filter(
@@ -1382,13 +1469,12 @@ class InoculationRunMaterial(models.Model):
             raise ValueError("Snapshot bahan run Inokulasi tidak dapat diedit.")
         if self.material.tenant_id != self.run.tenant_id:
             raise ValueError("Bahan pendukung harus berasal dari tenant yang sama.")
-        material = Material.objects.select_related("material_use", "production_phase").get(pk=self.material_id)
+        material = Material.objects.select_related("material_use").get(pk=self.material_id)
         if (
             not material.is_active or material.kind != Material.Kind.SUPPORT
             or not material.material_use_id or material.material_use.tenant_id != self.run.tenant_id
             or material.material_use.code not in (MaterialUse.Kind.BAGLOG, MaterialUse.Kind.BOTH)
-            or not material.production_phase_id or material.production_phase.tenant_id != self.run.tenant_id
-            or material.production_phase.code != MaterialPhase.Code.INOCULATION
+            or not material.production_phases.filter(tenant_id=self.run.tenant_id, code=MaterialPhase.Code.INOCULATION).exists()
         ):
             raise ValueError("Bahan pendukung harus aktif dan sesuai fase Inokulasi tenant ini.")
         super().save(*args, **kwargs)
@@ -1481,4 +1567,85 @@ class MaterialPurchaseLine(models.Model):
     def delete(self, *args, **kwargs):
         if self.purchase.status == MaterialPurchase.Status.RECEIVED:
             raise ValueError("Baris pembelian yang sudah diterima tidak dapat dihapus.")
+        return super().delete(*args, **kwargs)
+
+
+class ProductionOverheadPeriod(models.Model):
+    """Wadah biaya overhead produksi untuk satu bulan.
+
+    Periode dibuat otomatis saat item pertama disimpan. Status ``final``
+    disiapkan untuk alur tutup bulan; selama masih ``draft`` item boleh diubah.
+    """
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draf"
+        FINAL = "final", "Final"
+
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="production_overhead_periods")
+    period = models.DateField(help_text="Selalu tanggal 1 bulan terkait.")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="production_overhead_periods_created")
+    finalized_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="production_overhead_periods_finalized")
+    finalized_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-period"]
+        constraints = [models.UniqueConstraint(fields=["tenant", "period"], name="uniq_tenant_overhead_period")]
+        indexes = [models.Index(fields=["tenant", "status", "period"])]
+
+    def __str__(self):
+        return f"Overhead {self.period:%m/%Y} — {self.get_status_display()}"
+
+    def save(self, *args, **kwargs):
+        if self.period and self.period.day != 1:
+            self.period = self.period.replace(day=1)
+        super().save(*args, **kwargs)
+
+
+class ProductionOverheadItem(models.Model):
+    """Satu baris biaya overhead produksi pada bulan tertentu."""
+
+    class Category(models.TextChoices):
+        RENT = "rent", "Sewa"
+        UTILITIES = "utilities", "Listrik, air & internet"
+        DEPRECIATION = "depreciation", "Penyusutan"
+        LABOR = "labor", "Tenaga kerja produksi"
+        ADMIN = "admin", "Administrasi"
+        OTHER = "other", "Lain-lain"
+
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="production_overhead_items")
+    period = models.ForeignKey(ProductionOverheadPeriod, on_delete=models.CASCADE, related_name="items")
+    category = models.CharField(max_length=20, choices=Category.choices)
+    description = models.CharField(max_length=180)
+    amount = models.DecimalField(max_digits=19, decimal_places=4, validators=[MinValueValidator(Decimal("0.01"))])
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="production_overhead_items_created")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["category", "id"]
+        indexes = [models.Index(fields=["tenant", "period"])]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="overhead_item_amount_positive"),
+        ]
+
+    def __str__(self):
+        return f"{self.get_category_display()} — {self.amount}"
+
+    def save(self, *args, **kwargs):
+        if self.period.tenant_id != self.tenant_id:
+            raise ValueError("Periode overhead harus berasal dari tenant yang sama.")
+        if self.period.status == ProductionOverheadPeriod.Status.FINAL:
+            raise ValueError("Overhead pada periode final tidak dapat diubah.")
+        if self.pk:
+            previous = ProductionOverheadItem.objects.select_related("period").get(pk=self.pk)
+            if previous.period.status == ProductionOverheadPeriod.Status.FINAL:
+                raise ValueError("Overhead pada periode final tidak dapat diubah.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.period.status == ProductionOverheadPeriod.Status.FINAL:
+            raise ValueError("Overhead pada periode final tidak dapat dihapus.")
         return super().delete(*args, **kwargs)

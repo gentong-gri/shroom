@@ -226,21 +226,13 @@ rm -f /tmp/opencode/manual-platform.sqlite3
 ## 11. Padanan tes otomatis
 
 Seluruh skenario pada checklist ini juga dijalankan otomatis lewat Django test
-client di `tenancy/tests.py`:
+client di paket `tenancy/tests/`:
 
 ```bash
-python manage.py test produksi.test_functional_platform_admin
+python manage.py test tenancy.tests
 ```
 
-| Tes otomatis | Cakupan checklist |
-|---|---|
-| `test_checklist_1_akses_dan_menu` | 1.1–1.5 |
-| `test_checklist_2_dan_3_ringkasan_dan_transisi_status` | 2 dan 3 |
-| `test_checklist_4_efek_status_terhadap_login_tenant` | 4.1–4.7 |
-| `test_checklist_5_keamanan_aksi` | 5.1–5.4 |
-| `test_checklist_6_pagination` | 6 |
-| `test_checklist_7_konsol_langganan` | 7.1–7.14 |
-| `test_checklist_8_kasus_tepi` | 8 |
-
-Hasil terakhir: **7/7 tes OK**. Uji manual di browser tetap berguna untuk
-memeriksa tampilan, warna badge, dan dialog konfirmasi secara visual.
+Tes platform, isolasi tenant, dan alur status tersebar di
+`tenancy/tests/test_regressions.py` serta modul per domain. Uji manual di
+browser tetap berguna untuk memeriksa tampilan, warna badge, dan dialog
+konfirmasi secara visual.

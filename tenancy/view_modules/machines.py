@@ -2,13 +2,13 @@
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.http import HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.utils import timezone
-from ..machine_forms import MachineCostCalculatorForm, MachineEnergyRateForm, ProductionMachineForm
+from ..forms.machine import MachineCostCalculatorForm, MachineEnergyRateForm, ProductionMachineForm
+from ..domain.machine_costs import machine_cost_preview
 from ..models import MachineEnergyRate, Membership, ProductionMachine
-from core.machine_costing import estimate_machine_cost
 from .access import tenant_required
 
 
@@ -36,9 +36,17 @@ def machine_costing(request):
             machine_form = ProductionMachineForm(request.POST, tenant=tenant)
             open_modal = "machine-modal"
             if machine_form.is_valid():
-                machine = machine_form.save(commit=False)
-                machine.tenant = tenant
-                machine.save()
+                with transaction.atomic():
+                    if machine_form.cleaned_data.get("rate_per_unit") is not None:
+                        MachineEnergyRate.objects.create(
+                            tenant=tenant,
+                            energy_type=machine_form.cleaned_data["energy_type"],
+                            rate_per_unit=machine_form.cleaned_data["rate_per_unit"],
+                            effective_from=machine_form.cleaned_data["effective_from"],
+                        )
+                    machine = machine_form.save(commit=False)
+                    machine.tenant = tenant
+                    machine.save()
                 messages.success(request, f"Mesin {machine.name} berhasil disimpan.")
                 return redirect("machine-costing")
         elif action == "save_rate":
@@ -60,27 +68,20 @@ def machine_costing(request):
             if calculator_form.is_valid():
                 machine = calculator_form.cleaned_data["machine"]
                 baglog_quantity = calculator_form.cleaned_data["baglog_quantity"]
-                rate = MachineEnergyRate.objects.filter(
-                    tenant=tenant, energy_type=machine.energy_type,
-                    effective_from__lte=timezone.localdate(),
-                ).order_by("-effective_from", "-id").first()
-                if rate is None:
-                    calculator_form.add_error("machine", "Belum ada tarif energi tenant yang berlaku untuk mesin ini.")
+                result = machine_cost_preview(
+                    tenant=tenant, machine=machine,
+                    process_date=timezone.localdate(), baglog_quantity=baglog_quantity,
+                )
+                if result is None:
+                    calculator_form.add_error("machine", "Belum ada tarif atau data energi yang lengkap untuk mesin ini.")
                 else:
-                    result = estimate_machine_cost(
-                        standard_consumption=machine.standard_consumption,
-                        basis_baglogs=machine.basis_baglogs,
-                        baglog_quantity=baglog_quantity,
-                        rate_per_unit=rate.rate_per_unit,
-                    )
-                    result.update({"machine": machine, "rate": rate, "baglog_quantity": baglog_quantity})
-                    messages.success(request, "Estimasi biaya mesin berhasil dihitung. Ini pratinjau, belum dicatat ke lot.")
+                    messages.success(request, "Biaya energi mesin berhasil dihitung. Ini pratinjau, belum dicatat ke lot.")
 
     machine_category = (
         machine_form.data.get("category") if machine_form.is_bound
         else machine_form.initial.get("category") or getattr(machine_form.instance, "category", "")
     )
-    return render(request, "tenancy/machine_costing.html", {
+    return render(request, "tenancy/machines/costing.html", {
         "page_title": "Mesin & Kalkulator Biaya", "breadcrumbs": ["Pengaturan", "Mesin"],
         "machines": machines, "rates": rates, "can_manage": can_manage,
         "machine_form": machine_form,

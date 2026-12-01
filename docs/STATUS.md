@@ -6,8 +6,8 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 ## Cara memeriksa
 
 ```bash
-python -m pytest                                # 9 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test      # 119 tes Django, 15–25 detik
+python -m pytest                                # 16 tes core, < 1 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 160 tes (termasuk 16 tes core), sekitar 26 detik
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -15,8 +15,8 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-01
 
-- Suite Django: **119 tes, semua lulus** (24 detik dengan hasher cepat pada mesin ini).
-- Suite core: **9 tes, semua lulus**.
+- Suite Django penuh: **160 tes, semua lulus** (sekitar 26 detik dengan hasher cepat pada mesin ini; termasuk 16 tes core, 5 di antaranya mesin).
+- Suite core via pytest: **16 tes, semua lulus**.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.
 - Git: repo diinisialisasi 2026-12-01, commit baseline `09b8a41`.
@@ -34,7 +34,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 | M1–M2 alur lot & layar produksi | selesai |
 | M3 bahan/resep/overhead | selesai, divalidasi dogfooding |
 | M4 bibit F0/F1/F2 | backend + UI selesai |
-| M5 panen/penjualan/laporan | sebagian; laporan PDF/Excel belum |
+| M5 panen/penjualan/laporan | sebagian; laporan HPP per lot (HTML/PDF/Excel) dan input draft overhead selesai, tutup bulan belum |
 | M5b portal & pesanan | sebagian |
 | M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
 | M7 aplikasi Android native & QR | belum; API baru sebagian |
@@ -44,12 +44,15 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Audit isolasi tenant (2026-12-01)
 
-- 53 view function dan query pada 24 model ber-FK `tenant` diperiksa: tidak
-  ditemukan IDOR langsung; filter `tenant`/`tenant_id` konsisten.
+- 57 view function dan query pada 26 model ber-FK `tenant` diperiksa: tidak
+  ditemukan IDOR langsung; filter `tenant`/`tenant_id` konsisten. Tiga view
+  laporan HPP (halaman, PDF, Excel) memakai dekorator role dan filter
+  `run__tenant`; view overhead memakai decorator owner/admin dan filter tenant
+  eksplisit pada item maupun periode.
 - View `/platform/...` memang global dan hanya untuk superadmin.
 - `Customer` sengaja global; `CustomerForm` menolak perubahan identitas bila
   customer juga dipakai tenant lain, jadi tidak ada pengambilalihan data.
-- 39 tes menyebut isolasi lintas tenant; belum ada tes generik per view.
+- 41 tes menyebut isolasi lintas tenant; belum ada tes generik per view.
 - Celah yang ditutup 2026-12-01: throttle login (5 kegagalan / 15 menit per IP
   dan per IP+username) dan token API kedaluwarsa 30 hari.
 - Sisa celah: `select_for_update()` tidak efektif di SQLite; penghitung throttle
@@ -71,7 +74,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 ## Langkah terdekat
 
 1. Fase 1 sisa: push, buka PR, aktifkan branch protection + CI wajib.
-2. Fase 3: selesaikan pembelian dan laporan HPP (prioritas sekarang).
+2. Fase 3: selesaikan pembayaran pembelian dan tutup bulan HPP (laporan per lot sudah ada).
 3. Fase 4: PostgreSQL, backup, dan monitoring.
 4. Fase 5: kepegawaian, absensi BYOD, dan payroll; uji protokol mesin lebih
    awal agar lead time tidak menahan fase ini.
@@ -79,8 +82,79 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Riwayat singkat
 
+- 2026-12-01: input draft **Overhead Produksi** ditambahkan di
+  `/production/overhead/` (owner/admin, fitur `production-overhead`). Satu
+  periode bulanan berisi item kategori sewa, listrik/air/internet,
+  penyusutan, tenaga kerja produksi, administrasi, dan lain-lain. Item draft
+  bisa ditambah, diubah, dihapus, dan difilter per bulan; periode final sudah
+  dikunci di model dan layanan. Tutup bulan, alokasi ke lot, dan true-up belum
+  diimplementasikan. Migrasi 0045; 10 tes baru, total 160 tes Django.
+
+- 2026-12-01: laporan HPP read-only ditambahkan di `/reports/hpp/` dengan
+  filter bulan, rincian biaya per lot, rekap 12 bulan dalam tab aksesibel,
+  cetak, PDF WeasyPrint, dan Excel. Angka diambil dari snapshot
+  `InoculationAllocation`, bukan harga saat laporan dibuka. Akses dibatasi owner/admin/manager lewat fitur
+  `hpp-report`; overhead bulanan, tenaga kerja, dan late cost belum termasuk.
+  Migrasi 0044. Jumlah tes Django menjadi 150.
+
+- 2026-12-01: berkas tes besar `tenancy/tests/test_views.py` (2.834 baris,
+  88 tes) dipecah per domain: `test_setup.py`, `test_ui.py`,
+  `test_materials.py`, `test_machines.py`, `test_customers.py`,
+  `test_baglog.py`, `test_mixing.py`, `test_logging.py`,
+  `test_sterilization.py`, dan `test_inoculation.py`. Fixture `setUp`, lima
+  helper, dan import umum dipusatkan di `tests/base.py`. Jumlah dan isi tes
+  tidak berubah; 142 tes Django dan 16 tes core tetap lulus.
+- 2026-12-01: paket Python `tenancy` dirapikan. Form dikelompokkan di
+  `tenancy/forms/`, logika alur produksi dan stok di `tenancy/domain/`,
+  dan seluruh tes di `tenancy/tests/`. Modul inti tetap di akar aplikasi
+  (`models.py`, `services.py`, `views.py`, `urls.py`, dan lain-lain). Isi
+  modul tidak diubah selain penyesuaian import; 142 tes Django, 16 tes
+  core, `check`, dan cek migrasi tetap lulus.
+- 2026-12-01: template `tenancy` dirapikan per domain: `auth`, `public`,
+  `platform`, `materials`, `customers`, `machines`, `baglog`, `production`,
+  dan `settings`. Nama file dipendekkan sesuai konteks folder, sementara
+  `base.html`, `form_page.html`, `dashboard.html`, `global_search.html`, dan
+  `partials/` tetap sebagai komponen bersama. Tidak ada perubahan perilaku;
+  seluruh 142 tes tetap lulus.
+- 2026-12-01: form mesin dan tarif energi digabung dalam satu modal. Mesin
+  listrik memakai daya HP, efisiensi (default 85%), throughput pengamatan
+  tenant, dan faktor beban 1,0; mesin bensin/solar memakai laju liter/jam.
+  Tarif baru bisa dibuat sekaligus, dan mesin lama tetap memakai rumus
+  konsumsi standar sebagai fallback. Migrasi 0043. Jumlah tes Django penuh
+  menjadi 142 (termasuk 5 tes core mesin) dan pytest core 16.
+- 2026-12-01: HPP Inokulasi kini membebankan overhead mesin opsional. Operator
+  memilih satu mesin kategori Inokulasi; tarif energi pada tanggal proses dipakai,
+  lalu overhead dibagi proporsional menurut baglog yang diproses. Snapshot
+  disimpan di `InoculationRun.machine_overhead` dan tiap alokasi, sementara
+  biaya bahan pendukung tetap dibagi menurut baglog baik. Ringkasan dan riwayat
+  menampilkan bibit, bahan pendukung, overhead mesin, dan HPP per baglog secara
+  terpisah. Migrasi 0042. Jumlah tes Django menjadi 135 dan tes core 11.
+- 2026-12-01: penyiapan produksi dipecah menjadi wizard empat langkah
+  (sumber bibit, jenis jamur, kesiapan bahan, ringkasan). Setiap langkah
+  disimpan sendiri, boleh dilewati dan dilanjutkan kapan saja; tidak ada
+  redirect paksa dari dashboard. Dashboard menampilkan checklist progres,
+  sedangkan `/settings/varieties/` tetap menjadi halaman mandiri untuk
+  mengelola jenis jamur. Penyelesaian mensyaratkan sumber bibit dan minimal
+  satu jenis aktif; kesiapan bahan ditampilkan tetapi tidak memblokir.
+  Jumlah tes Django menjadi 131.
+- 2026-12-01: relasi fase material menjadi banyak-ke-banyak
+  (`production_phases`). Satu bahan boleh dipakai di beberapa fase; Majun
+  (bahan pendukung) kini dapat tercatat di Inokulasi dan Logging. Logging
+  menerima bahan baku dan pendukung yang terdaftar pada fase Logging, tetapi
+  aturan jumlah per baglog tetap hanya untuk bahan baku. Migrasi 0040 menyalin
+  fase lama ke relasi baru. Jumlah tes Django saat itu 128.
+- 2026-12-01: aturan pemakaian bahan Logging tidak lagi dikunci ke nama
+  "Cincin Baglog". Setiap bahan baku Logging dapat ditandai
+  `follows_baglog_count` dengan faktor `quantity_per_baglog` (mis. 1
+  cincin/baglog, 0,005 kg majun/baglog, atau 0,25 m tali/baglog); jumlah
+  dihitung ulang di server dan inputnya terkunci di UI. Migrasi data menandai
+  bahan Cincin Baglog lama secara otomatis. Jumlah tes Django menjadi 124.
+- 2026-12-01: Mixing mendukung mode manual tanpa resep dengan field estimasi
+  jumlah baglog wajib; mode resep mengunci jumlah bahan non-acuan. Overhead
+  mixer/press kini hanya membebankan mesin yang dipilih, dan bahan bakar
+  steamer masuk material `energy` Sterilisasi. Jumlah tes Django menjadi 122.
 - 2026-12-01: WeasyPrint ditambahkan untuk PDF server-side beserta tes
-  render dan pustaka Pango di CI; jumlah tes Django menjadi 119.
+  render dan pustaka Pango di CI.
 - 2026-12-01: keputusan integrasi perangkat dicatat di
   `docs/INTEGRASI-PERANGKAT.md`: absensi BYOD dengan daftar model teruji,
   payroll harian/borongan + kasbon dengan PPh 21/BPJS yang dapat dimatikan,

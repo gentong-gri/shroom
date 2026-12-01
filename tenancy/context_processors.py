@@ -17,6 +17,8 @@ def _get_nav_features(request, tenant):
         "logging": "logging-home",
         "sterilization": "sterilization-home",
         "inoculation": "inoculation-home",
+        "production-overhead": "production-overhead",
+        "hpp-report": "hpp-report",
     }
     features = Feature.objects.filter(is_active=True, parent__isnull=True).prefetch_related("children").order_by("sort_order", "name")
     nav_features = []
@@ -50,10 +52,5 @@ def shell_context(request):
         "seed_module_available": bool(tenant and feature_enabled(tenant, "seed-production")),
         "baglog_stock_available": bool(tenant and feature_enabled(tenant, "baglog-stock")),
         "production_baglog_available": bool(tenant and feature_enabled(tenant, "production-baglog")),
-        "production_setup_incomplete": bool(
-            tenant and tenant.reviewed_at is not None
-            and tenant.production_setup_completed_at is None
-            and Membership.objects.filter(user=request.user, tenant=tenant, is_active=True, role=Membership.Role.OWNER).exists()
-        ),
         "STATIC_VERSION": settings.STATIC_VERSION,
     }

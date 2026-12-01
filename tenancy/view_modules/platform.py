@@ -54,7 +54,7 @@ def tenant_admin(request):
         "plans": Plan.objects.filter(is_active=True), "subscription_status_choices": Subscription.Status.choices,
         "review_status_choices": [(Tenant.Status.ACTIVE, "Setujui dan aktifkan"), (Tenant.Status.SUSPENDED, "Tangguhkan"), (Tenant.Status.REJECTED, "Tolak"), (Tenant.Status.ARCHIVED, "Arsipkan")],
     }
-    return render(request, "tenancy/tenant_admin.html", context)
+    return render(request, "tenancy/platform/tenants.html", context)
 
 
 def _send_registration_verification(request, tenant, owner):
@@ -99,7 +99,7 @@ def register_tenant(request):
             messages.success(request, "Registrasi diterima dan menunggu tinjauan Admin Platform.")
         login(request, owner)
         return redirect("registration-status")
-    return render(request, "tenancy/register.html", {"form": form, "page_title": "Daftar Tenant"})
+    return render(request, "tenancy/auth/register.html", {"form": form, "page_title": "Daftar Tenant"})
 
 
 def verify_registration_email(request):
@@ -119,7 +119,7 @@ def verify_registration_email(request):
             return redirect("registration-status")
         return redirect(f"{settings.LOGIN_URL}?{urlencode({'next': '/registration/status/'})}")
     except (signing.BadSignature, signing.SignatureExpired, Tenant.DoesNotExist, get_user_model().DoesNotExist, KeyError, TypeError):
-        return render(request, "tenancy/registration_status.html", {
+        return render(request, "tenancy/auth/registration_status.html", {
             "page_title": "Verifikasi Email", "verification_error": True,
         }, status=400)
 
@@ -146,7 +146,7 @@ def registration_status(request):
     membership = Membership.objects.filter(user=request.user, role=Membership.Role.OWNER).select_related("tenant").order_by("-joined_at").first()
     if not membership:
         return redirect("dashboard")
-    return render(request, "tenancy/registration_status.html", {
+    return render(request, "tenancy/auth/registration_status.html", {
         "page_title": "Status Registrasi", "tenant": membership.tenant,
         "email_verification_required": settings.REGISTRATION_EMAIL_VERIFICATION_REQUIRED,
     })
@@ -204,7 +204,7 @@ def feature_list(request):
         features = features.filter(name__icontains=search)
     page_obj = paginate(features, request)
     all_features = Feature.objects.all()
-    return render(request, "tenancy/feature_list.html", {
+    return render(request, "tenancy/platform/features.html", {
         "page_title": "Katalog Fitur", "breadcrumbs": ["Platform", "Katalog Fitur"],
         "features": page_obj.object_list, "page_obj": page_obj, "search_query": search,
         "metrics": {"total": all_features.count(), "modules": all_features.filter(parent__isnull=True).count(), "subfeatures": all_features.filter(parent__isnull=False).count(), "addons": all_features.filter(is_addon=True).count()},
@@ -241,7 +241,7 @@ def plan_list(request):
     if search:
         plans = plans.filter(name__icontains=search)
     page_obj = paginate(plans.prefetch_related("features"), request, page_size=10)
-    return render(request, "tenancy/plan_list.html", {
+    return render(request, "tenancy/platform/plans.html", {
         "page_title": "Paket Langganan", "breadcrumbs": ["Platform", "Paket"],
         "plans": page_obj.object_list, "page_obj": page_obj, "search_query": search,
         "metrics": {"total": all_plans.count(), "active": all_plans.filter(is_active=True).count(), "features": Feature.objects.filter(is_active=True).count()},
@@ -291,7 +291,7 @@ def tenant_features(request, tenant_id):
         feature_query = feature_query.filter(name__icontains=search)
     catalog = [{"feature": feature, "included": feature.id in plan_feature_ids, "grant": grants.get(feature.id)} for feature in feature_query]
     page_obj = paginate(catalog, request, page_size=10)
-    return render(request, "tenancy/tenant_features.html", {
+    return render(request, "tenancy/platform/tenant_features.html", {
         "tenant_item": tenant, "page_title": "Add-on Tenant", "breadcrumbs": ["Admin Tenant", tenant.name, "Add-on"],
         "catalog": page_obj.object_list, "page_obj": page_obj, "search_query": search,
         "metrics": {"total": Feature.objects.filter(is_active=True, is_addon=True).count(), "active": _active_addons(TenantFeatureAddon.objects.filter(tenant=tenant)).count()},

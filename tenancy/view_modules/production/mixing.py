@@ -7,12 +7,12 @@ from django.db import transaction
 from django.http import HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.utils import timezone
-from ...mixing_forms import MixingBatchForm, MixingRecipeForm
-from ...models import MachineEnergyRate, Membership, MixingBatch, MixingRecipe, MixingRecipeLine, MixingRecipeVersion, ProductionMachine
-from core.machine_costing import estimate_machine_cost
+from ...forms.mixing import MixingBatchForm, MixingRecipeForm
+from ...domain.machine_costs import machine_cost_preview
+from ...models import Membership, MixingBatch, MixingRecipe, MixingRecipeLine, MixingRecipeVersion, ProductionMachine
 from ...services import feature_enabled
-from ...material_filters import mixing_recipe_materials
-from ...mixing_batches import create_mixing_batch
+from ...domain.material_filters import mixing_recipe_materials
+from ...domain.mixing_batches import create_mixing_batch
 from ..access import tenant_required
 
 
@@ -63,9 +63,10 @@ def mixing_home(request):
                     batch = create_mixing_batch(
                         tenant=tenant, user=request.user,
                         process_date=batch_form.cleaned_data["process_date"],
-                        recipe_version_id=batch_form.cleaned_data["recipe_version"].pk,
+                        recipe_version_id=batch_form.cleaned_data["recipe_version"].pk if batch_form.cleaned_data["recipe_version"] else None,
                         material_lines=batch_form.material_lines,
                         estimated_baglog_count=batch_form.cleaned_data["estimated_baglog_count"],
+                        machine_ids=request.POST.getlist("machine_ids"),
                     )
                 except ValueError as error:
                     batch_form.add_error(None, str(error))
@@ -132,20 +133,23 @@ def mixing_home(request):
         }
         for version in batch_form.versions
     ]
-    mixer_machine_cost_per_baglog = Decimal("0")
+    selected_machine_ids = set(request.POST.getlist("machine_ids")) if request.method == "POST" else set()
+    mixer_machines = []
     machine_costs = []
-    for machine in ProductionMachine.objects.filter(tenant=tenant, is_active=True, category=ProductionMachine.Category.MIXER):
-        rate = MachineEnergyRate.objects.filter(
-            tenant=tenant, energy_type=machine.energy_type, effective_from__lte=timezone.localdate(),
-        ).order_by("-effective_from", "-id").first()
-        if rate:
-            estimate = estimate_machine_cost(
-                standard_consumption=machine.standard_consumption,
-                basis_baglogs=machine.basis_baglogs,
-                baglog_quantity=1,
-                rate_per_unit=rate.rate_per_unit,
-            )
-            machine_costs.append(estimate["total_cost"])
+    for machine in ProductionMachine.objects.filter(tenant=tenant, is_active=True, category=ProductionMachine.Category.MIXER).order_by("name", "id"):
+        preview = machine_cost_preview(
+            tenant=tenant, machine=machine,
+            process_date=timezone.localdate(), baglog_quantity=1,
+        )
+        machine_cost = None
+        if preview:
+            machine_cost = preview["total_cost"]
+            machine_costs.append(machine_cost)
+        mixer_machines.append({
+            "machine": machine,
+            "cost_per_baglog": machine_cost,
+            "checked": str(machine.pk) in selected_machine_ids,
+        })
     mixer_machine_cost_per_baglog = sum(machine_costs, Decimal("0"))
     materials_by_id = {material.pk: material for material in batch_form.materials}
     has_ready_mixing_recipe = any(
@@ -163,7 +167,7 @@ def mixing_home(request):
         role__in=[Membership.Role.OWNER, Membership.Role.ADMIN, Membership.Role.MANAGER, Membership.Role.OPERATOR],
     ).exists()
     show_batch_form = can_record_batch and (has_ready_mixing_recipe or batch_modal_open)
-    return render(request, "tenancy/mixing_home.html", {
+    return render(request, "tenancy/production/mixing.html", {
         "page_title": "Mixing",
         "breadcrumbs": ["Produksi", "Produksi Baglog", "Mixing"],
         "material_picker_options": material_picker_options,
@@ -172,6 +176,7 @@ def mixing_home(request):
         "material_picker_recipes_id": "mixing-recipe-picker-data",
         "material_picker_recipes": [],
         "mixer_machine_cost_per_baglog": mixer_machine_cost_per_baglog,
+        "mixer_machines": mixer_machines,
         "batch_picker_script_id": "mixing-batch-materials",
         "batch_picker_initial_id": "mixing-batch-initial-rows",
         "batch_picker_recipe_id": "mixing-batch-recipes",

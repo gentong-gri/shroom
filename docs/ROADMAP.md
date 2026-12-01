@@ -11,7 +11,7 @@ dan tes hijau. Jangan mulai fitur besar sebelum fondasi dan keamanan beres.
 
 - Backup `db.sqlite3`, hapus/rotasi cookie sesi lama, git init + commit baseline.
 - Dokumen dirapikan: satu sumber kebenaran, dokumen usang dihapus.
-- Suite tes hijau (119 Django + 9 core), `pytest.ini`, hasher cepat untuk tes.
+- Suite tes hijau (122 Django + 9 core), `pytest.ini`, hasher cepat untuk tes.
 
 **Kriteria keluar:** suite hijau < 30 detik; dokumen cocok dengan kode;
 working tree bersih di cabang.
@@ -38,9 +38,14 @@ dibatasi; perubahan status tenant tercatat.
 ## Fase 3 — Fitur inti: pembelian dan laporan HPP (minggu 2–3)
 
 - Selesaikan alur pembelian: faktur → penerimaan → stok → pembayaran.
-- Laporan HPP per lot dan per bulan: halaman cetak, PDF server-side
-  (WeasyPrint dengan CSS khusus, bukan Tailwind), dan Excel.
-- Tutup bulan menampilkan HPP sementara vs final.
+- [x] Laporan HPP per lot dan per bulan: halaman cetak, PDF server-side
+  (WeasyPrint dengan CSS khusus, bukan Tailwind), dan Excel. Cakupan saat ini
+  snapshot biaya Inokulasi; pool overhead bulanan belum masuk ke HPP.
+- [x] Input draft overhead produksi bulanan di `/production/overhead/`:
+  periode draft, kategori, filter bulan, modal tambah/ubah/hapus; periode
+  final sudah mengunci perubahan.
+- [ ] Tutup bulan: alokasi overhead, HPP sementara vs final, dan laporan
+  final per bulan.
 
 **Kriteria keluar:** pemilik bisa menutup satu bulan dan mencetak HPP tanpa
 hitung manual; tes memakai angka hitung tangan.

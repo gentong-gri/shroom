@@ -1,0 +1,60 @@
+{% load number_format %}
+<div class="table-wrap">
+  <table class="data-table hpp-table">
+    <thead>
+      <tr>
+        <th>Tanggal</th>
+        <th>Lot</th>
+        <th>Varietas</th>
+        <th class="text-right">Baglog</th>
+        <th class="text-right">Reject</th>
+        <th class="text-right">Baik</th>
+        <th class="text-right">Sumber</th>
+        <th class="text-right">Bibit</th>
+        <th class="text-right">Pendukung</th>
+        <th class="text-right">Mesin</th>
+        <th class="text-right">Total HPP</th>
+        <th class="text-right">HPP/Baglog</th>
+        <th class="text-right">Memo Reject</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+        <tr>
+          <td class="whitespace-nowrap">{{ row.process_date|date:"d M Y" }}</td>
+          <td class="font-semibold whitespace-nowrap">{{ row.lot_number }}</td>
+          <td>{{ row.variety_name }}</td>
+          <td class="text-right">{{ row.baglog_count|angka_ringkas }}</td>
+          <td class="text-right">{{ row.reject_count|angka_ringkas }}</td>
+          <td class="text-right">{{ row.good_count|angka_ringkas }}</td>
+          <td class="text-right whitespace-nowrap">{{ row.source_cost|rupiah }}</td>
+          <td class="text-right whitespace-nowrap">{{ row.seed_cost|rupiah }}</td>
+          <td class="text-right whitespace-nowrap">{{ row.shared_material_cost|rupiah }}</td>
+          <td class="text-right whitespace-nowrap">{{ row.machine_overhead|rupiah }}</td>
+          <td class="text-right whitespace-nowrap font-semibold">{{ row.total_cost|rupiah }}</td>
+          <td class="text-right whitespace-nowrap">{{ row.cost_per_baglog|rupiah }}</td>
+          <td class="text-right whitespace-nowrap">{{ row.reject_memo|rupiah }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="13" class="py-8 text-center text-sm text-fg-muted">Belum ada lot Inokulasi pada bulan ini.</td></tr>
+      {% endfor %}
+    </tbody>
+    {% if rows %}
+      <tfoot>
+        <tr>
+          <td colspan="3" class="font-bold">Total {{ month_label }}</td>
+          <td class="text-right font-bold">{{ summary.baglog_count|angka_ringkas }}</td>
+          <td class="text-right font-bold">{{ summary.reject_count|angka_ringkas }}</td>
+          <td class="text-right font-bold">{{ summary.good_count|angka_ringkas }}</td>
+          <td class="text-right font-bold whitespace-nowrap">{{ summary.source_cost|rupiah }}</td>
+          <td class="text-right font-bold whitespace-nowrap">{{ summary.seed_cost|rupiah }}</td>
+          <td class="text-right font-bold whitespace-nowrap">{{ summary.shared_material_cost|rupiah }}</td>
+          <td class="text-right font-bold whitespace-nowrap">{{ summary.machine_overhead|rupiah }}</td>
+          <td class="text-right font-bold whitespace-nowrap">{{ summary.total_cost|rupiah }}</td>
+          <td class="text-right font-bold whitespace-nowrap">{{ summary.cost_per_baglog|rupiah }}</td>
+          <td class="text-right font-bold whitespace-nowrap">{{ summary.reject_memo|rupiah }}</td>
+        </tr>
+      </tfoot>
+    {% endif %}
+  </table>
+</div>

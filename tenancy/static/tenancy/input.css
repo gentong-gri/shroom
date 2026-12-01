@@ -108,6 +108,15 @@
   display: none !important;
 }
 
+/* Jumlah bahan non-acuan saat mode resep: terkunci dan terlihat non-aktif. */
+.form-field.qty-locked,
+.form-field[data-recipe-locked="true"] {
+  background-color: rgb(var(--surface-muted));
+  border-color: rgb(var(--line));
+  color: rgb(var(--fg-muted));
+  cursor: not-allowed;
+}
+
 /* ===== MODAL FORMULIR GLOBAL =====
    Satu ukuran untuk semua form operasional: 900px di desktop, 92vw di layar
    kecil. Header dan footer tetap terlihat; hanya area isi yang menggulir

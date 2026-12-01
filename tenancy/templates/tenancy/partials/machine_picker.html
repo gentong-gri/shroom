@@ -1,0 +1,16 @@
+{% load number_format %}
+{% if machines %}
+<fieldset class="form-panel mt-4">
+  <legend class="px-2 text-sm font-semibold">{{ title }}</legend>
+  <p class="mb-3 text-xs text-fg-muted">{{ note }}</p>
+  <div class="grid gap-2 sm:grid-cols-2">
+    {% for item in machines %}
+    <label class="flex items-center gap-3 rounded-lg border border-line px-3 py-2 text-sm">
+      <input type="checkbox" name="machine_ids" value="{{ item.machine.pk }}" class="form-checkbox" data-machine-cost-per-baglog="{{ item.cost_per_baglog|default:'0' }}"{% if item.checked %} checked{% endif %}>
+      <span class="min-w-0 flex-1">{{ item.machine.name }}</span>
+      <span class="shrink-0 text-xs text-fg-muted">{% if item.cost_per_baglog is not None %}{{ item.cost_per_baglog|rupiah }}/baglog{% else %}tarif belum diisi{% endif %}</span>
+    </label>
+    {% endfor %}
+  </div>
+</fieldset>
+{% endif %}

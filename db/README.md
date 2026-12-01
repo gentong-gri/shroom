@@ -2,6 +2,14 @@
 
 Canonical PostgreSQL schema for the multi-tenant SaaS ERP (mushroom cultivation).
 
+> Catatan 2026-12-01: skema di folder ini adalah referensi PostgreSQL yang
+> belum disinkronkan dengan seluruh perubahan model Django terkini. Salah satu
+> perbedaan terbaru: Django memakai relasi banyak-ke-banyak
+> `Material.production_phases`, sedangkan file SQL di sini masih memakai
+> `material.production_phase_id`. Sumber kebenaran runtime adalah migrasi
+> Django di `tenancy/migrations/`; jangan memakai SQL ini sebagai dasar
+> migrasi produksi sampai diselaraskan.
+
 ## Overview
 
 - **Schema**: `erp` (all domain + Django tables)

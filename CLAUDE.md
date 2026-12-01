@@ -32,6 +32,7 @@ config/   settings.py, urls.py
 core/     Python murni: angka, inoculation, sterilization, material_costing,
           machine_costing + tes
 tenancy/  satu aplikasi Django: models, services, middleware, urls,
+          domain/ (alur produksi & stok), forms/, tests/,
           view_modules/ (access, platform, settings, materials, machines,
           customers, baglog, baglog_sales, production/*), templates, static
 db/       SQL kanonik PostgreSQL — referensi, tidak dijalankan migrasi
@@ -112,7 +113,7 @@ Formatter angka ada di `tenancy/static/tenancy/app.js` (`window.Angka`).
 
 ```bash
 python -m pytest                                # tes core (pytest.ini: testpaths=core)
-DJANGO_FAST_HASHER=1 python manage.py test      # 119 tes Django, 15–25 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 160 tes (termasuk 16 tes core), sekitar 26 detik
 python manage.py test                           # tanpa hasher cepat, ~287 detik
 python manage.py makemigrations && python manage.py migrate
 python manage.py seed_catalog                   # katalog fitur & paket (idempoten)

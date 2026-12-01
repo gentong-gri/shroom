@@ -34,7 +34,7 @@ class MaterialViewSet(viewsets.ModelViewSet):
         tenant = self.get_tenant()
         if not feature_enabled(tenant, "stock-material"):
             raise PermissionDenied("Modul Stock Material tidak aktif.")
-        return Material.objects.filter(tenant=tenant).select_related("unit", "balance")
+        return Material.objects.filter(tenant=tenant).select_related("unit", "balance").prefetch_related("production_phases")
 
     def check_write_role(self):
         membership = Membership.objects.filter(user=self.request.user, tenant=self.get_tenant(), is_active=True).first()

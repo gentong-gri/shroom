@@ -1,0 +1,29 @@
+{% for error in form.non_field_errors %}
+<div class="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200" role="alert">{{ error }}</div>
+{% endfor %}
+<div class="grid gap-4 sm:grid-cols-2">
+  <div>
+    <label for="{{ form.period.id_for_label }}" class="mb-1 block text-xs font-semibold">{{ form.period.label }}{% if form.period.field.required %} *{% endif %}</label>
+    {{ form.period }}
+    {% for error in form.period.errors %}<p class="mt-1 text-xs text-rose-600" role="alert">{{ error }}</p>{% endfor %}
+    {% if form.period.help_text %}<p class="mt-1 text-[11px] text-fg-muted">{{ form.period.help_text }}</p>{% endif %}
+  </div>
+  <div>
+    <label for="{{ form.category.id_for_label }}" class="mb-1 block text-xs font-semibold">{{ form.category.label }}{% if form.category.field.required %} *{% endif %}</label>
+    {{ form.category }}
+    {% for error in form.category.errors %}<p class="mt-1 text-xs text-rose-600" role="alert">{{ error }}</p>{% endfor %}
+    {% if form.category.help_text %}<p class="mt-1 text-[11px] text-fg-muted">{{ form.category.help_text }}</p>{% endif %}
+  </div>
+  <div class="sm:col-span-2">
+    <label for="{{ form.description.id_for_label }}" class="mb-1 block text-xs font-semibold">{{ form.description.label }}{% if form.description.field.required %} *{% endif %}</label>
+    {{ form.description }}
+    {% for error in form.description.errors %}<p class="mt-1 text-xs text-rose-600" role="alert">{{ error }}</p>{% endfor %}
+    {% if form.description.help_text %}<p class="mt-1 text-[11px] text-fg-muted">{{ form.description.help_text }}</p>{% endif %}
+  </div>
+  <div>
+    <label for="{{ form.amount.id_for_label }}" class="mb-1 block text-xs font-semibold">{{ form.amount.label }}{% if form.amount.field.required %} *{% endif %}</label>
+    {{ form.amount }}
+    {% for error in form.amount.errors %}<p class="mt-1 text-xs text-rose-600" role="alert">{{ error }}</p>{% endfor %}
+    <p class="mt-1 text-[11px] text-fg-muted">Masukkan total biaya bulan ini, bukan tarif per baglog.</p>
+  </div>
+</div>

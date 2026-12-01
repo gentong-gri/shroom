@@ -6,11 +6,12 @@ from django.db import transaction
 from django.http import HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.utils import timezone
-from ...inoculation_forms import InoculationPresetForm, InoculationRunForm
+from ...forms.inoculation import InoculationPresetForm, InoculationRunForm
 from ...models import InoculationPreset, InoculationPresetLine, InoculationPresetVersion, InoculationRun, InoculationRunSource, Material, Membership, SterilizationRun, Variety
 from ...services import feature_enabled
-from ...material_filters import inoculation_materials, inoculation_preset_materials
-from ...inoculation_runs import create_inoculation_run
+from ...domain.material_filters import inoculation_materials, inoculation_preset_materials
+from ...domain.inoculation_runs import create_inoculation_run
+from ...domain.machine_costs import machine_overhead_for
 from ..access import tenant_required
 
 
@@ -116,6 +117,7 @@ def inoculation_home(request):
                         source_runs=inoculation_form.selected_sources,
                         allocations=inoculation_form.allocations,
                         material_lines=inoculation_form.material_lines,
+                        machine_id=inoculation_form.cleaned_data["machine"].pk if inoculation_form.cleaned_data.get("machine") else None,
                     )
                 except ValueError as error:
                     inoculation_form.add_error(None, str(error))
@@ -189,13 +191,22 @@ def inoculation_home(request):
             inoculation_form[f"seed_qty_{variety.pk}"],
         ],
     } for variety in varieties]
+    preview_date = timezone.localdate()
+    if inoculation_form.is_bound and getattr(inoculation_form, "cleaned_data", None):
+        preview_date = inoculation_form.cleaned_data.get("process_date") or preview_date
+    inoculation_machine_costs = {
+        str(machine.pk): str(machine_overhead_for(
+            tenant=tenant, machine=machine, process_date=preview_date, baglog_quantity=1,
+        ))
+        for machine in inoculation_form.machines
+    }
     runs = list(
         InoculationRun.objects.filter(tenant=tenant)
-        .select_related("source_run", "created_by")
+        .select_related("source_run", "machine", "created_by")
         .prefetch_related("allocations__variety", "materials__material__unit", "sources__sterilization_run")
         .order_by("-process_date", "-id")[:100]
     )
-    return render(request, "tenancy/inoculation_home.html", {
+    return render(request, "tenancy/production/inoculation.html", {
         "page_title": "Inokulasi", "breadcrumbs": ["Produksi", "Produksi Baglog", "Inokulasi"],
         "sterilized_runs": sterilized_runs, "sterilized_run_count": len(sterilized_runs),
         "source_options": source_options,
@@ -213,4 +224,5 @@ def inoculation_home(request):
         "preset_initial_rows": preset_initial_rows, "preset_form": preset_form,
         "preset_modal_open": preset_modal_open,
         "preset_picker_data": preset_picker_data,
+        "inoculation_machine_costs": inoculation_machine_costs,
     })

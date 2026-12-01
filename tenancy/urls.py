@@ -1,6 +1,6 @@
 from django.urls import path
 from . import views
-from .view_modules import baglog as baglog_views, baglog_sales as baglog_sales_views, customers as customer_views, machines as machine_views, materials as material_views, platform as platform_views, production as production_views, settings as settings_views
+from .view_modules import baglog as baglog_views, baglog_sales as baglog_sales_views, customers as customer_views, machines as machine_views, materials as material_views, platform as platform_views, production as production_views, reports as report_views, settings as settings_views
 
 urlpatterns = [
     path("register/", platform_views.register_tenant, name="register-tenant"),
@@ -34,11 +34,15 @@ urlpatterns = [
     path("production/baglog/logging/", production_views.logging_home, name="logging-home"),
     path("production/baglog/sterilization/", production_views.sterilization_home, name="sterilization-home"),
     path("production/baglog/inoculation/", production_views.inoculation_home, name="inoculation-home"),
+    path("production/overhead/", production_views.production_overhead, name="production-overhead"),
     path("production/baglog/stock/", baglog_views.baglog_stock, name="baglog-stock"),
     path("production/baglog/incubation/", baglog_views.baglog_stock, name="baglog-incubation"),
     path("production/baglog/kumbung/", baglog_views.baglog_stock, name="baglog-kumbung"),
     path("production/baglog/sales/", baglog_sales_views.baglog_sales, name="baglog-sales"),
     path("production/baglog/racks/<uuid:token>/", baglog_views.baglog_rack_detail, name="baglog-rack-detail"),
+    path("reports/hpp/", report_views.hpp_report, name="hpp-report"),
+    path("reports/hpp/pdf/", report_views.hpp_report_pdf, name="hpp-report-pdf"),
+    path("reports/hpp/excel/", report_views.hpp_report_excel, name="hpp-report-excel"),
     path("stock/materials/", material_views.material_list, name="material-list"),
     path("stock/materials/purchases/", material_views.material_purchases, name="material-purchases"),
     path("stock/materials/purchases/new/", material_views.material_purchase_create, name="material-purchase-create"),
