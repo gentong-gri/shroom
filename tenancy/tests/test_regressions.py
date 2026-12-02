@@ -553,6 +553,9 @@ class TenantRegressionTests(TestCase):
         page = self.client.get(f"/platform/tenants/?status=archived")
         self.assertContains(page, f"tenant-purge-modal-{archived.pk}")
         self.assertContains(page, f"/platform/tenants/{archived.pk}/export/")
+        # Peringatan statis bukan error validasi; role="alert" akan diubah
+        # app.js menjadi tooltip absolut dan menimpa blok ekspor di bawahnya.
+        self.assertContains(page, 'role="note"')
         exported = self.client.get(f"/platform/tenants/{archived.pk}/export/")
         self.assertEqual(exported.status_code, 200)
         self.assertIn("attachment", exported["Content-Disposition"])
