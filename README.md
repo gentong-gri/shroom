@@ -70,6 +70,8 @@ masih bertambah mengikuti Fase 8 [ROADMAP](docs/ROADMAP.md).
 
 Sertakan `Authorization: Token <token>` untuk token auth dan `X-Tenant-ID: <id>` untuk memilih tenant secara eksplisit. Server tetap memeriksa membership; header tenant bukan bukti akses.
 
+Dependensi untuk tahap API mobile sudah tersedia di `requirements.txt`: `djangorestframework-simplejwt`, `django-filter`, `django-cors-headers`, `drf-spectacular`, `firebase-admin`, `celery`, dan `redis`. Paket-paket ini belum diaktifkan di `settings.py`/URL; penambahannya memastikan resolusi versi dan pemasangan sudah teruji sebelum endpoint native berikutnya dibuat.
+
 ## Batas skema saat ini
 
 Berkas `db/` adalah SQL kanonik PostgreSQL 16+, memuat RLS dan fitur PostgreSQL lain. Implementasi Django ini memakai PostgreSQL, tetapi skema kanonik tersebut tidak dieksekusi oleh migrasi Django; domain yang belum dipindahkan harus diport bertahap. SQLite hanya jalur cadangan eksplisit (`DB_ENGINE=sqlite`) dan tidak dipakai di CI maupun produksi.
