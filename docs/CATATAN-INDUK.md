@@ -383,10 +383,14 @@ overhead.
 | Penjualan baglog | `/production/baglog/sales/` | sesuai fitur |
 | Laporan HPP | `/reports/hpp/`, `/reports/hpp/pdf/`, `/reports/hpp/excel/` | owner/admin/manager, fitur `hpp-report` |
 | API | `/api/` | token |
+| Keuangan | `/finance/` | anggota tenant, fitur `finance` |
+| COA | `/finance/coa/`, `/finance/coa/{id}/edit/` | lihat anggota; ubah owner |
+| Jurnal | `/finance/jurnal/`, `/finance/jurnal/baru/`, `/finance/jurnal/{id}/` | lihat anggota; draft admin/manager; posting/pembalik owner |
+| Saldo awal | `/finance/saldo-awal/` | lihat anggota; siapkan/setujui/posting owner |
+| Laporan | `/finance/laporan/{neraca-saldo,laba-rugi,neraca,buku-besar}/` | anggota tenant |
 
-Modul **Keuangan** saat ini berupa backend (`finance/`) dan belum punya URL
-web; rute akan ditambahkan bersama UI COA/jurnal. Fitur `finance` sudah aktif
-di paket Basic, Pro, dan Premium.
+Modul **Keuangan** sudah punya UI di `/finance/`; fitur `finance` aktif di paket
+Basic, Pro, dan Premium. Integrasi dokumen sumber dan register aset belum.
 
 URL lama yang muncul di dokumen sebelumnya (`/dashboard/`, `/login/`,
 `/multi-tenant/platform-admin/`, `/multi-tenant/subscription/`,

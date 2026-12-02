@@ -16,6 +16,8 @@ from .models import (
     FiscalYear,
     JournalEntry,
     JournalLine,
+    OpeningBalanceBatch,
+    OpeningBalanceLine,
 )
 
 
@@ -329,6 +331,10 @@ def create_journal(
     normalized = _normalize_lines(tenant, lines)
     entry_type = str(entry_type)
     requested_status = str(status)
+    if entry_type != JournalEntry.EntryType.OPENING:
+        opening = OpeningBalanceBatch.objects.filter(tenant=tenant).first()
+        if opening is not None and opening.status != OpeningBalanceBatch.Status.LOCKED:
+            raise ValidationError("Saldo awal harus disetujui, diposting, dan dikunci sebelum jurnal operasional.")
     if source_key:
         existing = JournalEntry.objects.filter(tenant=tenant, source_key=source_key).prefetch_related("lines").first()
         if existing is not None:
@@ -394,6 +400,10 @@ def post_journal(entry, *, user=None):
         return entry
     if entry.status != JournalEntry.Status.DRAFT:
         raise ValidationError("Hanya jurnal draft yang bisa diposting.")
+    if entry.entry_type != JournalEntry.EntryType.OPENING:
+        opening = OpeningBalanceBatch.objects.filter(tenant=entry.tenant).first()
+        if opening is not None and opening.status != OpeningBalanceBatch.Status.LOCKED:
+            raise ValidationError("Saldo awal harus disetujui, diposting, dan dikunci sebelum jurnal operasional.")
     period = AccountingPeriod.objects.select_for_update().select_related("fiscal_year").get(pk=entry.period_id)
     if period.status != AccountingPeriod.Status.OPEN:
         raise ValidationError("Periode sudah ditutup; jurnal tidak bisa diposting.")
@@ -423,6 +433,8 @@ def reverse_journal(entry, *, user=None, reason, date_value=None, date=None):
     if not reason.strip():
         raise ValidationError("Alasan pembalik wajib diisi.")
     original = JournalEntry.objects.select_for_update().select_related("period").get(pk=entry.pk)
+    if original.entry_type == JournalEntry.EntryType.OPENING:
+        raise ValidationError("Saldo awal tidak bisa dibalik; buat jurnal penyesuaian.")
     if original.status == JournalEntry.Status.REVERSED:
         existing = JournalEntry.objects.filter(tenant=original.tenant, reversal_of=original).first()
         if existing is not None:
@@ -505,6 +517,158 @@ def set_mapping(tenant, key, account, *, effective_from, user=None, effective_to
     return mapping
 
 
+def _normalize_opening_lines(tenant, lines):
+    if not lines or len(lines) < 2:
+        raise ValidationError("Saldo awal minimal memiliki dua baris.")
+    normalized = []
+    balance_types = {Account.Type.ASSET, Account.Type.LIABILITY, Account.Type.EQUITY}
+    for raw in lines:
+        account = _resolve_account(tenant, raw.get("account"))
+        if account.account_type not in balance_types:
+            raise ValidationError(f"Akun {account.code} bukan akun neraca; saldo awal tidak boleh memakai akun laba rugi.")
+        debit = _decimal(raw.get("debit", 0), "debit")
+        credit = _decimal(raw.get("credit", 0), "kredit")
+        if debit < 0 or credit < 0:
+            raise ValidationError("Debit dan kredit tidak boleh negatif.")
+        if (debit > 0) == (credit > 0):
+            raise ValidationError("Setiap baris harus memiliki tepat satu sisi debit atau kredit.")
+        support_reference = (raw.get("support_reference") or "").strip()
+        if not support_reference:
+            raise ValidationError(f"Akun {account.code} wajib memiliki referensi daftar pendukung.")
+        normalized.append({
+            "account": account,
+            "debit": debit,
+            "credit": credit,
+            "memo": raw.get("memo", "") or "",
+            "support_reference": support_reference,
+            "party_type": raw.get("party_type", "") or "",
+            "party_id": raw.get("party_id", "") or "",
+        })
+    total_debit = sum(line["debit"] for line in normalized)
+    total_credit = sum(line["credit"] for line in normalized)
+    if total_debit != total_credit:
+        raise ValidationError("Total debit dan kredit saldo awal harus sama.")
+    if total_debit <= 0:
+        raise ValidationError("Nilai saldo awal harus lebih dari nol.")
+    return normalized
+
+
+@transaction.atomic
+def create_opening_batch(tenant, *, cutover_date, lines, user=None, notes=""):
+    require_owner(tenant, user)
+    if OpeningBalanceBatch.objects.filter(tenant=tenant).exists():
+        raise ValidationError("Tenant ini sudah memiliki batch saldo awal. Koreksi memakai jurnal penyesuaian.")
+    normalized = _normalize_opening_lines(tenant, lines)
+    batch = OpeningBalanceBatch(
+        tenant=tenant,
+        cutover_date=cutover_date,
+        notes=notes,
+        prepared_by=user,
+    )
+    batch.full_clean()
+    batch.save()
+    for line in normalized:
+        item = OpeningBalanceLine(batch=batch, **line)
+        item.full_clean()
+        item.save()
+    _log(tenant, user, FinanceAuditLog.Action.CREATE, batch, after={"cutover_date": str(cutover_date), "lines": len(normalized)})
+    return batch
+
+
+@transaction.atomic
+def approve_opening_batch(batch, *, user=None):
+    require_owner(batch.tenant, user)
+    batch = OpeningBalanceBatch.objects.select_for_update().get(pk=batch.pk)
+    if batch.status == OpeningBalanceBatch.Status.APPROVED:
+        return batch
+    if batch.status != OpeningBalanceBatch.Status.DRAFT:
+        raise ValidationError("Hanya saldo awal draft yang bisa disetujui.")
+    if not batch.is_balanced:
+        raise ValidationError("Saldo awal belum seimbang.")
+    batch.status = OpeningBalanceBatch.Status.APPROVED
+    batch.approved_by = user
+    batch.approved_at = timezone.now()
+    batch.save(update_fields=["status", "approved_by", "approved_at", "updated_at"])
+    _log(batch.tenant, user, FinanceAuditLog.Action.APPROVE, batch, before={"status": "draft"}, after={"status": "approved"})
+    return batch
+
+
+@transaction.atomic
+def post_opening_batch(batch, *, user=None):
+    require_owner(batch.tenant, user)
+    batch = OpeningBalanceBatch.objects.select_for_update().get(pk=batch.pk)
+    if batch.status == OpeningBalanceBatch.Status.LOCKED:
+        return batch
+    if batch.status == OpeningBalanceBatch.Status.POSTED:
+        if not batch.journal_id:
+            raise ValidationError("Saldo awal berstatus posted tetapi belum memiliki jurnal.")
+        batch.status = OpeningBalanceBatch.Status.LOCKED
+        batch.locked_at = timezone.now()
+        batch.save(update_fields=["status", "locked_at", "updated_at"])
+        _log(batch.tenant, user, FinanceAuditLog.Action.LOCK, batch, before={"status": "posted"}, after={"status": "locked"})
+        return batch
+    if batch.status != OpeningBalanceBatch.Status.APPROVED:
+        raise ValidationError("Saldo awal harus disetujui owner sebelum diposting.")
+    if not batch.approved_by_id:
+        raise ValidationError("Saldo awal belum memiliki persetujuan owner.")
+    if not batch.is_balanced:
+        raise ValidationError("Saldo awal belum seimbang.")
+    journal_lines = [
+        {
+            "account": line.account,
+            "debit": line.debit,
+            "credit": line.credit,
+            "memo": line.memo or line.support_reference,
+        }
+        for line in batch.lines.select_related("account").all()
+    ]
+    entry = create_journal(
+        tenant=batch.tenant,
+        date_value=batch.cutover_date,
+        description=f"Saldo awal per {batch.cutover_date:%d/%m/%Y}",
+        lines=journal_lines,
+        entry_type=JournalEntry.EntryType.OPENING,
+        source_module="finance",
+        source_type="opening",
+        source_id=str(batch.pk),
+        source_key=f"opening:{batch.pk}",
+        user=user,
+        status=JournalEntry.Status.POSTED,
+    )
+    batch.journal = entry
+    batch.status = OpeningBalanceBatch.Status.LOCKED
+    batch.locked_at = timezone.now()
+    batch.save(update_fields=["journal", "status", "locked_at", "updated_at"])
+    _log(batch.tenant, user, FinanceAuditLog.Action.POST, batch, before={"status": "approved"}, after={"status": "posted", "journal": entry.number})
+    _log(batch.tenant, user, FinanceAuditLog.Action.LOCK, batch, before={"status": "posted"}, after={"status": "locked"})
+    return batch
+
+
+@transaction.atomic
+def delete_opening_batch(batch, *, user=None):
+    require_owner(batch.tenant, user)
+    batch = OpeningBalanceBatch.objects.select_for_update().get(pk=batch.pk)
+    if batch.status != OpeningBalanceBatch.Status.DRAFT:
+        raise ValidationError("Hanya saldo awal draft yang boleh dihapus.")
+    _log(batch.tenant, user, FinanceAuditLog.Action.VOID, batch, before={"status": "draft"}, after={"status": "dihapus"})
+    batch.delete()
+
+
+@transaction.atomic
+def lock_opening_batch(batch, *, user=None):
+    require_owner(batch.tenant, user)
+    batch = OpeningBalanceBatch.objects.select_for_update().get(pk=batch.pk)
+    if batch.status == OpeningBalanceBatch.Status.LOCKED:
+        return batch
+    if batch.status != OpeningBalanceBatch.Status.POSTED:
+        raise ValidationError("Saldo awal harus diposting sebelum dikunci.")
+    batch.status = OpeningBalanceBatch.Status.LOCKED
+    batch.locked_at = timezone.now()
+    batch.save(update_fields=["status", "locked_at", "updated_at"])
+    _log(batch.tenant, user, FinanceAuditLog.Action.LOCK, batch, before={"status": "posted"}, after={"status": "locked"})
+    return batch
+
+
 def _log(tenant, user, action, obj, *, before=None, after=None, reason=""):
     FinanceAuditLog.objects.create(
         tenant=tenant,
@@ -516,4 +680,3 @@ def _log(tenant, user, action, obj, *, before=None, after=None, reason=""):
         after=after,
         reason=reason,
     )
-

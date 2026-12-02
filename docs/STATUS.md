@@ -7,7 +7,7 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 
 ```bash
 python -m pytest                                # 16 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test      # 188 tes (termasuk 16 tes core), sekitar 70 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 215 tes (termasuk 16 tes core), sekitar 50 detik
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -15,7 +15,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-02
 
-- Suite Django penuh: **188 tes, semua lulus** (sekitar 70 detik dengan hasher cepat pada mesin ini; termasuk 16 tes core, 5 di antaranya mesin).
+- Suite Django penuh: **215 tes, semua lulus** (sekitar 50 detik dengan hasher cepat pada mesin ini; termasuk 16 tes core, 5 di antaranya mesin).
 - Suite core via pytest: **16 tes, semua lulus**.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.
@@ -39,7 +39,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 | M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
 | M7 aplikasi Android native & QR | belum; API baru sebagian |
 | M5c kepegawaian, absensi, payroll | belum; desain & keputusan tercatat |
-| M5d fondasi keuangan | model COA/jurnal/periode/mapping/audit + seed + posting; UI, saldo awal, laporan belum |
+| M5d fondasi keuangan | COA/jurnal/periode/mapping/audit, saldo awal terkunci, laporan inti, dan UI `/finance/` selesai; integrasi dokumen sumber dan aset belum |
 | M8 IoT kumbung | belum; desain tercatat |
 | M9–M10 PostgreSQL, pilot | belum |
 
@@ -75,8 +75,8 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Langkah terdekat
 
-1. Keuangan lanjutan: saldo awal per akun, laporan buku besar/neraca saldo,
-   UI COA/jurnal, lalu integrasi dokumen sumber.
+1. Keuangan lanjutan: integrasi dokumen sumber (pembelian, pemakaian bahan,
+   penjualan, overhead, upah), lalu register aset dan penyusutan.
 2. Fase 3: selesaikan pembayaran pembelian dan ledger late cost/penyesuaian nilai stok (tutup bulan dan true-up HPP sudah ada).
 3. Fase 4: PostgreSQL, backup, dan monitoring.
 4. Fase 5: kepegawaian, absensi BYOD, dan payroll; uji protokol mesin lebih
@@ -85,12 +85,22 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Riwayat singkat
 
-- 2026-12-02: **Fondasi ledger keuangan**. App `finance/` berisi COA 35 akun,
+- 2026-12-02: **Fondasi ledger keuangan**. App `finance/` berisi COA 38 akun,
   mapping akun, tahun fiskal dan 12 periode, nomor dokumen, jurnal
   double-entry, pembalik, kunci periode, audit append-only, dan seed
   idempoten. Posting/pembalik/tutup periode hanya owner; draft boleh
   admin/manager. Migrasi `finance/0001_initial`; 19 tes baru, total 188 tes
-  Django. Belum ada UI, saldo awal, laporan, dan integrasi dokumen sumber.
+  Django. Saat itu belum ada UI, saldo awal, laporan, dan integrasi dokumen
+  sumber.
+
+- 2026-12-02: **Saldo awal, laporan, dan UI keuangan**. Migrasi
+  `finance/0002` menambahkan `OpeningBalanceBatch`/`OpeningBalanceLine` dengan
+  validasi akun neraca, keseimbangan, referensi pendukung, persetujuan owner,
+  dan penguncian otomatis setelah posting. Laporan buku besar, neraca saldo,
+  laba rugi, dan neraca memakai jurnal posted. UI `/finance/` mencakup
+  dashboard, COA, jurnal, saldo awal, dan laporan; aksi sensitif hanya owner.
+  27 tes baru, total 215 tes Django dan 16 tes core. Integrasi dokumen sumber,
+  register aset, dan penyusutan belum.
 
 - 2026-12-02: **Rancangan modul keuangan double-entry** di
   [DESAIN-KEUANGAN.md](DESAIN-KEUANGAN.md): COA, jurnal, buku besar, laporan,

@@ -1,0 +1,17 @@
+{% extends 'tenancy/base.html' %}
+{% load number_format %}
+{% block title %}Laba rugi · MP Mushroom{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-end justify-between gap-3"><div><p class="text-xs text-fg-subtle">Laporan keuangan</p><h1 class="mt-1 text-2xl font-bold tracking-tight">Laba rugi</h1><p class="mt-1 text-sm text-fg-muted">Pendapatan dikurangi HPP dan beban periode.</p></div><div class="flex gap-2"><a href="{% url 'finance-dashboard' %}" class="btn-secondary">Kembali</a><a href="{% url 'finance-report-balance' %}" class="btn-secondary">Neraca</a></div></div>
+<section class="rounded-2xl border border-line bg-surface p-4"><form method="get" class="flex flex-wrap items-end gap-3"><div><label for="start" class="mb-1 block text-xs font-semibold">Dari</label><input id="start" type="date" name="start" value="{{ start|date:'Y-m-d' }}" class="form-field"></div><div><label for="end" class="mb-1 block text-xs font-semibold">Sampai</label><input id="end" type="date" name="end" value="{{ end|date:'Y-m-d' }}" class="form-field"></div><button class="btn-primary">Tampilkan</button></form></section>
+<section class="mt-6 grid gap-4 sm:grid-cols-3"><div class="metric-card"><p class="text-xs text-fg-muted">Pendapatan</p><p class="mt-2 text-xl font-bold">{{ report.revenue_total|rupiah }}</p></div><div class="metric-card"><p class="text-xs text-fg-muted">Laba kotor</p><p class="mt-2 text-xl font-bold">{{ report.gross_profit|rupiah }}</p></div><div class="metric-card"><p class="text-xs text-fg-muted">Laba bersih</p><p class="mt-2 text-xl font-bold">{{ report.net_profit|rupiah }}</p></div></section>
+<section class="mt-6 rounded-2xl border border-line bg-surface p-4"><table class="data-table"><tbody>
+{% for group in report.groups %}
+<tr class="bg-surface-muted/40"><td colspan="2" class="font-semibold">{{ group.label }}</td></tr>
+{% for row in group.rows %}<tr><td><span class="font-mono text-xs text-fg-subtle">{{ row.account.code }}</span> {{ row.account.name }}</td><td class="text-right">{{ row.amount|rupiah }}</td></tr>{% endfor %}
+<tr><td class="text-right text-xs font-semibold">Subtotal {{ group.label }}</td><td class="text-right font-semibold">{{ group.total|rupiah }}</td></tr>
+{% empty %}<tr><td colspan="2" class="py-8 text-center text-fg-subtle">Belum ada pendapatan atau beban posted pada periode ini.</td></tr>{% endfor %}
+<tr class="border-t border-line"><td class="text-right font-semibold">Laba kotor</td><td class="text-right font-semibold">{{ report.gross_profit|rupiah }}</td></tr>
+<tr><td class="text-right font-semibold">Laba bersih</td><td class="text-right text-lg font-bold">{{ report.net_profit|rupiah }}</td></tr>
+</tbody></table></section>
+{% endblock %}

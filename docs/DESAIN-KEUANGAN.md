@@ -1,12 +1,12 @@
 # Desain Modul Keuangan — MP Mushroom / Shroomery
 
-> **Status: rancangan target, belum implementasi.** Dokumen ini mengunci arah
-> arsitektur keuangan. Model, nama halaman, dan aturan posting dapat berubah
-> setelah keputusan di §15.2 dijawab. Kode dan tes tetap menjadi acuan.
+> **Status: fondasi dan UI inti sudah diimplementasikan; integrasi dokumen
+> sumber belum.** Dokumen ini mengunci arah arsitektur keuangan. Kode dan tes
+> tetap menjadi acuan.
 
 Dibuat: **2026-12-02**
 Diperbarui: **2026-12-02**
-Status: **rancangan target; double-entry dan default arsitektur disetujui, bulan/tahun cutover terbuka**
+Status: **COA, jurnal, saldo awal, dan laporan inti sudah ada; integrasi dokumen sumber dan aset belum; bulan/tahun cutover per tenant terbuka**
 Dokumen acuan: `docs/CATATAN-INDUK.md`, `docs/DESAIN-BIAYA-PRODUKSI.md`
 
 Label yang dipakai:
@@ -97,16 +97,18 @@ implementasi; bulan/tahun cutover per tenant belum ditetapkan.
 | Penjualan baglog | Invoice, pembayaran, dan snapshot HPP sedang disiapkan | Belum ada jurnal piutang, pendapatan, dan COGS |
 | HR/payroll | Belum ada model HR di kode saat ini | Sumber upah belum ada; integrasi menyusul |
 | Aset | Master mesin punya harga perolehan dan umur ekonomis | Belum ada register aset dan jurnal penyusutan |
-| Laporan | Laporan HPP per lot sudah ada | Belum ada buku besar, laba rugi, dan neraca |
-| COA | Fondasi 35 akun, mapping, tahun fiskal, dan periode sudah ada di `finance/` | UI COA, saldo awal, dan laporan belum |
+| Laporan | Laporan HPP per lot sudah ada; buku besar, neraca saldo, laba rugi, dan neraca finance sudah ada | Arus kas, aging, dan kartu aset belum |
+| COA | 38 akun, mapping, tahun fiskal, periode, jurnal, saldo awal, dan laporan inti sudah ada di `finance/` | Integrasi dokumen sumber, register aset, dan penyusutan belum |
 
 Catatan: pekerjaan COGS penjualan baglog masih berada di cabang/PR terpisah.
 Dokumen ini tidak menganggap pekerjaan itu sudah masuk `master`.
 
 Implementasi fondasi backend dimulai 2026-12-02 (migrasi
 `finance/0001_initial`): COA, mapping, jurnal double-entry, pembalik, kunci
-periode, nomor dokumen, dan audit append-only. UI, saldo awal, laporan, dan
-integrasi dokumen sumber belum dikerjakan.
+periode, nomor dokumen, dan audit append-only. Langkah berikutnya menambahkan
+`finance/0002` untuk saldo awal, laporan buku besar/neraca saldo/laba rugi/neraca,
+dan UI COA/jurnal/saldo awal/laporan di `/finance/`. Integrasi dokumen sumber,
+register aset, dan penyusutan masih terbuka.
 
 ---
 
@@ -791,8 +793,8 @@ uang muka atau dikembalikan, bukan disimpan sebagai angka negatif.
 
 | Laporan | Isi | Sumber |
 |---|---|---|
-| Jurnal harian | Daftar jurnal posted per tanggal | `JournalEntry` + lines |
-| Buku besar | Mutasi per akun, saldo awal, saldo akhir | `JournalLine` posted |
+| Jurnal harian | Daftar jurnal posted/reversed per tanggal | `JournalEntry` + lines |
+| Buku besar | Mutasi per akun, saldo awal, saldo akhir | `JournalLine` posted dan jurnal asli yang sudah dibalik |
 | Neraca saldo | Saldo akhir semua akun; total debit = total kredit | Buku besar |
 | Laba rugi | Pendapatan - HPP - beban periode | Akun revenue/cogs/expense |
 | Neraca | Aset = liabilitas + ekuitas | Akun asset/liability/equity |
@@ -907,23 +909,23 @@ jika fitur pelepasan sudah ada. Nilai residu tidak disusutkan.
 Menu `Keuangan` dibangun dari tabel `Feature`, bukan hardcoded. Feature code
 yang diusulkan: `finance`.
 
-| Halaman | Isi |
-|---|---|
-| `/finance/` | Ringkasan kas, piutang, utang, pendapatan, beban, laba |
-| `/finance/accounts/` | COA dan mapping akun |
-| `/finance/journal/` | Jurnal harian, filter tanggal/sumber |
-| `/finance/journal/new/` | Jurnal manual (modal) |
-| `/finance/ledger/` | Buku besar per akun |
-| `/finance/bills/` | Tagihan/biaya, pembayaran, dan alokasi |
-| `/finance/cash/` | Master kas/bank dan transfer |
-| `/finance/opening/` | Batch saldo awal dan validasi |
-| `/finance/assets/` | Register aset dan penyusutan |
-| `/finance/reports/trial-balance/` | Neraca saldo |
-| `/finance/reports/income/` | Laba rugi |
-| `/finance/reports/balance-sheet/` | Neraca |
-| `/finance/reports/aging/` | Aging piutang dan utang |
-| `/finance/periods/` | Tahun fiskal, periode, tutup bulan/tahun |
-| `/finance/audit/` | Audit log finance |
+| Halaman | Isi | Status |
+|---|---|---|
+| `/finance/` | Ringkasan kas, piutang, utang, pendapatan, beban, laba | ada |
+| `/finance/coa/` | COA; owner mengubah nama, grup, dan status | ada |
+| `/finance/jurnal/` | Jurnal, filter tanggal/status; detail dan pembalik | ada |
+| `/finance/jurnal/baru/` | Jurnal manual (modal) | ada |
+| `/finance/laporan/buku-besar/` | Buku besar per akun | ada |
+| `/finance/saldo-awal/` | Batch saldo awal, persetujuan, posting, dan kunci | ada |
+| `/finance/laporan/neraca-saldo/` | Neraca saldo | ada |
+| `/finance/laporan/laba-rugi/` | Laba rugi | ada |
+| `/finance/laporan/neraca/` | Neraca | ada |
+| `/finance/bills/` | Tagihan/biaya, pembayaran, dan alokasi | target |
+| `/finance/cash/` | Master kas/bank dan transfer | target |
+| `/finance/assets/` | Register aset dan penyusutan | target |
+| `/finance/reports/aging/` | Aging piutang dan utang | target |
+| `/finance/periods/` | Tahun fiskal, periode, tutup bulan/tahun | target |
+| `/finance/audit/` | Audit log finance | target |
 
 Aturan UI tetap: metrik dulu, aksi setelah metrik, modal 900 px, toast global,
 `AngkaInput`/`data-angka`, dan label Bahasa Indonesia. Halaman overhead

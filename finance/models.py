@@ -1,4 +1,6 @@
+from calendar import monthrange
 from datetime import date
+from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -441,11 +443,120 @@ class AccountMapping(models.Model):
             raise ValidationError(errors)
 
 
+class OpeningBalanceBatch(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        APPROVED = "approved", "Disetujui"
+        POSTED = "posted", "Terposting"
+        LOCKED = "locked", "Terkunci"
+
+    tenant = models.ForeignKey("tenancy.Tenant", on_delete=models.CASCADE, related_name="finance_opening_batches")
+    cutover_date = models.DateField(help_text="Tanggal akhir bulan cutover.")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
+    notes = models.TextField(blank=True)
+    prepared_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="finance_openings_prepared")
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="finance_openings_approved")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    locked_at = models.DateTimeField(null=True, blank=True)
+    journal = models.OneToOneField("JournalEntry", null=True, blank=True, on_delete=models.PROTECT, related_name="opening_batch")
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-cutover_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["tenant"], name="uniq_finance_opening_tenant"),
+        ]
+
+    def __str__(self):
+        return f"Saldo awal {self.tenant} per {self.cutover_date:%d/%m/%Y}"
+
+    @property
+    def total_debit(self):
+        return sum((line.debit for line in self.lines.all()), Decimal("0"))
+
+    @property
+    def total_credit(self):
+        return sum((line.credit for line in self.lines.all()), Decimal("0"))
+
+    @property
+    def is_balanced(self):
+        return self.total_debit == self.total_credit and self.total_debit > 0
+
+    def clean(self):
+        errors = {}
+        if self.cutover_date:
+            last_day = monthrange(self.cutover_date.year, self.cutover_date.month)[1]
+            if self.cutover_date.day != last_day:
+                errors["cutover_date"] = "Tanggal cutover harus akhir bulan."
+        if self.journal_id and self.journal.tenant_id != self.tenant_id:
+            errors["journal"] = "Jurnal harus berasal dari tenant yang sama."
+        if errors:
+            raise ValidationError(errors)
+
+    def delete(self, *args, **kwargs):
+        if self.status != self.Status.DRAFT:
+            raise ValidationError("Saldo awal yang sudah disetujui tidak boleh dihapus.")
+        return super().delete(*args, **kwargs)
+
+
+class OpeningBalanceLine(models.Model):
+    batch = models.ForeignKey(OpeningBalanceBatch, on_delete=models.CASCADE, related_name="lines")
+    account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="opening_lines")
+    debit = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    credit = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    memo = models.CharField(max_length=200, blank=True)
+    support_reference = models.CharField(max_length=120, help_text="Nomor daftar pendukung, misalnya berita acara cutover.")
+    party_type = models.CharField(max_length=20, blank=True)
+    party_id = models.CharField(max_length=64, blank=True)
+
+    class Meta:
+        ordering = ["batch", "pk"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(debit__gte=0), name="finance_opening_debit_nonnegative"),
+            models.CheckConstraint(condition=models.Q(credit__gte=0), name="finance_opening_credit_nonnegative"),
+            models.CheckConstraint(condition=(models.Q(debit__gt=0) & models.Q(credit=0)) | (models.Q(credit__gt=0) & models.Q(debit=0)), name="finance_opening_one_side_positive"),
+        ]
+        indexes = [models.Index(fields=["account"], name="fin_opening_line_account")]
+
+    def __str__(self):
+        return f"{self.account.code} — {self.debit or self.credit}"
+
+    def clean(self):
+        errors = {}
+        if self.account_id and self.batch_id and self.account.tenant_id != self.batch.tenant_id:
+            errors["account"] = "Akun harus berasal dari tenant yang sama."
+        if self.account_id:
+            if not self.account.is_postable:
+                errors["account"] = "Saldo awal tidak boleh memakai akun header."
+            elif self.account.account_type not in {Account.Type.ASSET, Account.Type.LIABILITY, Account.Type.EQUITY}:
+                errors["account"] = "Saldo awal hanya boleh memakai akun neraca."
+        if self.debit < 0 or self.credit < 0:
+            errors["debit"] = "Debit dan kredit tidak boleh negatif."
+        if (self.debit > 0) == (self.credit > 0):
+            errors["debit"] = "Setiap baris harus memiliki tepat satu sisi debit atau kredit."
+        if not (self.support_reference or "").strip():
+            errors["support_reference"] = "Referensi daftar pendukung wajib diisi."
+        if self.batch_id and self.batch.status in {
+            OpeningBalanceBatch.Status.APPROVED,
+            OpeningBalanceBatch.Status.POSTED,
+            OpeningBalanceBatch.Status.LOCKED,
+        }:
+            errors["batch"] = "Baris saldo awal yang sudah terposting tidak boleh diubah."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
 class FinanceAuditLog(models.Model):
     class Action(models.TextChoices):
         CREATE = "create", "Buat"
         UPDATE = "update", "Ubah"
         POST = "post", "Posting"
+        APPROVE = "approve", "Setujui"
         REVERSE = "reverse", "Pembalik"
         CLOSE = "close", "Tutup"
         LOCK = "lock", "Kunci"
@@ -475,4 +586,3 @@ class FinanceAuditLog(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValidationError("Audit log tidak boleh dihapus.")
-

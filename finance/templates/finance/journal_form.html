@@ -1,0 +1,35 @@
+{% extends 'tenancy/base.html' %}
+{% block title %}Jurnal baru · MP Mushroom{% endblock %}
+{% block content %}
+<div class="mb-6"><p class="text-xs text-fg-subtle">Keuangan</p><h1 class="mt-1 text-2xl font-bold tracking-tight">Jurnal baru</h1><p class="mt-1 text-sm text-fg-muted">Simpan sebagai draft, lalu owner memposting setelah rekonsiliasi.</p></div>
+{% if not has_accounts %}
+<section class="rounded-2xl border border-primary-line bg-primary-soft/70 p-6 dark:bg-primary-soft/10"><h2 class="text-lg font-bold">COA belum siap</h2><p class="mt-2 max-w-2xl text-sm text-fg-muted">Siapkan COA, mapping, dan periode lebih dulu sebelum membuat jurnal.</p><a href="{% url 'finance-dashboard' %}" class="btn-primary mt-4">Buka dashboard keuangan</a></section>
+{% else %}
+<dialog id="journal-modal" class="mp-form-dialog" data-open-on-load="true" aria-labelledby="journal-title">
+  <form method="post" action="{% url 'finance-journal-create' %}" class="mp-form-dialog__body">{% csrf_token %}
+    <div class="mp-form-dialog__header" data-modal-header><div><h2 id="journal-title" class="text-lg font-bold">Jurnal umum</h2><p class="mt-1 text-sm text-fg-muted">Debit dan kredit harus sama. Akun header tidak boleh dipakai.</p></div><button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>
+    {% if form.non_field_errors %}<div class="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="grid gap-4 sm:grid-cols-[180px_1fr]">
+      <div><label for="{{ form.date.id_for_label }}" class="mb-1 block text-xs font-semibold">Tanggal *</label>{{ form.date }}{% for error in form.date.errors %}<p class="mt-1 text-xs text-rose-600" role="alert">{{ error }}</p>{% endfor %}</div>
+      <div><label for="{{ form.description.id_for_label }}" class="mb-1 block text-xs font-semibold">Keterangan *</label>{{ form.description }}{% for error in form.description.errors %}<p class="mt-1 text-xs text-rose-600" role="alert">{{ error }}</p>{% endfor %}</div>
+    </div>
+    <div class="mt-5">
+      <div class="mb-2 flex items-center justify-between gap-3"><div><h3 class="text-sm font-semibold">Baris jurnal</h3><p class="mt-1 text-[11px] text-fg-muted">Isi minimal dua baris. Kosongkan baris yang tidak dipakai.</p></div></div>
+      <div class="table-wrap"><table class="data-table"><thead><tr><th class="w-12">#</th><th>Akun</th><th class="w-36">Debit</th><th class="w-36">Kredit</th><th>Memo</th><th class="w-36">Cost center</th></tr></thead><tbody>
+      {% for row in rows %}
+      <tr>
+        <td class="text-xs text-fg-subtle">{{ row.index }}</td>
+        <td><select name="account_{{ row.index }}" class="form-field"><option value="">— pilih akun —</option>{% for account in accounts %}<option value="{{ account.pk }}"{% if row.account|stringformat:'s' == account.pk|stringformat:'s' %} selected{% endif %}>{{ account.code }} · {{ account.name }}</option>{% endfor %}</select></td>
+        <td><input type="text" name="debit_{{ row.index }}" value="{{ row.debit }}" class="form-field text-right" inputmode="decimal" data-angka autocomplete="off"></td>
+        <td><input type="text" name="credit_{{ row.index }}" value="{{ row.credit }}" class="form-field text-right" inputmode="decimal" data-angka autocomplete="off"></td>
+        <td><input type="text" name="memo_{{ row.index }}" value="{{ row.memo }}" class="form-field" maxlength="200"></td>
+        <td><select name="cost_center_{{ row.index }}" class="form-field"><option value="">—</option>{% for value, label in cost_centers %}<option value="{{ value }}"{% if row.cost_center == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
+      </tr>
+      {% endfor %}
+      </tbody></table></div>
+    </div>
+    <div class="mp-form-dialog__footer" data-modal-footer><a href="{% url 'finance-journals' %}" class="btn-secondary">Batal</a><button type="submit" class="btn-primary">Simpan draft</button></div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}
