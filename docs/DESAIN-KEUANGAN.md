@@ -6,7 +6,7 @@
 
 Dibuat: **2026-12-02**
 Diperbarui: **2026-12-02**
-Status: **rancangan target; double-entry dan default arsitektur disetujui, tanggal cutover terbuka**
+Status: **rancangan target; double-entry dan default arsitektur disetujui, bulan/tahun cutover terbuka**
 Dokumen acuan: `docs/CATATAN-INDUK.md`, `docs/DESAIN-BIAYA-PRODUKSI.md`
 
 Label yang dipakai:
@@ -33,17 +33,19 @@ Label yang dipakai:
 | 9 | Aset | Register aset dan penyusutan bulanan menghasilkan jurnal | [SARAN] |
 | 10 | Batas aplikasi | App `finance/` terpisah dari `tenancy/` | [KEPUTUSAN] |
 | 11 | Basis akuntansi | Akrual; pendapatan/beban diakui saat dokumen, bukan saat kas | [SARAN] |
-| 12 | Tahun fiskal | Januari–Desember, dengan tutup tahun dan laba ditahan | [SARAN] |
+| 12 | Tahun fiskal | Januari–Desember, dengan tutup tahun dan laba ditahan | [KEPUTUSAN] |
 | 13 | Penyerapan overhead | Full absorption: overhead produksi masuk persediaan/COGS | [KEPUTUSAN] |
 | 14 | Cost center | Ditentukan per baris bill, bukan per tenant | [KEPUTUSAN] |
 | 15 | Penyusutan | Garis lurus, mulai bulan berikutnya setelah perolehan | [KEPUTUSAN] |
 | 16 | COGS penjualan PR #7 | Ditahan sampai fondasi finance selesai | [KEPUTUSAN] |
-| 17 | Tanggal cutover | Tanggal dan saldo awal belum ditetapkan | [TERBUKA] |
+| 17 | Cutover | Sekali pada akhir bulan yang dipilih; bukan setiap akhir bulan | [KEPUTUSAN] |
+| 18 | Bulan/tahun cutover | Belum ditetapkan per tenant | [TERBUKA] |
 
 Double-entry, finance sebagai pusat, app `finance/` terpisah, full absorption,
-cost center per baris, penyusutan bulan berikutnya, dan penahanan PR #7 sudah
-disetujui. Basis akrual, tahun fiskal, dan rincian fondasi lain di dokumen ini
-masih rancangan sampai dikonfirmasi saat implementasi.
+cost center per baris, penyusutan bulan berikutnya, penahanan PR #7, tahun
+fiskal Januari–Desember, dan cutover sekali di akhir bulan sudah disetujui.
+Basis akrual dan rincian fondasi lain masih rancangan sampai dikonfirmasi saat
+implementasi; bulan/tahun cutover per tenant belum ditetapkan.
 
 ---
 
@@ -199,7 +201,7 @@ berubah diam-diam di tengah tahun. Perubahan kebijakan dicatat di audit log.
 
 ### 2.9 Tahun fiskal dan tutup tahun
 
-- Tahun fiskal default Januari–Desember, tetapi disimpan sebagai konfigurasi
+- Tahun fiskal **Januari–Desember** (disetujui), disimpan sebagai konfigurasi
   tenant.
 - Setiap tahun fiskal memiliki 12 periode bulanan; periode tidak boleh
   tumpang tindih.
@@ -213,9 +215,10 @@ berubah diam-diam di tengah tahun. Perubahan kebijakan dicatat di audit log.
 
 - Pisahkan hak **melihat**, **membuat draft**, **posting**, **reversal**,
   **tutup periode**, dan **mengubah COA/mapping**.
-- Minimal owner dapat melakukan semua; admin/manager sesuai kebijakan tenant;
-  operator hanya membaca.
-- Jurnal manual dan saldo awal sebaiknya melewati draft → review → posting.
+- **Posting, reversal, tutup periode/tahun, perubahan COA/mapping, dan saldo
+  awal hanya owner.** Admin/manager boleh membuat draft dan melihat; operator
+  hanya membaca.
+- Jurnal manual dan saldo awal melewati draft → review → posting oleh owner.
 - Setiap perubahan COA, mapping, saldo awal, posting, reversal, dan tutup
   periode dicatat di audit log.
 - Audit log tidak boleh dihapus melalui UI.
@@ -226,7 +229,8 @@ Matriks awal:
 |---|---|---|---|
 | Lihat jurnal/laporan | Ya | Ya | Ya |
 | Buat draft bill/jurnal | Ya | Ya | Tidak |
-| Posting dan reversal | Ya | Ya | Tidak |
+| Posting | Ya | Tidak | Tidak |
+| Reversal | Ya | Tidak | Tidak |
 | Tutup periode/tahun | Ya | Tidak | Tidak |
 | Ubah COA/mapping/saldo awal | Ya | Tidak | Tidak |
 | Lihat audit log | Ya | Ya | Tidak |
@@ -830,6 +834,10 @@ status masih `pending` atau `difference` tanpa persetujuan owner.
 
 ## 8. Tutup buku dan late cost
 
+Cutover dilakukan **sekali** pada akhir bulan yang dipilih. Setelah itu, setiap
+akhir bulan hanya tutup buku rutin, bukan cutover ulang. Jangan menyamakan
+keduanya.
+
 Urutan tutup bulan:
 
 1. Pastikan semua dokumen sumber bulan itu sudah posted.
@@ -981,7 +989,7 @@ menjadi target integrasinya. Jangan membuat dua ledger COGS yang terpisah.
 - Saat fitur diaktifkan, salin template COA, `report_group`, mapping default,
   dan buat tahun fiskal + 12 periode.
 - Buat `CashAccount` awal untuk kas dan bank; saldo nol.
-- Tetapkan peran finance minimal owner dan admin.
+- Tetapkan owner sebagai pemosting; admin/manager hanya draft dan lihat.
 - Belum ada saldo awal; semua akun nol.
 - Dokumen sumber setelah aktivasi wajib menghasilkan jurnal.
 - Checklist aktivasi: COA lengkap, mapping lengkap, tahun fiskal ada, kas/bank
@@ -990,7 +998,10 @@ menjadi target integrasinya. Jangan membuat dua ledger COGS yang terpisah.
 
 ### 12.2 Tenant yang sudah berjalan
 
-- Tetapkan tanggal cutover dan freeze date untuk input transaksi lama.
+- Cutover dilakukan **sekali** pada tanggal terakhir bulan yang dipilih, bukan
+  setiap akhir bulan. Tetapkan freeze date untuk input transaksi lama.
+- Jika aktivasi dilakukan di tengah bulan, saldo awal disusun per akhir bulan
+  sebelumnya dan transaksi bulan berjalan diposting normal.
 - Susun batch saldo awal: kas/bank per rekening, persediaan bahan, WIP/baglog,
   piutang per pelanggan, utang per pemasok, aset tetap dan akumulasi,
   serta ekuitas penyeimbang.
@@ -1089,6 +1100,8 @@ Setiap tahap harus menjadi PR terpisah dengan tes dan pembaruan STATUS.
   jurnal baru di tahun itu.
 - Audit log mencatat posting, reversal, perubahan mapping, saldo awal, dan
   tutup periode; tidak bisa dihapus.
+- Admin/manager tidak bisa posting, reversal, atau tutup; owner bisa.
+- Cutover hanya sekali; batch saldo awal kedua ditolak.
 - Dokumen sumber posted tidak bisa diedit; percobaan edit ditolak.
 - Dua request posting bersamaan tidak menghasilkan jurnal ganda.
 
@@ -1112,19 +1125,20 @@ Setiap tahap harus menjadi PR terpisah dengan tes dan pembaruan STATUS.
 | Aplikasi | App `finance/` terpisah dari `tenancy/` |
 | Penyusutan | Garis lurus, mulai bulan berikutnya, satu bulan penuh |
 | COGS PR #7 | Ditahan sampai fondasi finance selesai |
+| Tahun fiskal | Januari–Desember |
+| Cutover | Sekali pada akhir bulan yang dipilih; bukan setiap akhir bulan |
+| Peran sensitif | Posting, reversal, tutup, COA/mapping, dan saldo awal hanya owner |
 
 ### 15.2 Masih terbuka
 
 | No | Keputusan | Saran | Dampak |
 |---|---|---|---|
-| 1 | Tanggal cutover dan saldo awal | Data uji direset; tenant nyata mulai tanggal cutover | Menentukan saldo awal dan lock |
-| 2 | Awal tahun fiskal | Januari–Desember; konfirmasi saat onboarding | Jadwal tutup tahun |
-| 3 | Matriks peran final | Owner semua; admin/manager posting; operator baca | Hak akses dan approval |
-| 4 | Daftar `report_group` final | Pakai daftar di §4.1; tambah hanya jika laporan butuh | Bentuk neraca/laba rugi |
-| 5 | Aging piutang/utang | Dihitung dari jurnal + dokumen + alokasi; belum tabel ledger terpisah | Kompleksitas query dan rekonsiliasi |
-| 6 | Jatuh tempo invoice penjualan | Tambah `due_date` saat integrasi | Akurasi aging piutang |
-| 7 | Rekonsiliasi bank otomatis | Di luar v1; status manual dulu | Ruang lingkup kas/bank |
-| 8 | Pajak dan payroll | Di luar v1 | Ruang lingkup |
+| 1 | Bulan/tahun cutover per tenant | Pilih akhir bulan sebelum go-live; data uji boleh direset | Menentukan saldo awal dan lock |
+| 2 | Daftar `report_group` final | Pakai daftar di §4.1; tambah hanya jika laporan butuh | Bentuk neraca/laba rugi |
+| 3 | Aging piutang/utang | Dihitung dari jurnal + dokumen + alokasi; belum tabel ledger terpisah | Kompleksitas query dan rekonsiliasi |
+| 4 | Jatuh tempo invoice penjualan | Tambah `due_date` saat integrasi | Akurasi aging piutang |
+| 5 | Rekonsiliasi bank otomatis | Di luar v1; status manual dulu | Ruang lingkup kas/bank |
+| 6 | Pajak dan payroll | Di luar v1 | Ruang lingkup |
 
 Keputusan 15.1 sudah disetujui pemilik pada 2026-12-02. Butir 15.2 tidak
 menghalangi fondasi COA/jurnal, tetapi harus dijawab sebelum cutover dan

@@ -88,7 +88,9 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
   aset, dan integrasi modul sumber. Default arsitektur sudah disetujui; revisi
   menambahkan tahun fiskal, saldo awal terkunci, piutang/utang + aging, alokasi
   pembayaran, kas/bank, audit log, constraint, onboarding, dan kunci dokumen
-  sumber. Belum ada kode; 169 tes Django tetap. Tanggal cutover masih terbuka.
+  sumber. Tahun fiskal Januari–Desember; cutover sekali di akhir bulan; aksi
+  sensitif hanya owner. Belum ada kode; 169 tes Django tetap. Bulan/tahun
+  cutover per tenant masih terbuka.
 
 - 2026-12-01: **Tarif provisional dan true-up HPP**. Sebelum tutup bulan,
   HPP memakai tarif final terakhir sebelum bulan (bulan pertama 0). Saat

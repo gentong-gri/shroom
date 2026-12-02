@@ -174,8 +174,12 @@ transaksi, lalu memanggil `core/`.
   `report_group`, mapping berversi, saldo awal terkunci, piutang/utang dan
   aging, alokasi pembayaran, kas/bank dan transfer, matriks peran + audit log,
   constraint/konkurensi, onboarding tenant, serta kunci dokumen sumber.
-- Tanggal cutover dan saldo awal masih terbuka; rancangan rinci ada di
-  [DESAIN-KEUANGAN.md](DESAIN-KEUANGAN.md).
+- Tahun fiskal disetujui **Januari–Desember**. Cutover dilakukan **sekali**
+  pada akhir bulan yang dipilih, bukan setiap akhir bulan; bulan/tahun cutover
+  per tenant masih terbuka.
+- Posting, reversal, tutup buku, perubahan COA/mapping, dan saldo awal hanya
+  untuk **owner**. Admin/manager boleh membuat draft dan melihat.
+- Rancangan rinci ada di [DESAIN-KEUANGAN.md](DESAIN-KEUANGAN.md).
 
 ## 5. Domain produksi dan prinsip biaya
 
