@@ -4,7 +4,10 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from ..models import BaglogLocation, BaglogRack, BaglogRackStockMovement, InoculationAllocation, Tenant
+from ..models import (
+    BaglogLocation, BaglogLogging, BaglogRack, BaglogRackStockMovement,
+    InoculationAllocation, InoculationRun, MixingBatch, SterilizationRun, Tenant,
+)
 
 
 def baglog_stock_rows(tenant):
@@ -170,7 +173,8 @@ def transfer_baglog_to_kumbung(*, tenant, user, allocation_id, source_rack_id, t
     source_balance = _balance_for(allocation, source_rack.location, source_rack)
     if source_balance < good + reject:
         raise ValueError(f"Stok lot {allocation.lot_number} di rak asal tidak mencukupi.")
-    BaglogRackStockMovement.objects.create(
+    wip_quantity = _wip_baglog_quantity(tenant)
+    good_movement = BaglogRackStockMovement.objects.create(
         allocation=allocation, location=source_rack.location, rack=source_rack,
         quantity_delta=-good, note=f"Transfer ke Kumbung {target_rack.code or target_rack.name}", created_by=user,
     )
@@ -183,7 +187,68 @@ def transfer_baglog_to_kumbung(*, tenant, user, allocation_id, source_rack_id, t
             allocation=allocation, location=source_rack.location, rack=source_rack,
             quantity_delta=-reject, note="Reject saat transfer ke Kumbung", created_by=user,
         )
+    _post_transfer_journal(
+        tenant=tenant, user=user, allocation=allocation, movement=good_movement,
+        quantity=good + reject, remaining_quantity=wip_quantity,
+        good_count=good, reject_count=reject,
+    )
     return allocation
+
+
+def _wip_baglog_quantity(tenant):
+    """Perkiraan baglog hidup yang biayanya masih berada di WIP.
+
+    Baglog dihitung selama masih di Mixing, Logging, Sterilisasi, atau inkubasi.
+    Reject Sterilisasi/Inokulasi tidak dihitung karena biayanya sudah diserap
+    baglog hidup; reject saat transfer masih ikut dihitung sampai keluar rak.
+    """
+    from django.db.models import Sum
+
+    total = sum(
+        MixingBatch.objects.filter(
+            tenant=tenant, logging_record__isnull=True,
+        ).values_list("estimated_baglog_count", flat=True)
+    )
+    for logging in BaglogLogging.objects.filter(tenant=tenant).annotate(
+        used=Sum("sterilization_inputs__loaded_count"),
+    ):
+        total += max(logging.baglog_count - (logging.used or 0), 0)
+    legacy_used = dict(
+        InoculationRun.objects.filter(tenant=tenant, sources__isnull=True)
+        .values("source_run_id").annotate(total=Sum("baglog_count"))
+        .values_list("source_run_id", "total")
+    )
+    for run in SterilizationRun.objects.filter(tenant=tenant).annotate(
+        used=Sum("inoculation_sources__baglog_count"),
+    ):
+        used = (run.used or 0) + legacy_used.get(run.pk, 0)
+        total += max(run.good_count - used, 0)
+    for delta in BaglogRackStockMovement.objects.filter(
+        allocation__run__tenant=tenant,
+        location__tenant=tenant,
+        location__kind=BaglogLocation.Kind.INCUBATION,
+    ).values_list("quantity_delta", flat=True):
+        total += delta
+    return total
+
+
+def _post_transfer_journal(*, tenant, user, allocation, movement, quantity, remaining_quantity, good_count, reject_count):
+    """Catat biaya WIP lot yang pindah ke Kumbung sebagai baglog siap jual."""
+    from finance.api import post_baglog_transfer
+
+    note = (
+        f"Baglog siap jual {allocation.lot_number} · {allocation.variety.name} "
+        f"({good_count} baglog, {reject_count} reject)"
+    )
+    post_baglog_transfer(
+        tenant=tenant,
+        transfer_id=movement.pk,
+        date_value=timezone.localdate(),
+        quantity=quantity,
+        remaining_quantity=remaining_quantity,
+        note=note,
+        user=user,
+    )
 
 
 def _locked_location(location_id, tenant, allow_inactive=False):

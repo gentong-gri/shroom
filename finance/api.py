@@ -29,6 +29,15 @@ def _error_text(error):
     return "; ".join(messages) if messages else str(error)
 
 
+def _posted_balance(tenant, account, as_of):
+    from .reports import account_balances
+
+    for row in account_balances(tenant, None, as_of):
+        if row.account.pk == account.pk:
+            return row.closing
+    return Decimal("0")
+
+
 def _ledger_ready(tenant):
     from tenancy.services import feature_enabled
 
@@ -144,3 +153,81 @@ def post_material_consumption(
         )
     except ValidationError as error:
         raise ValueError(f"Jurnal pemakaian bahan gagal dibuat: {_error_text(error)}") from error
+
+
+def post_baglog_transfer(
+    *,
+    tenant,
+    transfer_id,
+    date_value,
+    quantity,
+    remaining_quantity,
+    note="",
+    user=None,
+):
+    """Pindahkan biaya WIP ke persediaan baglog siap jual saat transfer Kumbung.
+
+    ``quantity`` adalah baglog baik + reject yang keluar dari inkubasi. Nilai
+    reject ikut masuk ke baglog baik, sesuai aturan biaya yang sudah keluar tidak
+    hilang. Jurnal hanya dibuat bila tidak ada jurnal pemakaian/transfer draft
+    yang belum diposting agar urutan biaya WIP tetap benar.
+    """
+    if not _ledger_ready(tenant):
+        return None
+
+    try:
+        quantity = int(quantity)
+        remaining_quantity = int(remaining_quantity)
+    except (TypeError, ValueError):
+        return None
+    if quantity <= 0 or remaining_quantity <= 0:
+        return None
+
+    drafts = JournalEntry.objects.filter(
+        tenant=tenant,
+        status=JournalEntry.Status.DRAFT,
+        entry_type__in=(
+            JournalEntry.EntryType.MATERIAL_USAGE,
+            JournalEntry.EntryType.WIP_TRANSFER,
+        ),
+    ).values_list("number", flat=True)
+    draft_numbers = sorted(drafts)
+    if draft_numbers:
+        raise ValueError(
+            "Masih ada jurnal pemakaian atau transfer baglog draft: "
+            f"{', '.join(draft_numbers)}. Posting dulu jurnal tersebut sebelum transfer berikutnya."
+        )
+
+    try:
+        finished = mapping_account(tenant, "FINISHED_BAGLOG", date_value)
+        wip = mapping_account(tenant, "WIP_BAGLOG", date_value)
+        wip_balance = _posted_balance(tenant, wip, date_value)
+        if wip_balance <= 0:
+            return None
+        if quantity >= remaining_quantity:
+            amount = _money(wip_balance)
+        else:
+            amount = _money(wip_balance * Decimal(quantity) / Decimal(remaining_quantity))
+        amount = min(amount, _money(wip_balance))
+        if amount <= 0:
+            return None
+        status = JournalEntry.Status.POSTED if _is_owner(tenant, user) else JournalEntry.Status.DRAFT
+        description = note or f"Transfer baglog #{transfer_id}"
+        return create_journal(
+            tenant=tenant,
+            date_value=date_value,
+            description=description,
+            lines=[
+                {"account": finished, "debit": amount, "memo": f"Baglog siap jual {quantity} baglog"},
+                {"account": wip, "credit": amount, "memo": "WIP baglog selesai"},
+            ],
+            entry_type=JournalEntry.EntryType.WIP_TRANSFER,
+            source_module="tenancy",
+            source_type="baglog_transfer",
+            source_id=str(transfer_id),
+            source_key=f"baglog_transfer:{transfer_id}",
+            user=user,
+            status=status,
+        )
+    except ValidationError as error:
+        raise ValueError(f"Jurnal transfer baglog gagal dibuat: {_error_text(error)}") from error

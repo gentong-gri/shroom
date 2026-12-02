@@ -1,13 +1,14 @@
 # Desain Modul Keuangan — MP Mushroom / Shroomery
 
-> **Status: fondasi, UI inti, integrasi pembelian bahan, dan pemakaian bahan
-> sudah diimplementasikan; integrasi dokumen sumber lain dan aset belum.**
+> **Status: fondasi, UI inti, integrasi pembelian bahan, pemakaian bahan, dan
+> transfer baglog ke persediaan siap jual sudah diimplementasikan; integrasi
+> dokumen sumber lain dan aset belum.**
 > Dokumen ini mengunci arah arsitektur keuangan. Kode dan tes tetap menjadi
 > acuan.
 
 Dibuat: **2026-12-02**
 Diperbarui: **2026-12-02**
-Status: **COA, jurnal, saldo awal, laporan inti, integrasi pembelian tunai/kredit, dan pemakaian bahan ke WIP sudah ada; penjualan, aset, dan bulan/tahun cutover per tenant belum**
+Status: **COA, jurnal, saldo awal, laporan inti, integrasi pembelian tunai/kredit, pemakaian bahan ke WIP, dan transfer baglog ke persediaan siap jual sudah ada; penjualan, aset, dan bulan/tahun cutover per tenant belum**
 Dokumen acuan: `docs/CATATAN-INDUK.md`, `docs/DESAIN-BIAYA-PRODUKSI.md`
 
 Label yang dipakai:
@@ -94,6 +95,7 @@ implementasi; bulan/tahun cutover per tenant belum ditetapkan.
 |---|---|---|
 | Pembelian bahan | Purchase, penerimaan, stok rata-rata bergerak, serta pilihan tunai/kredit sudah ada | Jurnal persediaan dan kas/utang dibuat saat penerimaan; pembayaran utang belum |
 | Pemakaian bahan | Mutasi stok, biaya per lot, dan jurnal WIP/persediaan sudah ada | Pemakaian otomatis mengikuti biaya rata-rata; penyesuaian keluar bukan pemakaian produksi |
+| Transfer baglog | WIP lot dipindah ke persediaan siap jual saat transfer ke Kumbung; jurnal `1320`/`1310` sudah ada | Baru biaya bahan; mesin, tenaga kerja, dan overhead umum belum masuk WIP |
 | Overhead produksi | `ProductionOverheadPeriod` dan item masih diinput manual | Biaya tidak berasal dari transaksi keuangan; rawan input ganda |
 | Penjualan baglog | Invoice, pembayaran, dan snapshot HPP sedang disiapkan | Belum ada jurnal piutang, pendapatan, dan COGS |
 | HR/payroll | Belum ada model HR di kode saat ini | Sumber upah belum ada; integrasi menyusul |
@@ -297,6 +299,7 @@ ada; payload yang berbeda untuk event key yang sama harus ditolak.
 |---|---|---|
 | Penerimaan bahan | Stok Material | `MaterialPurchase`, `MaterialPurchaseLine` |
 | Pemakaian bahan | Produksi/Stok | `MaterialMovement` kind `consumption`; source key `material_usage:{id}` |
+| Transfer baglog ke Kumbung | Produksi | `BaglogRackStockMovement` baglog baik keluar inkubasi; source key `baglog_transfer:{id}` |
 | Beban overhead | Keuangan | `FinanceBill` dengan cost center produksi |
 | Alokasi overhead | Produksi | `ProductionOverheadPeriod` final |
 | Penjualan baglog | Manajemen Baglog | `BaglogInvoice`, `BaglogInvoiceLine` |
@@ -696,6 +699,7 @@ PostgreSQL/MariaDB.
 | Beli bahan kredit | 1300 Persediaan Bahan | 2100 Utang Usaha | Utang diakui saat barang diterima |
 | Bayar utang bahan | 2100 Utang Usaha | 1100 Kas/1110 Bank | Pembayaran sebagian diperbolehkan |
 | Pemakaian bahan ke produksi | 1310 WIP Baglog | 1300 Persediaan Bahan | Memakai biaya rata-rata saat mutasi |
+| Transfer baglog ke Kumbung | 1320 Persediaan Baglog Siap Jual | 1310 WIP Baglog | Nilai reject ikut ke baglog baik |
 | Retur pembelian | 2100/1100 | 1300 Persediaan Bahan | Membalik nilai dan kuantitas |
 
 Jangan mencatat pembelian langsung sebagai beban. Pembelian bahan adalah
@@ -740,8 +744,41 @@ pergerakan stok memanggil `finance.api.post_material_consumption`:
   dihapus, dan berhenti dengan pesan jelas bila jurnalnya sudah `posted` supaya
   angka buku besar tidak berubah diam-diam.
 
-Promosi WIP ke persediaan baglog/COGS (alokasi overhead dan penjualan) belum
-termasuk.
+**Implementasi 2026-12-02 (transfer baglog ke Kumbung).** Titik serah WIP ke
+baglog siap jual adalah saat lot **ditransfer ke Kumbung**, karena pada saat itu
+baru diketahui berapa baglog baik dan berapa reject. `tenancy.
+domain.baglog_racks.transfer_baglog_to_kumbung` memanggil
+`finance.api.post_baglog_transfer` setelah mutasi stok baglog dicatat:
+
+- debit `1320 Persediaan Baglog Siap Jual`, kredit `1310 WIP Baglog`;
+- nilai bagian lot = saldo posted `1310` × (baglog baik + reject yang keluar) /
+  (baglog hidup tenant yang masih berbiaya WIP). Sisa bagian yang lebih kecil
+  dari seluruh WIP dipindahkan proporsional dari kolam WIP bersama;
+- baglog hidup dihitung dari Mixing yang belum masuk Logging, Logging yang
+  belum dipakai Sterilisasi, lot Sterilisasi yang belum dipakai Inokulasi, dan
+  baglog di rak inkubasi. Karena WIP hanya berisi biaya bahan yang sudah
+  dijurnal, bagian per lot mendekati biaya bahan lot tersebut;
+- transfer yang menghabiskan sisa lot (jumlah keluar ≥ baglog hidup tenant)
+  memindahkan seluruh saldo `1310` sehingga WIP tidak menyisakan angka pecahan;
+- nilai reject **tidak** dijurnal sebagai kerugian terpisah; nilainya ikut pindah
+  ke `1320` bersama baglog baik, sesuai aturan biaya keluar tidak hilang dan
+  kerugian hanya MEMO. Harga jual per baglog baik otomatis memikul nilai reject;
+- `source_key` berformat `baglog_transfer:{id mutasi stok rak}` sehingga retry
+  tidak menggandakan jurnal;
+- owner langsung posting, admin/manager menghasilkan draft;
+- transfer ditolak bila masih ada jurnal `material_usage` atau `wip_transfer`
+  berstatus draft. Urutan biaya WIP harus final dulu supaya nilai yang pindah
+  tidak berbeda dari angka setelah posting. Penolakan ini ikut membatalkan
+  mutasi stok rak, jadi baglog tidak pernah berpindah tanpa jurnalnya;
+- bila fitur `finance` tidak aktif, ledger belum disiapkan, atau saldo WIP sudah
+  nol, transfer stok tetap berjalan tanpa jurnal;
+- `kosongkan_produksi` melaporkan dan menghapus jurnal transfer draft bersama
+  jurnal pemakaian draft, serta berhenti bila jurnalnya sudah `posted`.
+
+Belum termasuk: biaya mesin, tenaga kerja, dan overhead umum yang belum
+mempunyai jurnal. Selama tiga komponen itu belum masuk `1310`, nilai yang
+pindah ke `1320` adalah biaya bahannya saja; penjualan baglog ke COGS juga
+belum termasuk.
 
 ### 6.2 Beban overhead dan alokasi produksi
 
