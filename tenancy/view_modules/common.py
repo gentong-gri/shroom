@@ -7,6 +7,19 @@ from django.core.paginator import Paginator
 from django.shortcuts import redirect, render
 from ..models import Material, MaterialPhase, MaterialUse, UnitOfMeasure, Variety
 
+# Satuan awal mengikuti data produksi lama supaya stok dan laporan tetap gampang
+# dibaca budidaya: kilogram bahan baku, liter cairan, dan satuan kemasan nyata.
+DEFAULT_UNITS = (
+    ("Kg", "Kilogram"),
+    ("liter", "Liter"),
+    ("pcs", "Pieces"),
+    ("Pack", "Pack"),
+    ("Karung", "Karung"),
+    ("Paket", "Paket"),
+    ("Botol", "Botol"),
+    ("Tabung", "Tabung"),
+)
+
 def metrics(tenant):
     materials = Material.objects.filter(tenant=tenant, is_active=True).select_related("balance")
     stock_value = sum((m.balance.inventory_value for m in materials if hasattr(m, "balance")), Decimal("0"))
@@ -46,7 +59,7 @@ def initialize_material_phases(tenant):
 
 
 def initialize_tenant_units(tenant):
-    for code, name in [("kg", "Kilogram"), ("g", "Gram"), ("liter", "Liter"), ("ml", "Mililiter"), ("pcs", "Pieces"), ("baglog", "Baglog")]:
+    for code, name in DEFAULT_UNITS:
         UnitOfMeasure.objects.get_or_create(tenant=tenant, code=code, defaults={"name": name})
 
 

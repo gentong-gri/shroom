@@ -18,6 +18,7 @@ from ..models import (
 from core.angka import parse_angka
 
 from ..forms.angka import AngkaDecimalField, AngkaInput
+from ..view_modules.common import DEFAULT_UNITS
 from ..domain.purchases import allocate_extra_cost, create_purchase_draft, receive_purchase
 
 
@@ -396,7 +397,13 @@ class TenantRegressionTests(TestCase):
         user = get_user_model().objects.get(username="new-regression-owner")
         self.assertEqual(tenant.status, Tenant.Status.PENDING)
         self.assertTrue(Membership.objects.filter(user=user, tenant=tenant, role=Membership.Role.OWNER, is_active=True).exists())
-        self.assertTrue(tenant.units.filter(code="kg").exists())
+        self.assertEqual(
+            list(tenant.units.order_by("id").values_list("code", flat=True)),
+            [code for code, _ in DEFAULT_UNITS],
+        )
+        self.assertIn("Kg", tenant.units.values_list("code", flat=True))
+        self.assertIn("Botol", tenant.units.values_list("code", flat=True))
+        self.assertFalse(tenant.units.filter(code__in=["g", "ml", "baglog"]).exists())
         self.assertTrue(tenant.material_uses.exists())
         self.assertTrue(tenant.material_phases.exists())
 
