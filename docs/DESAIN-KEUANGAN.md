@@ -98,10 +98,15 @@ implementasi; bulan/tahun cutover per tenant belum ditetapkan.
 | HR/payroll | Belum ada model HR di kode saat ini | Sumber upah belum ada; integrasi menyusul |
 | Aset | Master mesin punya harga perolehan dan umur ekonomis | Belum ada register aset dan jurnal penyusutan |
 | Laporan | Laporan HPP per lot sudah ada | Belum ada buku besar, laba rugi, dan neraca |
-| COA | Belum ada | Seluruh akun dan mapping harus dibuat |
+| COA | Fondasi 35 akun, mapping, tahun fiskal, dan periode sudah ada di `finance/` | UI COA, saldo awal, dan laporan belum |
 
 Catatan: pekerjaan COGS penjualan baglog masih berada di cabang/PR terpisah.
 Dokumen ini tidak menganggap pekerjaan itu sudah masuk `master`.
+
+Implementasi fondasi backend dimulai 2026-12-02 (migrasi
+`finance/0001_initial`): COA, mapping, jurnal double-entry, pembalik, kunci
+periode, nomor dokumen, dan audit append-only. UI, saldo awal, laporan, dan
+integrasi dokumen sumber belum dikerjakan.
 
 ---
 

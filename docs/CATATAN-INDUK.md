@@ -53,9 +53,9 @@ dapat dimatikan per tenant. IoT memakai alert real-time dan jadwal penyiraman
 lokal yang dapat di-override dari cloud. Arsitektur, batas data pribadi, dan
 kriteria pilot ada di [INTEGRASI-PERANGKAT.md](INTEGRASI-PERANGKAT.md).
 
-Ditunda sampai tahap utama selesai: akuntansi umum, analitik ad-hoc, dan
-aplikasi iOS. Absensi/payroll masuk Fase 5 ROADMAP, aplikasi Android native
-Fase 8, dan IoT kumbung Fase 9.
+Akuntansi umum sudah mulai lewat modul **Keuangan**; yang masih ditunda:
+analitik ad-hoc dan aplikasi iOS. Absensi/payroll masuk Fase 5 ROADMAP,
+aplikasi Android native Fase 8, dan IoT kumbung Fase 9.
 
 ## 2. Stack dan struktur
 
@@ -72,19 +72,24 @@ Fase 8, dan IoT kumbung Fase 9.
 config/            settings.py (env, DB, cache), urls.py
 core/              Python murni: angka, inoculation, sterilization,
                    material_costing, machine_costing + tesnya
-tenancy/           satu aplikasi Django berisi seluruh domain
+tenancy/           aplikasi domain produksi dan tenant
   models.py        skema database
   services.py      feature_enabled, invalidasi cache, layanan bersama
   middleware.py    TenantContextMiddleware
   context_processors.py  menu sidebar dari tabel Feature
-  urls.py          seluruh rute web
+  urls.py          seluruh rute web produksi
   view_modules/    access, platform, settings, materials, machines,
                    customers, baglog, baglog_sales, production/{mixing,
                    logging, sterilization, inoculation}
   templates/tenancy/  semua template + partials
   static/tenancy/     app.css, app.js, input.css, vendor/
-  migrations/      35 migrasi, terakhir 0035
+  migrations/      migrasi domain produksi
   management/commands/  seed_catalog, kosongkan_produksi
+finance/           aplikasi keuangan
+  models.py        COA, jurnal, periode, mapping, audit
+  services.py      seed COA, posting, reversal, tutup periode
+  migrations/      migrasi keuangan
+  tests/           tes fondasi dan posting
 db/                SQL kanonik PostgreSQL 16 (RLS) — TIDAK dieksekusi
                    oleh migrasi Django, hanya referensi
 docs/              dokumen proyek
@@ -334,10 +339,12 @@ menetapkan standar.
   di-cache 300 detik per pengguna/tenant. Cache dibersihkan lewat
   `tenancy/services.py`.
 - Katalog fitur & paket diisi `python manage.py seed_catalog`.
+- Aksi keuangan sensitif (posting, pembalik, tutup periode, ubah COA/mapping,
+  dan saldo awal) hanya owner; admin/manager boleh membuat draft dan melihat.
 
 | Paket | Isi |
 |---|---|
-| **Basic** | dashboard, stock-material, settings, production-baglog (mixing, logging, sterilisasi, inokulasi), baglog-stock, sales |
+| **Basic** | dashboard, stock-material, settings, production-baglog (mixing, logging, sterilisasi, inokulasi), baglog-stock, sales, finance |
 | **Pro** | Basic + hr, seed-production, customer |
 | **Premium** | semua fitur aktif |
 
@@ -376,6 +383,10 @@ overhead.
 | Penjualan baglog | `/production/baglog/sales/` | sesuai fitur |
 | Laporan HPP | `/reports/hpp/`, `/reports/hpp/pdf/`, `/reports/hpp/excel/` | owner/admin/manager, fitur `hpp-report` |
 | API | `/api/` | token |
+
+Modul **Keuangan** saat ini berupa backend (`finance/`) dan belum punya URL
+web; rute akan ditambahkan bersama UI COA/jurnal. Fitur `finance` sudah aktif
+di paket Basic, Pro, dan Premium.
 
 URL lama yang muncul di dokumen sebelumnya (`/dashboard/`, `/login/`,
 `/multi-tenant/platform-admin/`, `/multi-tenant/subscription/`,
