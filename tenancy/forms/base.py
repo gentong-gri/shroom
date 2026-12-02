@@ -193,6 +193,29 @@ class PlanForm(forms.ModelForm):
         if self.instance.pk:
             self.fields["features"].initial = self.instance.features.all()
 
+    def grouped_features(self):
+        """Kelompokkan pilihan fitur per modul induk untuk modal paket."""
+        widgets = {str(widget.data["value"]): widget for widget in self["features"]}
+        features = list(self.fields["features"].queryset.select_related("parent").order_by("sort_order", "name"))
+        by_id = {str(feature.pk): feature for feature in features}
+        children = {}
+        modules = []
+        for feature in features:
+            if feature.parent_id and str(feature.parent_id) in by_id:
+                children.setdefault(str(feature.parent_id), []).append(feature)
+            else:
+                modules.append(feature)
+        return [
+            {
+                "module": module,
+                "features": [
+                    {"feature": item, "widget": widgets[str(item.pk)]}
+                    for item in [module, *children.get(str(module.pk), [])]
+                ],
+            }
+            for module in modules
+        ]
+
     def save(self, commit=True):
         plan = super().save(commit=commit)
         if commit:

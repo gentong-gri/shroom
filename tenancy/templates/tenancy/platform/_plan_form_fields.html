@@ -1,0 +1,41 @@
+<div class="grid gap-5 sm:grid-cols-2">
+{% for field in form %}{% if field.name != 'features' %}
+  <div class="{% if field.name == 'description' %}sm:col-span-2{% endif %}">
+    {% if field.field.widget.input_type == 'checkbox' %}
+      <label class="flex items-center gap-2 text-sm">{{ field }}<span class="font-semibold">{{ field.label }}</span></label>
+    {% else %}
+      <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-rose-500"> *</span>{% endif %}</label>
+      {{ field }}
+    {% endif %}
+    {% if field.help_text %}<p class="mt-1 text-[11px] text-fg-subtle">{{ field.help_text|safe }}</p>{% endif %}
+    {% for error in field.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
+  </div>
+{% endif %}{% endfor %}
+</div>
+<fieldset class="mt-6 border-t border-line pt-5">
+  <legend class="text-sm font-bold">Modul dan subfitur</legend>
+  <p class="mt-1 text-xs text-fg-muted">Centang fitur yang termasuk paket ini. Fitur inti tetap tersedia tanpa centang tambahan.</p>
+  {% for error in form.features.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
+  <div class="mt-4 space-y-4">
+    {% for group in form.grouped_features %}
+      <section class="rounded-xl border border-line bg-surface-muted/40 p-4">
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+          <h3 class="text-sm font-bold">{{ group.module.name }}</h3>
+          <span class="rounded-full bg-surface px-2 py-0.5 font-mono text-[10px] text-fg-subtle">{{ group.module.code }}</span>
+          {% if group.module.is_core %}<span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Inti</span>{% endif %}
+          {% if group.module.is_addon %}<span class="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">Add-on</span>{% endif %}
+        </div>
+        <div class="grid gap-2 sm:grid-cols-2">
+          {% for item in group.features %}
+            <label class="flex items-start gap-2 rounded-lg border border-line bg-surface-raised px-3 py-2 text-sm">
+              {{ item.widget }}
+              <span class="min-w-0"><span class="block font-medium">{{ item.feature.name }}</span><span class="block font-mono text-[10px] text-fg-subtle">{{ item.feature.code }}</span></span>
+            </label>
+          {% endfor %}
+        </div>
+      </section>
+    {% empty %}
+      <p class="rounded-lg border border-line bg-surface-muted p-3 text-sm text-fg-subtle">Belum ada fitur aktif. Tambahkan fitur terlebih dahulu di Katalog Fitur.</p>
+    {% endfor %}
+  </div>
+</fieldset>

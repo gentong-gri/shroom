@@ -100,6 +100,10 @@ Untuk form operasional, gunakan modal global `MPModal`; jangan membuat dialog
 atau modal halaman sendiri. Notifikasi hasil tindakan menggunakan `MPToast`.
 Input angka wajib melalui `AngkaInput` / `data-angka` dan wrapper global.
 
+### Form admin platform
+
+Halaman Katalog Fitur, Paket Langganan, dan Admin Tenant membuka form tambah/ubah sebagai modal dari halaman daftar; URL form lama hanya menerima POST dan mengalihkan GET kembali ke daftar. Modal paket menampilkan pilihan fitur per modul induk dan subfitur, bukan daftar checkbox datar.
+
 ### Form tambah bahan
 
 Modal tambah bahan di `templates/materials.html` menampilkan field dalam grid
