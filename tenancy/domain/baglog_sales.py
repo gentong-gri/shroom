@@ -45,7 +45,9 @@ def _stock_rows(*, tenant, variety, on_date):
         rack__is_active=True, rack__location__kind="kumbung", rack__location__is_active=True,
     ).select_related("rack", "allocation").order_by("allocation__run__process_date", "id")
     if connection.in_atomic_block:
-        movements_query = movements_query.select_for_update()
+        # rack boleh NULL; kunci hanya baris pergerakan agar FOR UPDATE tidak
+        # mengenai sisi luar join di PostgreSQL.
+        movements_query = movements_query.select_for_update(of=("self",))
     movements = list(movements_query)
     physical = {}
     for movement in movements:
@@ -58,7 +60,7 @@ def _stock_rows(*, tenant, variety, on_date):
         reservation__rack__location__kind="kumbung",
     ).select_related("reservation")
     if connection.in_atomic_block:
-        reservation_movements = reservation_movements.select_for_update()
+        reservation_movements = reservation_movements.select_for_update(of=("self",))
     for movement in reservation_movements:
         key = movement.reservation_id
         reserved[key] = reserved.get(key, 0) + movement.quantity_delta
