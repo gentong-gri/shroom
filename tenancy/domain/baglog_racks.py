@@ -275,7 +275,9 @@ def _locked_location(location_id, tenant, allow_inactive=False):
 def _locked_rack(rack_id, tenant, allow_inactive=False):
     if rack_id is None:
         return None
-    racks = BaglogRack.objects.select_for_update().select_related("location").filter(pk=rack_id, tenant=tenant)
+    # location boleh NULL; kunci hanya baris rak agar PostgreSQL tidak menolak
+    # FOR UPDATE pada sisi luar join.
+    racks = BaglogRack.objects.select_for_update(of=("self",)).select_related("location").filter(pk=rack_id, tenant=tenant)
     if not allow_inactive:
         racks = racks.filter(is_active=True)
     rack = racks.first()
