@@ -18,6 +18,9 @@
   
   <!-- Tailwind CSS (hasil build, bukan CDN) -->
   <link rel="stylesheet" href="{% static 'tenancy/app.css' %}?v={{ STATIC_VERSION }}">
+  <link rel="icon" type="image/svg+xml" href="{% static 'tenancy/img/mp-mushroom-mark.svg' %}?v={{ STATIC_VERSION }}">
+  <link rel="apple-touch-icon" href="{% static 'tenancy/img/mp-mushroom-mark-180.png' %}">
+  <meta name="theme-color" content="#4F7356">
   
   <!-- Daftarkan komponen sebelum Alpine memicu event alpine:init. -->
   <script defer src="{% static 'tenancy/app.js' %}?v={{ STATIC_VERSION }}"></script>
@@ -68,7 +71,7 @@
 <div class="min-h-screen" data-authenticated-app>
   <aside class="app-sidebar fixed inset-y-0 left-0 z-30 flex flex-col border-r border-line bg-surface-raised transition-all duration-200">
     <a href="{% url 'dashboard' %}" class="flex h-[72px] items-center gap-3 border-b border-line px-5">
-      <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary text-on-primary">{% include 'tenancy/partials/icon.html' with name='sparkles' size='h-5 w-5' %}</span>
+      <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary text-on-primary">{% include 'tenancy/partials/brand_mark.html' with size='h-6 w-6' %}</span>
       <span class="sidebar-label min-w-0"><span class="block text-sm font-bold tracking-tight">SHROOM<span class="text-primary">FLOW</span></span><span class="block text-[10px] uppercase tracking-[.2em] text-fg-subtle">Farm management</span></span>
     </a>
     <div class="sidebar-label px-5 pt-5 text-[10px] font-bold uppercase tracking-[.18em] text-fg-subtle">Workspace</div>
