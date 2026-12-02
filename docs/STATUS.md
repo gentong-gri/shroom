@@ -8,7 +8,7 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 ```bash
 docker compose up -d db # PostgreSQL lokal, tunggu healthy
 python -m pytest                                # 16 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test # 271 tes di PostgreSQL
+DJANGO_FAST_HASHER=1 python manage.py test # 274 tes di PostgreSQL
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -16,10 +16,11 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-02
 
-- Suite Django penuh di PostgreSQL 18 (CI): **271 tes, semua lulus** (sekitar 93 detik; termasuk 16 tes core, 5 di antaranya mesin). Jalur cadangan SQLite juga lulus 271 tes secara lokal.
+- Suite Django penuh di PostgreSQL 18 (CI): **274 tes, semua lulus** (sekitar 95 detik; termasuk 16 tes core, 5 di antaranya mesin). Jalur cadangan SQLite juga lulus 274 tes secara lokal.
 - Suite core via pytest: **16 tes, semua lulus**.
 - Regresi UI: modal tinjauan kini tersedia untuk tenant berstatus pending, dan error validasi registrasi tampil sebagai tooltip dekat field; 1 tes baru.
 - Admin Tenant: status Arsip kini benar-benar dapat disimpan lewat form Tinjau, status nonaktif tidak lagi memunculkan toast error palsu, form tidak valid membuka kembali modal dengan tooltip, dan aktivasi ulang memperbaiki langganan yang sudah dibatalkan. Dashboard tenant tanpa langganan tidak lagi memicu `VariableDoesNotExist`; 4 tes regresi baru.
+- Hapus permanen tenant (migrasi `0052_tenantpurgelog`): hanya status arsip, hanya superuser, konfirmasi ketik nama, ekspor JSON seluruh objek tenant, penghapusan berurutan yang menghormati `PROTECT`, dan `TenantPurgeLog` di luar relasi tenant. 3 tes regresi baru.
 - Admin Platform: tambah/ubah fitur, paket, dan tenant kini berupa modal 900 px di halaman daftar; fitur paket dikelompokkan per modul induk. Form tidak valid membuka kembali modal dengan tooltip; 5 tes baru.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.

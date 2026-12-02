@@ -14,6 +14,7 @@ from .base import (
     StockMovementForm,
     TenantForm,
     TenantLoginForm,
+    TenantPurgeForm,
     TenantReviewForm,
     VarietyForm,
 )

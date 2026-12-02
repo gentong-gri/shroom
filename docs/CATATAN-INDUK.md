@@ -152,7 +152,7 @@ transaksi, lalu memanggil `core/`.
 - Portal pelanggan: Stok Jamur, Pesanan, histori transaksi, harga per
   pelanggan. Tidak menampilkan HPP, lot internal, reject, atau overhead.
 - QR dipasang di level rak. Modul baglog bernama **Manajemen Baglog**.
-- Status tenant: ditangguhkan/ditolak, tidak dihapus permanen.
+- Status tenant: ditangguhkan/ditolak; penghapusan permanen hanya lewat alur purge dua langkah (lihat §9).
 
 ### 2026-11-08
 
@@ -443,13 +443,28 @@ Superadmin tetap bisa membuka Django Admin lewat menu.
 - Dashboard membaca `tenant.current_subscription` hanya di dalam blok
   `{% if %}`, sehingga tenant aktif tanpa langganan menampilkan
   “Belum berlangganan” alih-alih `VariableDoesNotExist`.
-- Penghapusan permanen tenant belum diadopsi: seluruh tabel tenant memakai
-  `on_delete=CASCADE` atau `PROTECT`, sehingga `Tenant.delete()` akan
-  menghapus seluruh data produksi dan keuangan tanpa jejak. Keputusan
-  pemilik masih “tenant tidak dihapus permanen; status ditangguhkan/ditolak,
-  data dipertahankan”. Jika nanti dibutuhkan, rancang purge dua langkah:
-  arsip → konfirmasi nama tenant + unduh ekspor → hapus di luar jam kerja
-  dengan catatan audit minimal di luar tabel tenant.
+- Penghapusan permanen tenant tersedia lewat alur dua langkah yang dikeraskan:
+  1. Tenant wajib berstatus `archived`; selain itu view menolak dan hanya
+     menampilkan toast pengingat untuk mengarsipkan dahulu.
+  2. Admin melayani `POST /platform/tenants/<id>/purge/` dengan mengetik
+     persis nama tenant (`TenantPurgeForm`). Hanya superuser; staff biasa
+     mendapat 403, dan GET ditolak 405.
+  3. Sebelum menghapus, admin dapat mengunduh
+     `GET /platform/tenants/<id>/export/` berisi JSON seluruh objek tenant
+     (dibangun oleh `tenancy/domain/tenant_purge.py` lewat penelusuran relasi
+     CASCADE), sehingga ada cadangan di luar sistem.
+  4. `purge_tenant_graph()` menghapus per model dengan urutan yang
+     menghormati relasi `PROTECT` (misalnya `MaterialMovement`→`Material`,
+     `Account.parent` yang menunjuk dirinya sendiri), lalu
+     `Tenant.delete()`. Semuanya dalam satu `transaction.atomic()`.
+  5. `TenantPurgeLog` (tabel `tenancy_tenantpurgelog`) menyimpan id, nama,
+     slug, pelaku, waktu, dan ringkasan jumlah objek per model. Catatan ini
+     tidak memakai ForeignKey ke `Tenant` sehingga tetap ada setelah tenant
+     hilang. Jika ada relasi yang tetap terkunci, transaksi dibatalkan
+     utuh dan admin menerima toast error.
+- Keselamatan: aksi hanya muncul untuk tenant berstatus arsip, memakai
+  modal 900 px dengan tombol *Batal* + *Hapus permanen* (merah) dan
+  konfirmasi ketik nama, tanpa `alert()`/`confirm()`.
 
 ## 10. Status singkat
 

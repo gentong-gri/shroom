@@ -7,15 +7,19 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core import signing
+from django.core.exceptions import PermissionDenied
 from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Count
+from django.db.models.deletion import ProtectedError
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from ..forms import FeatureForm, PlanForm, RegistrationForm, TenantForm, TenantReviewForm
-from ..models import Feature, Membership, Plan, Subscription, Tenant, TenantFeatureAddon
+from ..domain.tenant_purge import TenantPurgeBlocked, purge_tenant_graph, tenant_cascade_counts, tenant_export_payload
+from ..forms import FeatureForm, PlanForm, RegistrationForm, TenantForm, TenantPurgeForm, TenantReviewForm
+from ..models import Feature, Membership, Plan, Subscription, Tenant, TenantFeatureAddon, TenantPurgeLog
 from ..services import models_q_addon_expiry
 from .common import initialize_material_phases, initialize_material_uses, initialize_tenant_units, paginate
 
@@ -24,9 +28,10 @@ def _active_addons(queryset):
     now = timezone.now()
     return queryset.filter(is_enabled=True, starts_at__lte=now).filter(models_q_addon_expiry(now))
 
-def _tenant_admin_context(request, *, edit_forms=None, review_forms=None, open_modal="", edit_tenant_id=None, review_tenant_id=None):
+def _tenant_admin_context(request, *, edit_forms=None, review_forms=None, purge_forms=None, open_modal="", edit_tenant_id=None, review_tenant_id=None, purge_tenant_id=None):
     edit_forms = edit_forms or {}
     review_forms = review_forms or {}
+    purge_forms = purge_forms or {}
     queryset = Tenant.objects.annotate(member_count=Count("memberships", distinct=True)).prefetch_related("subscriptions__plan", "feature_addons", "memberships__user")
     status = request.GET.get("status", "")
     search = request.GET.get("q", "").strip()
@@ -54,6 +59,11 @@ def _tenant_admin_context(request, *, edit_forms=None, review_forms=None, open_m
                 "review_note": tenant.review_note,
             },
         )
+        tenant.purge_form = None
+        if tenant.status == Tenant.Status.ARCHIVED:
+            tenant.purge_form = purge_forms.get(tenant.pk) or TenantPurgeForm(
+                tenant=tenant, auto_id=f"id_purge_{tenant.pk}_%s",
+            )
     return {
         "page_title": "Admin Tenant", "breadcrumbs": ["Platform", "Admin Tenant"],
         "tenants": tenants, "page_obj": page_obj,
@@ -66,6 +76,7 @@ def _tenant_admin_context(request, *, edit_forms=None, review_forms=None, open_m
         "status_choices": Tenant.Status.choices, "selected_status": status, "search_query": search,
         "plans": Plan.objects.filter(is_active=True), "subscription_status_choices": Subscription.Status.choices,
         "open_modal": open_modal, "edit_tenant_id": edit_tenant_id, "review_tenant_id": review_tenant_id,
+        "purge_tenant_id": purge_tenant_id,
     }
 
 @login_required
@@ -222,6 +233,53 @@ def tenant_edit(request, tenant_id):
     return render(request, "tenancy/platform/tenants.html", _tenant_admin_context(
         request, edit_forms={tenant.pk: form}, open_modal="edit-tenant", edit_tenant_id=tenant.pk,
     ))
+
+
+def _purge_confirmation_error(request, tenant, form):
+    messages.error(request, "Konfirmasi tidak cocok. Ketik persis nama tenant sebelum menghapus permanen.")
+    return render(request, "tenancy/platform/tenants.html", _tenant_admin_context(
+        request, purge_forms={tenant.pk: form}, open_modal="purge", purge_tenant_id=tenant.pk,
+    ))
+
+
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+def tenant_export(request, tenant_id):
+    """Unduh seluruh data tenant dalam JSON sebelum dihapus permanen."""
+    tenant = get_object_or_404(Tenant, pk=tenant_id)
+    payload = tenant_export_payload(tenant)
+    response = JsonResponse(payload, json_dumps_params={"ensure_ascii": False, "indent": 2})
+    response["Content-Disposition"] = f'attachment; filename="tenant-{tenant.slug}-{tenant.pk}.json"'
+    return response
+
+
+@login_required
+@require_POST
+def tenant_purge(request, tenant_id):
+    """Hapus permanen tenant beserta seluruh datanya (hanya status arsip)."""
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    tenant = get_object_or_404(Tenant, pk=tenant_id)
+    form = TenantPurgeForm(request.POST, tenant=tenant, auto_id=f"id_purge_{tenant.pk}_%s")
+    if tenant.status != Tenant.Status.ARCHIVED:
+        messages.error(request, "Arsipkan tenant terlebih dahulu sebelum menghapus permanen.")
+        return redirect("tenant-admin")
+    if not form.is_valid():
+        return _purge_confirmation_error(request, tenant, form)
+    tenant_label = f"{tenant.name} ({tenant.slug})"
+    try:
+        with transaction.atomic():
+            summary = tenant_cascade_counts(tenant)
+            TenantPurgeLog.objects.create(
+                tenant_id=tenant_id, tenant_name=tenant.name, tenant_slug=tenant.slug,
+                purged_by=request.user, summary=summary,
+            )
+            purge_tenant_graph(tenant)
+    except (ProtectedError, TenantPurgeBlocked):
+        messages.error(request, "Tenant belum dapat dihapus karena masih ada data terkait yang terkunci. Hapus data tersebut lebih dulu.")
+        return redirect("tenant-admin")
+    messages.success(request, f"Tenant {tenant_label} beserta seluruh datanya dihapus permanen.")
+    return redirect("tenant-admin")
 
 
 def _feature_list_context(request, *, add_form=None, edit_forms=None, open_modal="", edit_feature_id=None):

@@ -78,7 +78,9 @@ Formatter angka ada di `tenancy/static/tenancy/app.js` (`window.Angka`).
   dikecualikan.
 - Overhead umum dialokasikan per baglog yang diproduksi bulan itu; tenaga
   kerja rutin masuk overhead, borongan yang bisa ditelusuri boleh langsung.
-- Tenant tidak dihapus permanen: status ditangguhkan/ditolak, data dipertahankan.
+- Tenant tidak dihapus permanen secara default: status ditangguhkan/ditolak,
+  data dipertahankan. Purge hanya lewat alur dua langkah (arsip → ekspor +
+  ketik nama tenant, superuser saja) dengan `TenantPurgeLog`.
 - Login lewat `/accounts/login/`. Superadmin tanpa tenant diarahkan ke
   `/platform/tenants/`; pengguna tenant ke `/workspace/`. Django Admin di
   `/django-admin/`.

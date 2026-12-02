@@ -89,6 +89,31 @@ class Tenant(models.Model):
         return self.subscriptions.filter(status__in=[Subscription.Status.ACTIVE, Subscription.Status.TRIALING]).select_related("plan").first()
 
 
+class TenantPurgeLog(models.Model):
+    """Jejak minimal penghapusan permanen, disimpan di luar relasi tenant.
+
+    Sengaja tidak memakai ForeignKey ke Tenant karena tenant sudah dihapus dan
+    log ini harus tetap ada untuk audit. Ringkasan jumlah objek disimpan agar
+    admin dapat membuktikan apa yang pernah dihapus.
+    """
+
+    tenant_id = models.PositiveBigIntegerField(db_index=True)
+    tenant_name = models.CharField(max_length=120)
+    tenant_slug = models.SlugField(max_length=50)
+    purged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="tenant_purges",
+    )
+    purged_at = models.DateTimeField(default=timezone.now, db_index=True)
+    summary = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["-purged_at", "-id"]
+
+    def __str__(self):
+        return f"{self.tenant_name} ({self.tenant_slug}) dihapus {self.purged_at:%Y-%m-%d %H:%M}"
+
+
 def _next_daily_process_number(model, *, field_name, prefix, tenant_id, process_date):
     """Buat nomor urut harian per tenant dan jenis proses saat row tenant terkunci."""
     date_suffix = process_date.strftime("%d%m%y")

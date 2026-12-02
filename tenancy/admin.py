@@ -1,6 +1,6 @@
 from django.contrib import admin
 from .forms import FeatureForm
-from .models import BaglogInvoice, BaglogInvoiceLine, BaglogLogging, BaglogLoggingMaterial, BaglogOrder, BaglogOrderLine, BaglogPayment, BaglogReservation, BaglogReservationMovement, BaglogSalePrice, Customer, Feature, InoculationAllocation, InoculationPreset, InoculationPresetLine, InoculationPresetVersion, InoculationRun, InoculationRunMaterial, MachineEnergyRate, Material, MaterialBalance, MaterialMovement, MaterialPhase, MaterialPurchase, MaterialPurchaseLine, MaterialUse, Membership, MixingRecipe, MixingRecipeLine, MixingRecipeVersion, Plan, PlanFeature, ProductionMachine, Subscription, Tenant, TenantCustomer, TenantFeatureAddon, UnitOfMeasure, Variety
+from .models import BaglogInvoice, BaglogInvoiceLine, BaglogLogging, BaglogLoggingMaterial, BaglogOrder, BaglogOrderLine, BaglogPayment, BaglogReservation, BaglogReservationMovement, BaglogSalePrice, Customer, Feature, InoculationAllocation, InoculationPreset, InoculationPresetLine, InoculationPresetVersion, InoculationRun, InoculationRunMaterial, MachineEnergyRate, Material, MaterialBalance, MaterialMovement, MaterialPhase, MaterialPurchase, MaterialPurchaseLine, MaterialUse, Membership, MixingRecipe, MixingRecipeLine, MixingRecipeVersion, Plan, PlanFeature, ProductionMachine, Subscription, Tenant, TenantCustomer, TenantFeatureAddon, TenantPurgeLog, UnitOfMeasure, Variety
 
 
 class PlanFeatureInline(admin.TabularInline):
@@ -20,6 +20,23 @@ class TenantAdmin(admin.ModelAdmin):
     list_display = ("name", "slug", "status", "created_at")
     list_filter = ("status",)
     search_fields = ("name", "slug", "email")
+
+
+@admin.register(TenantPurgeLog)
+class TenantPurgeLogAdmin(admin.ModelAdmin):
+    list_display = ("tenant_name", "tenant_slug", "purged_by", "purged_at")
+    list_filter = ("purged_at",)
+    search_fields = ("tenant_name", "tenant_slug")
+    readonly_fields = ("tenant_id", "tenant_name", "tenant_slug", "purged_by", "purged_at", "summary")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Feature)

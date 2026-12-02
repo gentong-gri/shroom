@@ -118,6 +118,25 @@ class TenantReviewForm(forms.Form):
         return cleaned
 
 
+class TenantPurgeForm(forms.Form):
+    confirm_name = forms.CharField(
+        label="Ketik nama tenant untuk konfirmasi",
+        max_length=120,
+        widget=forms.TextInput(attrs={"autocomplete": "off"}),
+    )
+
+    def __init__(self, *args, tenant=None, **kwargs):
+        self.tenant = tenant
+        super().__init__(*args, **kwargs)
+        style_fields(self)
+
+    def clean_confirm_name(self):
+        value = self.cleaned_data["confirm_name"].strip()
+        if self.tenant is None or value != self.tenant.name:
+            raise forms.ValidationError("Nama tenant tidak cocok. Ketik persis seperti yang tertera.")
+        return value
+
+
 class MemberCreateForm(UserCreationForm):
     email = forms.EmailField(label="Email")
     role = forms.ChoiceField(choices=Membership.Role.choices, label="Hak akses")

@@ -57,6 +57,31 @@
   </form>
 </dialog>
 
+{% if item.status == 'archived' %}
+<dialog id="tenant-purge-modal-{{ item.id }}" class="mp-form-dialog" aria-labelledby="tenant-purge-title-{{ item.id }}"{% if open_modal == 'purge' and purge_tenant_id == item.id %} data-open-on-load="true"{% endif %}>
+  <form method="post" action="{% url 'tenant-purge' item.id %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
+    <div class="mp-form-dialog__header" data-modal-header><div><h2 id="tenant-purge-title-{{ item.id }}" class="text-lg font-bold">Hapus permanen {{ item.name }}</h2><p class="mt-1 text-sm text-fg-muted">Seluruh data tenant akan dihapus dan tindakan ini tidak dapat dibatalkan.</p></div><button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>
+    <div class="mp-form-dialog__scroll-body">
+      <div class="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/30" role="alert">
+        <p class="font-semibold">Data yang ikut terhapus</p>
+        <p class="mt-1 text-xs">Anggota, langganan, bahan, stok, produksi, penjualan, dan seluruh catatan keuangan tenant. Jejak audit penghapusan tetap disimpan di luar tenant.</p>
+      </div>
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-muted p-3">
+        <p class="text-xs text-fg-muted">Unduh ekspor JSON sebagai cadangan sebelum menghapus.</p>
+        <a class="btn-secondary py-1.5 text-xs" href="{% url 'tenant-export' item.id %}" download>Unduh ekspor</a>
+      </div>
+      {% if item.purge_form.non_field_errors %}<div class="field-error-tooltip mb-4" role="alert">{% for error in item.purge_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+      <div class="relative">
+        <label for="{{ item.purge_form.confirm_name.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ item.purge_form.confirm_name.label }}</label>
+        {{ item.purge_form.confirm_name }}
+        <p class="mt-1 text-[11px] text-fg-subtle">Ketik persis: <strong class="font-semibold text-fg">{{ item.name }}</strong></p>
+        {% for error in item.purge_form.confirm_name.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
+      </div>
+    </div>
+    <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700">Hapus permanen</button></div>
+  </form>
+</dialog>
+{% endif %}
 <dialog id="tenant-edit-modal-{{ item.id }}" class="mp-form-dialog" aria-labelledby="tenant-edit-title-{{ item.id }}"{% if open_modal == 'edit-tenant' and edit_tenant_id == item.id %} data-open-on-load="true"{% endif %}>
   <form method="post" action="{% url 'tenant-edit' item.id %}" class="mp-form-dialog__body">{% csrf_token %}
     <div class="mp-form-dialog__header" data-modal-header><div><h2 id="tenant-edit-title-{{ item.id }}" class="text-lg font-bold">Edit tenant {{ item.name }}</h2><p class="mt-1 text-sm text-fg-muted">Perbarui identitas dan kontak tenant. Status dan paket diatur lewat Tinjau.</p></div><button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>
@@ -68,7 +93,7 @@
 {% endfor %}
 <div class="table-wrap"><table class="data-table"><thead><tr><th>Tenant</th><th>Pemilik</th><th>Status tenant</th><th>Paket & langganan</th><th>Add-on</th><th>Dibuat</th><th>Aksi / tinjauan</th></tr></thead><tbody>
 {% for item in tenants %}
-<tr><td><div class="font-semibold">{{ item.name }}</div><div class="text-[11px] text-fg-subtle">{{ item.slug }}</div></td><td><div class="font-medium">{{ item.owner_membership.user.username|default:'—' }}</div><div class="text-[11px] text-fg-subtle">{{ item.owner_membership.user.email|default:'' }}</div></td><td><span class="rounded-full px-2.5 py-1 text-[11px] font-semibold {% if item.status == 'active' %}bg-emerald-50 text-emerald-700{% elif item.status == 'suspended' or item.status == 'rejected' %}bg-rose-50 text-rose-700{% elif item.status == 'pending' %}bg-amber-50 text-amber-700{% else %}bg-surface-muted text-fg-muted{% endif %}">{{ item.get_status_display }}</span>{% if item.email_verified_at %}<div class="mt-1 text-[10px] text-emerald-700">Email terverifikasi</div>{% elif item.owner_membership %}<div class="mt-1 text-[10px] text-fg-subtle">Email belum diverifikasi</div>{% endif %}</td><td>{% if item.status == 'active' %}<button type="button" class="btn-secondary py-1.5 text-xs" data-modal-open="subscription-modal-{{ item.id }}">Ubah paket</button>{% else %}<span class="text-xs text-fg-subtle">Ditentukan saat disetujui</span>{% endif %}</td><td><a href="{% url 'tenant-features' item.id %}" class="font-semibold text-primary hover:underline">{{ item.feature_addons.all|length }} · Kelola</a></td><td>{{ item.created_at|date:'d M Y' }}</td><td><div class="flex min-w-52 flex-col items-start gap-1.5"><button type="button" class="font-semibold text-primary hover:underline" data-modal-open="tenant-edit-modal-{{ item.id }}">Edit data</button><button type="button" class="btn-secondary py-1.5 text-xs w-full" data-modal-open="tenant-review-modal-{{ item.id }}">Tinjau</button></div></td></tr>{% empty %}<tr><td colspan="7" class="py-12 text-center text-fg-subtle">Belum ada tenant yang cocok dengan filter.</td></tr>{% endfor %}</tbody></table>{% include 'tenancy/partials/pagination.html' %}</div>
+<tr><td><div class="font-semibold">{{ item.name }}</div><div class="text-[11px] text-fg-subtle">{{ item.slug }}</div></td><td><div class="font-medium">{{ item.owner_membership.user.username|default:'—' }}</div><div class="text-[11px] text-fg-subtle">{{ item.owner_membership.user.email|default:'' }}</div></td><td><span class="rounded-full px-2.5 py-1 text-[11px] font-semibold {% if item.status == 'active' %}bg-emerald-50 text-emerald-700{% elif item.status == 'suspended' or item.status == 'rejected' %}bg-rose-50 text-rose-700{% elif item.status == 'pending' %}bg-amber-50 text-amber-700{% else %}bg-surface-muted text-fg-muted{% endif %}">{{ item.get_status_display }}</span>{% if item.email_verified_at %}<div class="mt-1 text-[10px] text-emerald-700">Email terverifikasi</div>{% elif item.owner_membership %}<div class="mt-1 text-[10px] text-fg-subtle">Email belum diverifikasi</div>{% endif %}</td><td>{% if item.status == 'active' %}<button type="button" class="btn-secondary py-1.5 text-xs" data-modal-open="subscription-modal-{{ item.id }}">Ubah paket</button>{% else %}<span class="text-xs text-fg-subtle">Ditentukan saat disetujui</span>{% endif %}</td><td><a href="{% url 'tenant-features' item.id %}" class="font-semibold text-primary hover:underline">{{ item.feature_addons.all|length }} · Kelola</a></td><td>{{ item.created_at|date:'d M Y' }}</td><td><div class="flex min-w-52 flex-col items-start gap-1.5"><button type="button" class="font-semibold text-primary hover:underline" data-modal-open="tenant-edit-modal-{{ item.id }}">Edit data</button><button type="button" class="btn-secondary py-1.5 text-xs w-full" data-modal-open="tenant-review-modal-{{ item.id }}">Tinjau</button>{% if item.status == 'archived' and request.user.is_superuser %}<button type="button" class="font-semibold text-rose-600 hover:underline" data-modal-open="tenant-purge-modal-{{ item.id }}">Hapus permanen</button>{% endif %}</div></td></tr>{% empty %}<tr><td colspan="7" class="py-12 text-center text-fg-subtle">Belum ada tenant yang cocok dengan filter.</td></tr>{% endfor %}</tbody></table>{% include 'tenancy/partials/pagination.html' %}</div>
 </section>
 <footer class="mt-8 flex justify-between border-t border-line pt-4 text-[11px] text-fg-subtle"><span>© {% now 'Y' %} MP Mushroom · Platform administration</span><span>Data langganan tenant</span></footer>
 {% endblock %}
