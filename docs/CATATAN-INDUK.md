@@ -1,6 +1,6 @@
 # Catatan Induk — MP Mushroom / Shroomery
 
-Diperbarui: 2026-12-01. Dokumen acuan untuk aturan, keputusan, domain, dan peta
+Diperbarui: 2026-12-02. Dokumen acuan untuk aturan, keputusan, domain, dan peta
 teknis. Status pengujian dan rencana dekat ada di [STATUS.md](STATUS.md);
 standar UI di [ATURAN-UI-GLOBAL.md](ATURAN-UI-GLOBAL.md) dan
 [KOMPONEN-UI.md](KOMPONEN-UI.md); desain biaya rinci di
@@ -158,6 +158,28 @@ transaksi, lalu memanggil `core/`.
 - Palet krem–hijau hutan menjadi token proyek di `input.css` (`:root`, kanal
   RGB) dan dipetakan di `tailwind.config.js`. `fern` = `#4F7356` = `brand-600`.
   Halaman publik memakai palet ini; area setelah login tetap `brand` + `slate`.
+
+### 2026-12-02
+
+- Keuangan menjadi buku besar pusat dengan **double-entry**: COA, jurnal,
+  buku besar, laba rugi, neraca, serta aset dan penyusutan.
+- Modul lain mengirim event/dokumen sumber ke finance; modul sumber tidak
+  menulis jurnal langsung.
+- Overhead produksi menjadi lapisan alokasi; input biaya sewa, listrik, air,
+  internet, dan upah pindah ke finance.
+- Default arsitektur disetujui: app `finance/` terpisah, full absorption,
+  `cost_center` per baris bill, penyusutan mulai bulan berikutnya, dan PR COGS
+  #7 ditahan sampai fondasi finance selesai.
+- Fondasi operasional ditambahkan ke rancangan: tahun fiskal/tutup tahun,
+  `report_group`, mapping berversi, saldo awal terkunci, piutang/utang dan
+  aging, alokasi pembayaran, kas/bank dan transfer, matriks peran + audit log,
+  constraint/konkurensi, onboarding tenant, serta kunci dokumen sumber.
+- Tahun fiskal disetujui **Januari–Desember**. Cutover dilakukan **sekali**
+  pada akhir bulan yang dipilih, bukan setiap akhir bulan; bulan/tahun cutover
+  per tenant masih terbuka.
+- Posting, reversal, tutup buku, perubahan COA/mapping, dan saldo awal hanya
+  untuk **owner**. Admin/manager boleh membuat draft dan melihat.
+- Rancangan rinci ada di [DESAIN-KEUANGAN.md](DESAIN-KEUANGAN.md).
 
 ## 5. Domain produksi dan prinsip biaya
 
