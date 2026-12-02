@@ -10,5 +10,6 @@ urlpatterns = [
     path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("api/auth/token/", ExpiringObtainAuthToken.as_view(), name="api-token"),
     path("api/", include("tenancy.api_urls")),
+    path("finance/", include("finance.urls")),
     path("", include("tenancy.urls")),
 ]

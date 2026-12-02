@@ -37,8 +37,8 @@ tenancy/  aplikasi domain produksi: models, services, middleware, urls,
           domain/ (alur produksi & stok), forms/, tests/,
           view_modules/ (access, platform, settings, materials, machines,
           customers, baglog, baglog_sales, production/*), templates, static
-finance/  aplikasi keuangan: COA, jurnal, periode, mapping, audit, services,
-          migrations, tests
+finance/  aplikasi keuangan: COA, jurnal, periode, mapping, audit, saldo awal,
+          laporan, services, views, forms, templates, migrations, tests
 db/       SQL kanonik PostgreSQL — referensi, tidak dijalankan migrasi
 docs/     dokumen proyek (lihat docs/README.md)
 ```
@@ -117,7 +117,7 @@ Formatter angka ada di `tenancy/static/tenancy/app.js` (`window.Angka`).
 
 ```bash
 python -m pytest                                # tes core (pytest.ini: testpaths=core)
-DJANGO_FAST_HASHER=1 python manage.py test      # 188 tes (termasuk 16 tes core), sekitar 70 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 215 tes (termasuk 16 tes core), sekitar 50 detik
 python manage.py test                           # tanpa hasher cepat, ~287 detik
 python manage.py makemigrations && python manage.py migrate
 python manage.py seed_catalog                   # katalog fitur & paket (idempoten)
