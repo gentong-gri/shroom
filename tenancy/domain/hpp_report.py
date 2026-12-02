@@ -159,6 +159,19 @@ def overhead_for_allocation(allocation, rates, final_months):
     return (total * share).quantize(COST_QUANTUM, rounding=ROUND_HALF_UP)
 
 
+def allocation_source_loggings(allocation):
+    """Semua Logging yang menyumbang bahan ke satu lot Inokulasi."""
+    run = allocation.run
+    source_links = list(run.sources.all())
+    if source_links:
+        for link in source_links:
+            for item in link.sterilization_run.inputs.all():
+                yield item.logging
+    elif run.source_run_id:
+        for item in run.source_run.inputs.all():
+            yield item.logging
+
+
 def hpp_lots(tenant, month_start, rates=None, final_months=None):
     """Ambil snapshot HPP lot yang selesai pada bulan tertentu."""
     if rates is None or final_months is None:

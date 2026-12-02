@@ -8,6 +8,7 @@ from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
+from ..domain.baglog_cogs import invoice_totals, sales_month_metrics
 from ..domain.baglog_sales import (
     baglog_sales_metrics, confirm_baglog_order, create_baglog_order,
     current_baglog_price, fulfill_baglog_order, invoice_balance,
@@ -179,15 +180,26 @@ def baglog_sales(request):
         order.total = sum((line.total for line in order.lines.all()), Decimal("0"))
     invoices = list(BaglogInvoice.objects.filter(tenant=tenant).select_related(
         "order__customer__customer",
-    ).prefetch_related("lines__order_line__variety", "lines__allocation__variety", "payments").order_by("-invoice_date", "-id")[:100])
+    ).prefetch_related(
+        "lines__order_line__variety", "lines__allocation__variety",
+        "lines__late_costs", "payments",
+    ).order_by("-invoice_date", "-id")[:100])
     for invoice in invoices:
         invoice.paid_total = sum((payment.amount for payment in invoice.payments.all()), Decimal("0"))
         invoice.balance = invoice.total - invoice.paid_total
         invoice.payment_status = "Lunas" if invoice.balance == 0 else "Sebagian" if invoice.paid_total else "Belum dibayar"
+        totals = invoice_totals(invoice)
+        invoice.cogs_base = totals["cogs"] - totals["late_cost"]
+        invoice.late_cost_total = totals["late_cost"]
+        invoice.gross_margin = totals["margin"]
+        invoice.cost_status = totals["cost_status"]
+        invoice.cost_status_label = totals["cost_status_label"]
     prices = list(BaglogSalePrice.objects.filter(tenant=tenant).select_related("variety", "customer__customer").order_by("variety__name", "customer__customer__name", "-effective_from", "-id")[:200])
+    monthly_metrics = sales_month_metrics(tenant, on_date.replace(day=1))
     return render(request, "tenancy/baglog/sales.html", {
         "page_title": "Penjualan Baglog", "breadcrumbs": ["Produksi", "Manajemen Baglog", "Penjualan Baglog"],
-        "metrics": metrics, "orders": orders, "invoices": invoices, "prices": prices,
+        "metrics": metrics, "monthly_metrics": monthly_metrics,
+        "orders": orders, "invoices": invoices, "prices": prices,
         "order_form": order_form, "line_formset": line_formset,
         "price_form": price_form, "payment_form": payment_form,
         "invoice_choice_form": invoice_choice_form,

@@ -84,9 +84,9 @@ Label yang dipakai mengikuti `CATATAN-INDUK.md`:
 | Logging | Bahan plastik/bahan logging + snapshot `lot.machine_overhead` dari mixing | Overhead mesin logging tidak dikapitalisasi; snapshot bisa tertinggal saat biaya mixing berubah |
 | Sterilisasi | Input manual `cost_per_baglog`; `MachineUsage` sterilisasi tidak masuk HPP | Biaya tidak dipecah menjadi bahan/overhead mesin; pemakaian mesin tidak dikapitalisasi |
 | Inokulasi | Input manual `support_materials_total`; `MachineUsage` tidak masuk HPP | Bahan penunjang tidak berbasis pemakaian stok; overhead mesin tidak dikapitalisasi |
-| Overhead produksi | Pool final bulanan dialokasikan ke Logging berdasarkan qty aktual; HPP memakai tarif provisional sebelum tutup dan nominal final setelah tutup | Ledger late cost dan penyesuaian nilai stok belum ada |
-| Harvest | `Harvest.hpp_per_kg` memakai `lot.unit_cost` | Biaya logging tidak ikut ke `lot.unit_cost`, sehingga HPP panen bisa kurang |
-| Late cost | `MachineUsageAdjustment` ada; tutup bulan overhead dan snapshot true-up HPP sudah ada | Ledger penyesuaian terpadu, nilai stok, dan late cost lot belum ada |
+| Overhead produksi | Pool final bulanan dialokasikan ke Logging berdasarkan qty aktual; HPP memakai tarif provisional sebelum tutup dan nominal final setelah tutup | Penilaian persediaan/WIP kumbung belum ada |
+| Harvest | Belum ada model panen; produksi berhenti di stok baglog/Kumbung | Model panen, yield, dan HPP jamur segar per kg belum ada |
+| Late cost | `BaglogLateCost` mencatat selisih HPP tagihan saat tutup overhead; snapshot awal tidak ditimpa | Penyesuaian terpadu untuk lot/stok, panen, dan nilai persediaan belum ada |
 | Format Rupiah | Preset `rupiah` 0 desimal; `rp` satu-satunya formatter uang | Tampilan lama 2 desimal sudah dibersihkan pada Fase 8 |
 
 ---
@@ -511,6 +511,37 @@ Sumber harga jual masih **[TERBUKA]**:
 - harga master per jenis jamur,
 - input manual di form panen.
 
+### 8.5 Penjualan baglog dan COGS [KEPUTUSAN]
+
+- Yang boleh dijual adalah **baglog di Kumbung**. Transfer baglog baik dari
+  Inkubasi ke Kumbung adalah titik baglog menjadi siap jual; pada saat itu
+  biaya WIP dipindahkan ke `1320 Persediaan Baglog Siap Jual` dan reject
+  diserap ke baglog baik. Transfer bukan pengakuan COGS.
+- COGS diakui saat tagihan penjualan terbit. Mutasi stok keluar dari Kumbung
+  dan snapshot HPP baris tagihan dibuat dalam transaksi yang sama.
+- Saat pemenuhan pesanan, HPP per baglog dibekukan di baris tagihan:
+
+```text
+COGS baris = HPP per baglog snapshot × jumlah baglog terjual
+```
+
+  Status baris `provisional` bila masih ada Logging sumber yang belum final,
+  atau `final` bila seluruh Logging sumber sudah final. Snapshot ini tidak
+  ditimpa.
+- Saat tutup overhead, selisih terhadap HPP target dicatat sebagai late cost
+  bertanda hanya untuk baglog yang sudah terjual:
+
+```text
+late = (HPP target × qty) − (cost_total + late cost sebelumnya)
+```
+
+  Nilai negatif diperbolehkan saat true-up turun. Baglog Kumbung yang belum
+  terjual tetap persediaan `1320`; penilaian stok dan panen jamur segar belum
+  dibuat.
+- Halaman `/production/baglog/sales/` menampilkan pendapatan, HPP, margin
+  kotor, late cost periode, serta HPP/late cost/margin per tagihan. Tidak ada
+  laporan laba-rugi penuh, retur, diskon, atau void pada v1.
+
 ---
 
 ## 9. Overhead bahan
@@ -767,13 +798,14 @@ Overhead Produksi per baglog
    di periode (`provisional_total`, `true_up_total`) dan tiap alokasi Logging
    (`provisional_amount`, `true_up_amount`). HPP final memakai nominal aktual
    alokasi, bukan provisional ditambah true-up, sehingga tidak double count.
-   Ledger `CostAdjustment` terpisah belum ada.
+   Setelah alokasi disimpan, tutup bulan memanggil pencatatan late cost
+   penjualan baglog.
 4. Nilai stok belum punya modul penilaian; penyesuaian nilai lot saat true-up
    **belum diterapkan**. HPP final sudah memuat biaya aktual.
-5. Jika lot sudah dipindahkan ke kumbung (fruiting) atau terjual, selisih
-   masuk kebijakan late cost. Baglog di kumbung **bukan** penjualan; jangan
-   menganggapnya otomatis sebagai unit terjual saat true-up. Late cost belum
-   dibukukan karena penjualan belum memakai HPP/COGS.
+5. Jika baglog sudah terjual, selisih masuk `BaglogLateCost` pada periode
+   tutup. Baglog di Kumbung **bukan** penjualan; jangan menganggapnya otomatis
+   sebagai unit terjual saat true-up. Stok yang belum terjual tetap
+   persediaan/WIP.
 6. Tutup bulan hanya owner; tidak ada reopen pada v1; koreksi dilakukan pada
    bulan berikutnya.
 
@@ -799,7 +831,7 @@ Overhead Produksi per baglog
   pada v1.
 - Laporan HPP menambahkan porsi overhead final lewat Logging sumber; sebelum
   final dipakai tarif final terakhir sebagai provisional. True-up HPP sudah
-  dihitung dan disimpan, sedangkan ledger late cost **belum ada**.
+  dihitung dan disimpan; late cost penjualan baglog dicatat saat tutup bulan.
 - Listrik mesin tidak diinput di sini karena sudah masuk overhead mesin pada
   run produksi; input listrik di halaman ini hanya listrik non-mesin.
 
@@ -953,9 +985,11 @@ Jika 600 baglog sudah dijual:
 
 - `MachineUsageAdjustment` untuk selisih tagihan energi.
 - `close_overhead_month()` untuk menutup pool overhead produksi, menyimpan
-  alokasi per Logging, serta snapshot provisional/true-up. Ledger late cost
-  belum ada.
-- `Lot.cost_status` untuk status provisional/final (belum dipakai penuh).
+  alokasi per Logging, snapshot provisional/true-up, lalu mencatat
+  `BaglogLateCost` untuk tagihan baglog yang masih provisional.
+- `BaglogInvoiceLine.cost_status` untuk status provisional/final HPP baris
+  tagihan; `BaglogLateCost` menyimpan penyesuaian bertanda tanpa mengubah
+  snapshot awal.
 
 Kekurangan sebelum Fase 7 (sudah diperbaiki):
 - `BaglogLogging` snapshot bisa tertinggal setelah biaya mixing berubah.
@@ -979,8 +1013,27 @@ Kekurangan sebelum Fase 7 (sudah diperbaiki):
 - `Lot.save()` menolak perubahan biaya pada lot final kecuali melalui jalur
   resmi yang tercatat (penyesuaian biaya, logging, true-up overhead,
   rekonsiliasi energi, pemakaian mesin).
-- Migrasi `produksi.0041_phase7_late_cost` membuat model tersebut, menambah
-  snapshot panen, dan mem-backfill data panen lama.
+- Rancangan `CostAdjustment`/`Harvest` di atas **belum diterapkan**.
+  Implementasi yang sudah ada khusus penjualan baglog di 13.6.
+
+### 13.6 Implementasi late cost penjualan baglog (2026-12-02)
+
+- `BaglogInvoiceLine` menyimpan `unit_cost`, `cost_total`, `cost_status`, dan
+  `cost_finalized_at`. Harga jual tetap snapshot terpisah; HPP tidak mengubah
+  harga.
+- `post_late_costs_for_overhead()` berjalan di dalam transaksi tutup bulan.
+  Untuk setiap baris provisional, fungsi menghitung HPP target dari snapshot
+  Inokulasi + porsi overhead Logging sumber, lalu membuat `BaglogLateCost`
+  sebesar selisih terhadap `cost_total + late cost sebelumnya`.
+- `BaglogLateCost.amount` bertanda dan tidak boleh nol; baris ini append-only
+  (tidak dapat diedit/dihapus) serta menyimpan `unit_cost_before` dan
+  `unit_cost_after` untuk audit.
+- Baris ditandai `final` setelah seluruh Logging sumbernya final. Snapshot
+  `cost_total` tidak pernah ditimpa, sehingga laporan historis tetap dapat
+  direkonstruksi.
+- Migrasi `tenancy.0049` menambahkan model/kolom; `tenancy.0050` mengisi HPP
+  awal tagihan lama sebagai provisional secara idempoten. Tidak ada reservasi
+  Kumbung yang dilepas karena Kumbung tetap sumber baglog siap jual.
 
 ---
 
@@ -1001,7 +1054,9 @@ Tabel ini adalah ringkasan konsep, bukan instruksi migrasi final.
 | `PhaseMaterialUsage` (baru) | Bahan per fase + objek biaya | Overhead bahan dan audit stok |
 | Pool overhead | Pisahkan produksi dan fruiting, atau tambah `scope` | Mencegah double counting |
 | `Harvest` | Snapshot overhead fruiting per kg; snapshot HPP per baglog; harga jual | Profit panen dan HPP historis |
-| `CostAdjustment` (baru) | Target lot/logging/input sterilisasi/panen/periode overhead; nilai, pembagian, alasan, tanggal, pengguna | Late cost dan audit tanpa menimpa snapshot |
+| `BaglogInvoiceLine` (sudah) | `unit_cost`, `cost_total`, `cost_status`, `cost_finalized_at` | Snapshot HPP penjualan baglog |
+| `BaglogLateCost` (baru, sudah) | Baris tagihan, periode overhead, nilai bertanda, HPP sebelum/sesudah, pengguna | Late cost append-only tanpa menimpa snapshot |
+| `CostAdjustment` (rancangan) | Target lot/logging/input sterilisasi/panen/periode overhead; nilai, pembagian, alasan, tanggal, pengguna | Late cost umum dan audit; belum diterapkan |
 | `MaterialPurchase` | Penanda pembelian langsung beban untuk bahan fruiting | Bahan fruiting tidak masuk stok |
 
 Catatan implementasi:
@@ -1081,10 +1136,24 @@ Tampilan memakai filter `rupiah`. Tidak ada formatter lokal.
   laporan dibuka tidak dipakai untuk menghitung ulang.
 - Akses hanya owner/admin/manager dan memerlukan fitur `hpp-report`.
 - Cakupan ini memasukkan porsi **Overhead Produksi final** yang terserap
-  lewat Logging sumber. Tenaga kerja manual dan late cost belum termasuk.
+  lewat Logging sumber. Tenaga kerja manual belum termasuk; late cost
+  penjualan baglog tampil di halaman penjualan, bukan di laporan HPP produksi.
 - Overhead dibebankan ke lot saat Logging sumbernya dipakai; pool yang belum
   terpakai di Sterilisasi/Inokulasi belum muncul sebagai HPP lot.
 - Laporan tidak mengubah data produksi maupun stok.
+
+### 15.8 Penjualan baglog, COGS, dan margin
+
+- Halaman `/production/baglog/sales/` tetap menjadi pusat harga, pesanan,
+  pemenuhan, tagihan, dan pembayaran.
+- Metrik fisik dan reservasi memakai stok Kumbung yang sudah siap jual. Baris
+  tagihan menampilkan Total, HPP awal, late cost, margin, dibayar, sisa, dan
+  status pembayaran.
+- Empat metrik keuangan bulan berjalan: Pendapatan, HPP, Margin kotor, dan
+  Late cost periode. HPP tagihan mencakup snapshot awal ditambah seluruh
+  late cost-nya; Late cost periode hanya penyesuaian yang dibukukan pada
+  periode overhead itu, sehingga dapat berbeda dari bulan tagihan.
+- Tidak ada laporan laba-rugi penuh, retur, diskon, atau void pada v1.
 
 ---
 
@@ -1279,6 +1348,9 @@ Seluruh model dan view berada di satu aplikasi `tenancy`:
   InoculationRun/Allocation, BaglogLocation/Rack, BaglogOrder/Invoice/Payment.
 - `tenancy/domain/material_stock.py`, `tenancy/domain/purchases.py` — stok dan
   pembelian; `tenancy/view_modules/materials.py` — tampilan.
+- `tenancy/domain/baglog_cogs.py` — snapshot HPP penjualan, total tagihan,
+  metrik bulanan, dan late cost; `tenancy/domain/baglog_sales.py` — pesanan,
+  reservasi Inkubasi, pemenuhan, dan tagihan.
 - `tenancy/domain/mixing_batches.py`, `tenancy/domain/logging_batches.py`,
   `tenancy/domain/sterilization_runs.py`, `tenancy/domain/inoculation_runs.py` —
   alur batch.
@@ -1292,12 +1364,13 @@ Seluruh model dan view berada di satu aplikasi `tenancy`:
 | Bagian | Status |
 |---|---|
 | Desain aturan bisnis | sebagian berjalan, sebagian target |
-| Perubahan model/migrasi | sebagian; migrasi terakhir `0047` |
-| Perubahan layanan | sebagian (core costing, sterilisasi, inokulasi + overhead mesin, tutup overhead) |
-| Perubahan UI | sebagian; form penyesuaian biaya belum dibuat |
+| Perubahan model/migrasi | sebagian; migrasi terakhir `0050` |
+| Perubahan layanan | sebagian (core costing, sterilisasi, inokulasi + overhead mesin, tutup overhead, COGS penjualan) |
+| Perubahan UI | sebagian; halaman penjualan sudah menampilkan HPP/margin; form penyesuaian biaya umum belum |
 | Tes | ada untuk rumus inti; lihat STATUS.md |
 | Snapshot true-up HPP | ada di periode/alokasi |
-| Model late cost/panen dan ledger penyesuaian | belum ada |
+| Late cost penjualan baglog | ada (`BaglogInvoiceLine` + `BaglogLateCost`) |
+| Model panen dan penilaian persediaan/WIP | belum ada |
 
 Jangan menandai bagian mana pun "selesai" tanpa perubahan kode dan tes yang
 benar-benar dijalankan.

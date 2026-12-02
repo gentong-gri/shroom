@@ -184,6 +184,9 @@ transaksi, lalu memanggil `core/`.
   per tenant masih terbuka.
 - Posting, reversal, tutup buku, perubahan COA/mapping, dan saldo awal hanya
   untuk **owner**. Admin/manager boleh membuat draft dan melihat.
+- Penjualan baglog memakai stok Kumbung. HPP per baglog dibekukan pada baris
+  tagihan; tutup overhead mencatat **late cost bertanda** tanpa menimpa snapshot.
+  Ini baru laporan operasional, bukan jurnal pendapatan/COGS-HPP.
 - Rancangan rinci ada di [DESAIN-KEUANGAN.md](DESAIN-KEUANGAN.md).
 
 ## 5. Domain produksi dan prinsip biaya
@@ -392,8 +395,10 @@ overhead.
 Modul **Keuangan** sudah punya UI di `/finance/`; fitur `finance` aktif di paket
 Basic, Pro, dan Premium. Penerimaan pembelian bahan sudah membuat jurnal
 tunai/kredit, pemakaian bahan sudah membuat jurnal WIP/persediaan, dan transfer
-baglog ke Kumbung sudah memindahkan WIP ke persediaan siap jual; penjualan,
-overhead, upah, dan register aset belum terintegrasi.
+baglog ke Kumbung sudah memindahkan WIP ke persediaan siap jual. Penjualan
+baglog sudah menyimpan snapshot HPP per baris tagihan beserta late cost tutup
+overhead, tetapi jurnal pendapatan/COGS-HPP belum dibuat; overhead, upah, dan
+register aset belum terintegrasi.
 
 URL lama yang muncul di dokumen sebelumnya (`/dashboard/`, `/login/`,
 `/multi-tenant/platform-admin/`, `/multi-tenant/subscription/`,

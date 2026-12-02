@@ -1,9 +1,10 @@
 """Layanan transaksi pesanan, reservasi, pemenuhan, harga, dan tagihan baglog."""
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import connection, transaction
 from django.utils import timezone
 
+from .baglog_cogs import allocation_cost_snapshot
 from .baglog_racks import baglog_readiness
 from ..models import (
     BaglogInvoice, BaglogInvoiceLine, BaglogOrder, BaglogOrderLine,
@@ -219,11 +220,18 @@ def fulfill_baglog_order(*, tenant, order_id, user, quantities, invoice_date=Non
         created_by=user, total=total,
     )
     invoice.save()
+    from .hpp_report import _overhead_rate_data
+    rates, final_months = _overhead_rate_data(tenant)
     for line in order_lines:
         remaining_request = requested.get(line.pk, 0)
         reservations = list(BaglogReservation.objects.select_for_update().filter(
             order_line=line,
-        ).select_related("allocation", "rack").order_by("created_at", "id"))
+        ).select_related(
+            "allocation__variety", "allocation__run__source_run", "rack__location",
+        ).prefetch_related(
+            "allocation__run__sources__sterilization_run__inputs__logging__overhead_allocation",
+            "allocation__run__source_run__inputs__logging__overhead_allocation",
+        ).order_by("created_at", "id"))
         for reservation in reservations:
             if not remaining_request:
                 break
@@ -246,10 +254,20 @@ def fulfill_baglog_order(*, tenant, order_id, user, quantities, invoice_date=Non
                 reservation=reservation, quantity_delta=-amount,
                 note=f"Pemenuhan pesanan {order.order_number}", created_by=user,
             )
+            unit_cost, cost_is_final = allocation_cost_snapshot(
+                reservation.allocation, rates=rates, final_months=final_months,
+            )
             BaglogInvoiceLine.objects.create(
                 invoice=invoice, order_line=line, allocation=reservation.allocation,
                 rack=reservation.rack, quantity=amount, unit_price=line.unit_price,
                 line_total=line.unit_price * amount,
+                unit_cost=unit_cost,
+                cost_total=(unit_cost * amount).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP),
+                cost_status=(
+                    BaglogInvoiceLine.CostStatus.FINAL if cost_is_final
+                    else BaglogInvoiceLine.CostStatus.PROVISIONAL
+                ),
+                cost_finalized_at=timezone.now() if cost_is_final else None,
             )
             remaining_request -= amount
         if remaining_request:

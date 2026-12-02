@@ -1,7 +1,7 @@
 import re
 import unicodedata
 import uuid
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -1411,6 +1411,11 @@ class BaglogInvoice(models.Model):
 
 
 class BaglogInvoiceLine(models.Model):
+    class CostStatus(models.TextChoices):
+        UNSET = "unset", "Belum dihitung"
+        PROVISIONAL = "provisional", "Provisional"
+        FINAL = "final", "Final"
+
     invoice = models.ForeignKey(BaglogInvoice, on_delete=models.PROTECT, related_name="lines")
     order_line = models.ForeignKey(BaglogOrderLine, on_delete=models.PROTECT, related_name="invoice_lines")
     allocation = models.ForeignKey(InoculationAllocation, on_delete=models.PROTECT, related_name="sales_invoice_lines")
@@ -1418,6 +1423,12 @@ class BaglogInvoiceLine(models.Model):
     quantity = models.PositiveIntegerField()
     unit_price = models.DecimalField(max_digits=15, decimal_places=0)
     line_total = models.DecimalField(max_digits=19, decimal_places=0)
+    unit_cost = models.DecimalField(max_digits=27, decimal_places=8, default=0)
+    cost_total = models.DecimalField(max_digits=19, decimal_places=4, default=0)
+    cost_status = models.CharField(
+        max_length=12, choices=CostStatus.choices, default=CostStatus.UNSET,
+    )
+    cost_finalized_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["id"]
@@ -1432,10 +1443,51 @@ class BaglogInvoiceLine(models.Model):
             raise ValueError("Lot dan rak harus berasal dari tenant yang sama.")
         if self.unit_price != self.order_line.unit_price or self.line_total != self.unit_price * self.quantity:
             raise ValueError("Harga dan total baris tagihan harus sesuai snapshot pesanan.")
+        expected_cost = (self.unit_cost * Decimal(self.quantity)).quantize(
+            Decimal("0.0001"), rounding=ROUND_HALF_UP,
+        )
+        if self.cost_total != expected_cost:
+            raise ValueError("Total HPP baris tagihan harus sesuai biaya per baglog.")
         super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
         raise ValueError("Baris tagihan tidak dapat dihapus.")
+
+
+class BaglogLateCost(models.Model):
+    """Penyesuaian HPP setelah tagihan terbit; tidak mengubah snapshot awal."""
+
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="baglog_late_costs")
+    invoice_line = models.ForeignKey(BaglogInvoiceLine, on_delete=models.PROTECT, related_name="late_costs")
+    overhead_period = models.ForeignKey(
+        "ProductionOverheadPeriod", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="baglog_late_costs",
+    )
+    amount = models.DecimalField(max_digits=19, decimal_places=4)
+    unit_cost_before = models.DecimalField(max_digits=27, decimal_places=8)
+    unit_cost_after = models.DecimalField(max_digits=27, decimal_places=8)
+    note = models.CharField(max_length=240, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.CheckConstraint(condition=~models.Q(amount=0), name="baglog_late_cost_nonzero"),
+        ]
+        indexes = [models.Index(fields=["tenant", "overhead_period"])]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError("Penyesuaian HPP tidak dapat diedit.")
+        if self.invoice_line.invoice.tenant_id != self.tenant_id:
+            raise ValueError("Baris tagihan harus berasal dari tenant yang sama.")
+        if self.overhead_period_id and self.overhead_period.tenant_id != self.tenant_id:
+            raise ValueError("Periode overhead harus berasal dari tenant yang sama.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Penyesuaian HPP tidak dapat dihapus.")
 
 
 class BaglogPayment(models.Model):

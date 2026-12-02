@@ -6,7 +6,8 @@ from django.utils import timezone
 
 from ..models import (
     BaglogLocation, BaglogLogging, BaglogRack, BaglogRackStockMovement,
-    InoculationAllocation, InoculationRun, MixingBatch, SterilizationRun, Tenant,
+    BaglogReservationMovement, InoculationAllocation, InoculationRun, MixingBatch,
+    SterilizationRun, Tenant,
 )
 
 
@@ -118,8 +119,16 @@ def move_baglog_to_rack(
     list(BaglogRackStockMovement.objects.select_for_update().filter(
         allocation=allocation,
     ).order_by("id").values_list("id", flat=True))
-    if _balance_for(allocation, source_location, source_rack) < amount:
-        raise ValueError(f"Stok lot {allocation.lot_number} di lokasi sumber tidak mencukupi.")
+    source_balance = _balance_for(allocation, source_location, source_rack)
+    reserved = sum(
+        BaglogReservationMovement.objects.filter(
+            reservation__allocation=allocation, reservation__rack=source_rack,
+        ).values_list("quantity_delta", flat=True)
+    )
+    if source_balance - max(reserved, 0) < amount:
+        raise ValueError(
+            f"Stok lot {allocation.lot_number} di lokasi sumber tidak mencukupi setelah reservasi penjualan."
+        )
 
     source_label = source_rack.name if source_rack else source_location.name if source_location else "belum ditempatkan"
     target_label = target_rack.name if target_rack else target_location.name if target_location else "belum ditempatkan"
