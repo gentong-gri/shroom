@@ -4,7 +4,7 @@ from django import forms
 from django.utils import timezone
 
 from .angka import AngkaDecimalField, AngkaInput
-from ..models import Material, TenantCustomer
+from ..models import Material, MaterialPurchase, TenantCustomer
 
 
 MAX_PURCHASE_LINES = 20
@@ -16,6 +16,12 @@ class MaterialPurchaseForm(forms.Form):
         widget=forms.DateInput(attrs={"type": "date"}),
     )
     supplier = forms.ModelChoiceField(label="Pemasok", queryset=TenantCustomer.objects.none(), required=False)
+    payment_type = forms.ChoiceField(
+        label="Pembayaran",
+        choices=(("", "Pilih tunai/kredit"), *MaterialPurchase.PaymentType.choices),
+        help_text="Tunai mengurangi kas; kredit dicatat sebagai utang usaha.",
+        error_messages={"required": "Pilih tunai atau kredit."},
+    )
     extra_cost = AngkaDecimalField(
         label="Biaya tambahan pembelian", min_value=0, required=False,
         max_digits=19, decimal_places=4,

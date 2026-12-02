@@ -69,9 +69,6 @@ class Tenant(models.Model):
     phone = models.CharField(max_length=30, blank=True)
     address = models.TextField(blank=True)
     seed_sourcing = models.CharField(max_length=12, choices=SeedSourcing.choices, blank=True, default="")
-    baglog_sale_ready_days = models.PositiveSmallIntegerField(
-        default=14, validators=[MinValueValidator(1), MaxValueValidator(365)],
-    )
     production_setup_step = models.PositiveSmallIntegerField(choices=SetupStep.choices, default=SetupStep.SEED_SOURCING)
     production_setup_completed_at = models.DateTimeField(null=True, blank=True)
     email_verified_at = models.DateTimeField(null=True, blank=True)
@@ -1330,15 +1327,11 @@ class BaglogReservation(models.Model):
         rack = BaglogRack.objects.select_for_update().select_related("location").get(pk=self.rack_id)
         if order.tenant_id != allocation.run.tenant_id or rack.tenant_id != order.tenant_id:
             raise ValueError("Pesanan, lot, dan rak harus berasal dari tenant yang sama.")
-        if allocation.variety_id != self.order_line.variety_id or rack.location.kind != BaglogLocation.Kind.INCUBATION:
-            raise ValueError("Reservasi harus memakai lot dengan jenis yang diminta pada rak Inkubasi.")
-        from .domain.baglog_racks import baglog_sale_readiness
-        if baglog_sale_readiness(
-            allocation, sale_ready_days=order.tenant.baglog_sale_ready_days,
-        )["readiness_status"] != "ready":
-            raise ValueError(
-                f"Hanya baglog yang sudah melewati masa siap jual {order.tenant.baglog_sale_ready_days} hari yang dapat dicadangkan."
-            )
+        if allocation.variety_id != self.order_line.variety_id or rack.location.kind != BaglogLocation.Kind.KUMBUNG:
+            raise ValueError("Reservasi harus memakai lot dengan jenis yang diminta pada rak Kumbung.")
+        from .domain.baglog_racks import baglog_readiness
+        if baglog_readiness(allocation)["readiness_status"] != "ready":
+            raise ValueError("Hanya baglog yang diperkirakan siap di Kumbung dapat dicadangkan.")
         physical = sum(BaglogRackStockMovement.objects.filter(
             allocation=allocation, rack=rack,
         ).values_list("quantity_delta", flat=True))
@@ -1346,7 +1339,7 @@ class BaglogReservation(models.Model):
             reservation__allocation=allocation, reservation__rack=rack,
         ).values_list("quantity_delta", flat=True))
         if physical - reserved < self.quantity:
-            raise ValueError("Stok Inkubasi yang belum dicadangkan tidak mencukupi.")
+            raise ValueError("Stok Kumbung yang belum dicadangkan tidak mencukupi.")
         super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
@@ -1554,8 +1547,13 @@ class MaterialPurchase(models.Model):
         DRAFT = "draft", "Draft"
         RECEIVED = "received", "Diterima"
 
+    class PaymentType(models.TextChoices):
+        CASH = "cash", "Tunai"
+        CREDIT = "credit", "Kredit"
+
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="material_purchases")
     supplier = models.ForeignKey(TenantCustomer, null=True, blank=True, on_delete=models.PROTECT, related_name="material_purchases")
+    payment_type = models.CharField(max_length=10, choices=PaymentType.choices, default=PaymentType.CASH)
     reference = models.CharField(max_length=80, blank=True, null=True)
     purchase_date = models.DateField(default=timezone.localdate)
     received_date = models.DateField(null=True, blank=True)

@@ -19,6 +19,7 @@ def _get_nav_features(request, tenant):
         "inoculation": "inoculation-home",
         "production-overhead": "production-overhead",
         "hpp-report": "hpp-report",
+        "finance": "finance-dashboard",
     }
     features = Feature.objects.filter(is_active=True, parent__isnull=True).prefetch_related("children").order_by("sort_order", "name")
     nav_features = []

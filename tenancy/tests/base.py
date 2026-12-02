@@ -98,10 +98,7 @@ class _TenantApplicationTestCase(TestCase):
             standard_consumption=Decimal("10"), basis_baglogs=100, steamer_capacity=capacity,
         )
 
-    def _make_ready_baglog_stock(
-        self, *, count=100, process_date=None,
-        location_kind=BaglogLocation.Kind.INCUBATION, location_name=None,
-    ):
+    def _make_ready_baglog_stock(self, *, count=100, process_date=None):
         from datetime import timedelta
 
         process_date = process_date or (timezone.localdate() - timedelta(days=45))
@@ -126,9 +123,7 @@ class _TenantApplicationTestCase(TestCase):
             shared_material_cost=Decimal("0"), total_cost=Decimal(count * 1000),
             reject_memo=Decimal("0"), cost_per_baglog=Decimal("1000"),
         )
-        location = BaglogLocation.objects.create(
-            tenant=self.tenant, name=location_name or "Inkubasi Jual", kind=location_kind,
-        )
+        location = BaglogLocation.objects.create(tenant=self.tenant, name="Kumbung Jual", kind=BaglogLocation.Kind.KUMBUNG)
         rack = BaglogRack.objects.create(tenant=self.tenant, location=location, name="Rak Jual", capacity=count)
         from ..domain.baglog_racks import move_baglog_to_rack
         move_baglog_to_rack(

@@ -14,11 +14,8 @@ from .access import tenant_required
 @login_required
 @tenant_required
 def baglog_stock(request):
-    from ..domain.baglog_racks import (
-        baglog_fruiting_readiness, baglog_sale_readiness, baglog_stock_rows,
-        move_baglog_to_rack,
-    )
-    from ..models import BaglogLocation, BaglogRack
+    from ..domain.baglog_racks import baglog_readiness, baglog_stock_rows, move_baglog_to_rack
+    from ..models import BaglogRack
     from ..forms.rack import BaglogLocationForm, BaglogMoveForm, BaglogRackEntryFormSet
 
     tenant = request.tenant
@@ -121,13 +118,7 @@ def baglog_stock(request):
     rows = baglog_stock_rows(tenant)
     today = timezone.localdate()
     for row in rows:
-        row.update(baglog_sale_readiness(
-            row["allocation"], sale_ready_days=tenant.baglog_sale_ready_days, today=today,
-        ))
-        fruiting = baglog_fruiting_readiness(row["allocation"], today=today)
-        row["fruiting_ready_date"] = fruiting["ready_date"]
-        row["fruiting_days_until_ready"] = fruiting["days_until_ready"]
-        row["fruiting_readiness_status"] = fruiting["readiness_status"]
+        row.update(baglog_readiness(row["allocation"], today=today))
     search_query = request.GET.get("q", "").strip()
     unplaced_location = BaglogLocation.objects.filter(
         tenant=tenant, name="Inkubasi — belum ditempatkan",
@@ -215,18 +206,12 @@ def baglog_stock(request):
                 if row["rack"]:
                     label += f" · {row['rack'].code or row['rack'].name}"
             locations.append(label)
-        readiness = baglog_sale_readiness(
-            allocation, sale_ready_days=tenant.baglog_sale_ready_days, today=today,
-        )
-        fruiting = baglog_fruiting_readiness(allocation, today=today)
+        readiness = baglog_readiness(allocation, today=today)
         incubation_lot_rows.append({
             "allocation": allocation,
             "quantity": sum(row["quantity"] for row in allocation_rows),
             "locations": locations or ["Tidak ada saldo di Inkubasi"],
             **readiness,
-            "fruiting_ready_date": fruiting["ready_date"],
-            "fruiting_days_until_ready": fruiting["days_until_ready"],
-            "fruiting_readiness_status": fruiting["readiness_status"],
         })
     groups = []
     for variety in varieties:
@@ -270,22 +255,9 @@ def baglog_stock(request):
         "kumbung_location_rows": [location for location in location_rows if location.kind == BaglogLocation.Kind.KUMBUNG],
         "baglog_search_query": search_query,
         "stock_total": sum(row["quantity"] for row in rows),
-        "ready_stock_total": sum(
-            row["quantity"] for row in rows
-            if row["rack"] and row["location"].kind == BaglogLocation.Kind.INCUBATION
-            and row["readiness_status"] == "ready"
-        ),
-        "soon_stock_total": sum(
-            row["quantity"] for row in rows
-            if row["rack"] and row["location"].kind == BaglogLocation.Kind.INCUBATION
-            and row["readiness_status"] == "soon"
-        ),
-        "unconfigured_stock_total": sum(
-            row["quantity"] for row in rows
-            if row["location"].kind == BaglogLocation.Kind.INCUBATION
-            and row["fruiting_readiness_status"] == "unconfigured"
-        ),
-        "sale_ready_days": tenant.baglog_sale_ready_days,
+        "ready_stock_total": sum(row["quantity"] for row in rows if row["readiness_status"] == "ready"),
+        "soon_stock_total": sum(row["quantity"] for row in rows if row["readiness_status"] == "soon"),
+        "unconfigured_stock_total": sum(row["quantity"] for row in rows if row["readiness_status"] == "unconfigured"),
         "stock_variety_count": sum(bool(group["quantity"]) for group in groups),
         "today": today,
         "rack_rows": rack_rows,

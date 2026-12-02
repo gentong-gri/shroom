@@ -1,0 +1,21 @@
+{% extends 'tenancy/base.html' %}
+{% load number_format %}
+{% block title %}Saldo awal · MP Mushroom{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-start justify-between gap-3">
+  <div><p class="text-xs text-fg-subtle">Keuangan · Saldo awal</p><h1 class="mt-1 text-2xl font-bold tracking-tight">Cutover {{ batch.cutover_date|date:'d M Y' }}</h1><p class="mt-1 text-sm text-fg-muted">Status: {{ batch.get_status_display }} · disiapkan {{ batch.prepared_by.username|default:'—' }}</p></div>
+  <div class="flex flex-wrap gap-2"><a href="{% url 'finance-dashboard' %}" class="btn-secondary">Kembali</a>{% if can_manage and batch.status == 'draft' %}<form method="post" action="{% url 'finance-opening-approve' batch.pk %}" data-confirm-submit data-confirm-title="Setujui saldo awal" data-confirm-message="Setelah disetujui, baris tidak dapat diubah. Lanjutkan?">{% csrf_token %}<button class="btn-primary">Setujui</button></form>{% endif %}{% if can_manage and batch.status == 'approved' %}<form method="post" action="{% url 'finance-opening-post' batch.pk %}" data-confirm-submit data-confirm-title="Posting saldo awal" data-confirm-message="Saldo awal akan menjadi jurnal posted. Lanjutkan?">{% csrf_token %}<button class="btn-primary">Posting</button></form>{% endif %}{% if can_manage and batch.status == 'posted' %}<form method="post" action="{% url 'finance-opening-lock' batch.pk %}" data-confirm-submit data-confirm-title="Kunci saldo awal" data-confirm-message="Setelah dikunci, koreksi hanya lewat jurnal penyesuaian. Lanjutkan?">{% csrf_token %}<button class="btn-primary">Kunci</button></form>{% endif %}</div>
+</div>
+<section class="grid gap-4 sm:grid-cols-3">
+  <div class="rounded-2xl border border-line bg-surface p-4"><p class="text-xs text-fg-muted">Total debit</p><p class="mt-2 text-xl font-bold">{{ batch.total_debit|rupiah }}</p></div>
+  <div class="rounded-2xl border border-line bg-surface p-4"><p class="text-xs text-fg-muted">Total kredit</p><p class="mt-2 text-xl font-bold">{{ batch.total_credit|rupiah }}</p></div>
+  <div class="rounded-2xl border border-line bg-surface p-4"><p class="text-xs text-fg-muted">Jurnal</p>{% if batch.journal %}<a href="{% url 'finance-journal-detail' batch.journal.pk %}" class="mt-2 inline-block font-mono text-sm font-semibold text-primary">{{ batch.journal.number }}</a>{% else %}<p class="mt-2 text-sm text-fg-subtle">Belum diposting</p>{% endif %}</div>
+</section>
+{% if batch.notes %}<section class="mt-4 rounded-2xl border border-line bg-surface p-4"><h2 class="text-sm font-semibold">Catatan</h2><p class="mt-2 text-sm text-fg-muted">{{ batch.notes }}</p></section>{% endif %}
+<section class="mt-6"><div class="table-wrap"><table class="data-table"><thead><tr><th>Akun</th><th>Memo</th><th>Referensi</th><th class="text-right">Debit</th><th class="text-right">Kredit</th></tr></thead><tbody>
+{% for line in batch.lines.all %}
+<tr><td><span class="font-mono text-xs">{{ line.account.code }}</span> · {{ line.account.name }}</td><td class="text-sm text-fg-muted">{{ line.memo|default:'—' }}</td><td class="text-xs">{{ line.support_reference }}</td><td class="text-right">{{ line.debit|rupiah }}</td><td class="text-right">{{ line.credit|rupiah }}</td></tr>
+{% endfor %}
+</tbody><tfoot><tr class="font-semibold"><td colspan="3">Total</td><td class="text-right">{{ batch.total_debit|rupiah }}</td><td class="text-right">{{ batch.total_credit|rupiah }}</td></tr></tfoot></table></div></section>
+{% if can_manage and batch.status == 'draft' %}<div class="mt-4"><form method="post" action="{% url 'finance-opening-delete' batch.pk %}" data-confirm-submit data-confirm-title="Hapus draft" data-confirm-message="Draft saldo awal akan dihapus dan bisa dibuat ulang. Lanjutkan?">{% csrf_token %}<button class="btn-secondary text-rose-600">Hapus draft</button></form></div>{% endif %}
+{% endblock %}

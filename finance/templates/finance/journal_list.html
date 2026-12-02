@@ -1,0 +1,31 @@
+{% extends 'tenancy/base.html' %}
+{% load number_format %}
+{% block title %}Jurnal · MP Mushroom{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+  <div><p class="text-xs text-fg-subtle">Keuangan</p><h1 class="mt-1 text-2xl font-bold tracking-tight">Jurnal umum</h1><p class="mt-1 text-sm text-fg-muted">Hanya jurnal posted yang masuk laporan. Draft belum memengaruhi saldo sampai diposting owner.</p></div>
+  <div class="flex flex-wrap gap-2"><a href="{% url 'finance-dashboard' %}" class="btn-secondary">Kembali</a>{% if can_manage %}<a href="{% url 'finance-journal-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Jurnal baru</a>{% endif %}</div>
+</div>
+<section class="rounded-2xl border border-line bg-surface p-4">
+  <form method="get" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
+    <div><label class="mb-1 block text-xs font-semibold" for="start">Dari tanggal</label><input id="start" type="date" name="start" value="{{ start }}" class="form-field"></div>
+    <div><label class="mb-1 block text-xs font-semibold" for="end">Sampai tanggal</label><input id="end" type="date" name="end" value="{{ end }}" class="form-field"></div>
+    <div><label class="mb-1 block text-xs font-semibold" for="status">Status</label><select id="status" name="status" class="form-field"><option value="">Semua</option>{% for value, label in statuses %}<option value="{{ value }}"{% if status_filter == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <button class="btn-primary">Terapkan</button>
+  </form>
+</section>
+<section class="mt-6">
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Nomor</th><th>Tanggal</th><th>Keterangan</th><th>Sumber</th><th>Status</th><th class="text-right">Total debit</th></tr></thead><tbody>
+  {% for entry in page_obj %}
+  <tr>
+    <td><a href="{% url 'finance-journal-detail' entry.pk %}" class="font-mono text-xs font-semibold text-primary">{{ entry.number }}</a></td>
+    <td>{{ entry.date|date:'d M Y' }}</td>
+    <td>{{ entry.description }}</td>
+    <td class="text-xs text-fg-muted">{{ entry.get_entry_type_display }}{% if entry.source_module %} · {{ entry.source_module }}{% endif %}</td>
+    <td>{% if entry.status == 'posted' %}<span class="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700">Diposting</span>{% elif entry.status == 'draft' %}<span class="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">Draft</span>{% else %}<span class="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600">{{ entry.get_status_display }}</span>{% endif %}</td>
+    <td class="text-right">{{ entry.total_debit|rupiah }}</td>
+  </tr>
+  {% empty %}<tr><td colspan="6" class="py-12 text-center text-fg-subtle">Belum ada jurnal.</td></tr>{% endfor %}
+  </tbody></table>{% include 'tenancy/partials/pagination.html' %}</div>
+</section>
+{% endblock %}

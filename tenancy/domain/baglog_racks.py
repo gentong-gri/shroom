@@ -5,8 +5,9 @@ from django.db import transaction
 from django.utils import timezone
 
 from ..models import (
-    BaglogLocation, BaglogRack, BaglogRackStockMovement, BaglogReservationMovement,
-    InoculationAllocation, Tenant,
+    BaglogLocation, BaglogLogging, BaglogRack, BaglogRackStockMovement,
+    BaglogReservationMovement, InoculationAllocation, InoculationRun, MixingBatch,
+    SterilizationRun, Tenant,
 )
 
 
@@ -28,7 +29,18 @@ def baglog_stock_rows(tenant):
     return [row for row in totals.values() if row["quantity"] > 0]
 
 
-def _readiness(ready_date, today):
+def baglog_readiness(allocation, *, today=None):
+    """Perkirakan kesiapan jual dari tanggal Inokulasi dan masa varietas."""
+    today = today or timezone.localdate()
+    incubation_days = allocation.variety.incubation_days
+    if incubation_days is None:
+        return {
+            "ready_date": None,
+            "days_until_ready": None,
+            "readiness_status": "unconfigured",
+        }
+
+    ready_date = allocation.run.process_date + timedelta(days=incubation_days)
     days_until_ready = (ready_date - today).days
     if days_until_ready <= 0:
         status = "ready"
@@ -41,34 +53,6 @@ def _readiness(ready_date, today):
         "days_until_ready": days_until_ready,
         "readiness_status": status,
     }
-
-
-def baglog_sale_readiness(allocation, *, sale_ready_days=None, today=None):
-    """Perkirakan siap jual dari kebijakan tenant, bukan masa varietas."""
-    today = today or timezone.localdate()
-    if sale_ready_days is None:
-        sale_ready_days = allocation.run.tenant.baglog_sale_ready_days
-    ready_date = allocation.run.process_date + timedelta(days=sale_ready_days)
-    return _readiness(ready_date, today)
-
-
-def baglog_fruiting_readiness(allocation, *, today=None):
-    """Perkirakan siap dibuahkan dari masa inkubasi varietas."""
-    today = today or timezone.localdate()
-    incubation_days = allocation.variety.incubation_days
-    if incubation_days is None:
-        return {
-            "ready_date": None,
-            "days_until_ready": None,
-            "readiness_status": "unconfigured",
-        }
-    ready_date = allocation.run.process_date + timedelta(days=incubation_days)
-    return _readiness(ready_date, today)
-
-
-def baglog_readiness(allocation, *, today=None):
-    """Nama lama; dipertahankan untuk pembaca kesiapan buah."""
-    return baglog_fruiting_readiness(allocation, today=today)
 
 
 def _balance_for(allocation, location, rack):
@@ -196,16 +180,10 @@ def transfer_baglog_to_kumbung(*, tenant, user, allocation_id, source_rack_id, t
         allocation=allocation,
     ).order_by("id").values_list("id", flat=True))
     source_balance = _balance_for(allocation, source_rack.location, source_rack)
-    reserved = sum(
-        BaglogReservationMovement.objects.filter(
-            reservation__allocation=allocation, reservation__rack=source_rack,
-        ).values_list("quantity_delta", flat=True)
-    )
-    if source_balance - max(reserved, 0) < good + reject:
-        raise ValueError(
-            f"Stok lot {allocation.lot_number} di rak asal tidak mencukupi setelah reservasi penjualan."
-        )
-    BaglogRackStockMovement.objects.create(
+    if source_balance < good + reject:
+        raise ValueError(f"Stok lot {allocation.lot_number} di rak asal tidak mencukupi.")
+    wip_quantity = _wip_baglog_quantity(tenant)
+    good_movement = BaglogRackStockMovement.objects.create(
         allocation=allocation, location=source_rack.location, rack=source_rack,
         quantity_delta=-good, note=f"Transfer ke Kumbung {target_rack.code or target_rack.name}", created_by=user,
     )
@@ -218,7 +196,68 @@ def transfer_baglog_to_kumbung(*, tenant, user, allocation_id, source_rack_id, t
             allocation=allocation, location=source_rack.location, rack=source_rack,
             quantity_delta=-reject, note="Reject saat transfer ke Kumbung", created_by=user,
         )
+    _post_transfer_journal(
+        tenant=tenant, user=user, allocation=allocation, movement=good_movement,
+        quantity=good + reject, remaining_quantity=wip_quantity,
+        good_count=good, reject_count=reject,
+    )
     return allocation
+
+
+def _wip_baglog_quantity(tenant):
+    """Perkiraan baglog hidup yang biayanya masih berada di WIP.
+
+    Baglog dihitung selama masih di Mixing, Logging, Sterilisasi, atau inkubasi.
+    Reject Sterilisasi/Inokulasi tidak dihitung karena biayanya sudah diserap
+    baglog hidup; reject saat transfer masih ikut dihitung sampai keluar rak.
+    """
+    from django.db.models import Sum
+
+    total = sum(
+        MixingBatch.objects.filter(
+            tenant=tenant, logging_record__isnull=True,
+        ).values_list("estimated_baglog_count", flat=True)
+    )
+    for logging in BaglogLogging.objects.filter(tenant=tenant).annotate(
+        used=Sum("sterilization_inputs__loaded_count"),
+    ):
+        total += max(logging.baglog_count - (logging.used or 0), 0)
+    legacy_used = dict(
+        InoculationRun.objects.filter(tenant=tenant, sources__isnull=True)
+        .values("source_run_id").annotate(total=Sum("baglog_count"))
+        .values_list("source_run_id", "total")
+    )
+    for run in SterilizationRun.objects.filter(tenant=tenant).annotate(
+        used=Sum("inoculation_sources__baglog_count"),
+    ):
+        used = (run.used or 0) + legacy_used.get(run.pk, 0)
+        total += max(run.good_count - used, 0)
+    for delta in BaglogRackStockMovement.objects.filter(
+        allocation__run__tenant=tenant,
+        location__tenant=tenant,
+        location__kind=BaglogLocation.Kind.INCUBATION,
+    ).values_list("quantity_delta", flat=True):
+        total += delta
+    return total
+
+
+def _post_transfer_journal(*, tenant, user, allocation, movement, quantity, remaining_quantity, good_count, reject_count):
+    """Catat biaya WIP lot yang pindah ke Kumbung sebagai baglog siap jual."""
+    from finance.api import post_baglog_transfer
+
+    note = (
+        f"Baglog siap jual {allocation.lot_number} · {allocation.variety.name} "
+        f"({good_count} baglog, {reject_count} reject)"
+    )
+    post_baglog_transfer(
+        tenant=tenant,
+        transfer_id=movement.pk,
+        date_value=timezone.localdate(),
+        quantity=quantity,
+        remaining_quantity=remaining_quantity,
+        note=note,
+        user=user,
+    )
 
 
 def _locked_location(location_id, tenant, allow_inactive=False):

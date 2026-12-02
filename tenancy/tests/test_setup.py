@@ -237,22 +237,7 @@ class SetupAndDashboardTests(_TenantApplicationTestCase):
             lot_number="BG-LOT-SIAP",
             variety=SimpleNamespace(name="Tiram Putih"),
         )
-        kumbung_allocation = SimpleNamespace(
-            lot_number="BG-LOT-KUMBUNG",
-            variety=SimpleNamespace(name="Tiram Putih"),
-        )
-        rows = [
-            {
-                "allocation": allocation, "quantity": 12,
-                "location": SimpleNamespace(kind=BaglogLocation.Kind.INCUBATION),
-                "rack": SimpleNamespace(name="Rak Inkubasi"),
-            },
-            {
-                "allocation": kumbung_allocation, "quantity": 5,
-                "location": SimpleNamespace(kind=BaglogLocation.Kind.KUMBUNG),
-                "rack": SimpleNamespace(name="Rak Kumbung"),
-            },
-        ]
+        rows = [{"allocation": allocation, "quantity": 12}]
         readiness = {
             "ready_date": date(2026, 11, 27),
             "days_until_ready": -1,
@@ -260,13 +245,12 @@ class SetupAndDashboardTests(_TenantApplicationTestCase):
         }
         self.client.force_login(self.owner)
         with patch("tenancy.domain.baglog_racks.baglog_stock_rows", return_value=rows), patch(
-            "tenancy.domain.baglog_racks.baglog_sale_readiness", return_value=readiness
+            "tenancy.domain.baglog_racks.baglog_readiness", return_value=readiness
         ):
             response = self.client.get("/workspace/")
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Pengingat kesiapan baglog")
         self.assertContains(response, "BG-LOT-SIAP")
-        self.assertNotContains(response, "BG-LOT-KUMBUNG")
         self.assertContains(response, "Masa inkubasi terlewati")
         self.assertContains(response, "Buka Manajemen Baglog")

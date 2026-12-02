@@ -19,6 +19,8 @@ Berkomunikasi dalam Bahasa Indonesia; UI dan pesan error juga Bahasa Indonesia.
 - [docs/ATURAN-UI-GLOBAL.md](docs/ATURAN-UI-GLOBAL.md) dan
   [docs/KOMPONEN-UI.md](docs/KOMPONEN-UI.md) — standar UI.
 - [docs/DESAIN-BIAYA-PRODUKSI.md](docs/DESAIN-BIAYA-PRODUKSI.md) — desain biaya.
+- [docs/DESAIN-KEUANGAN.md](docs/DESAIN-KEUANGAN.md) — desain buku besar,
+  COA, jurnal, laporan, dan aset.
 - [docs/INTEGRASI-PERANGKAT.md](docs/INTEGRASI-PERANGKAT.md) — absensi BYOD,
   payroll, dan IoT kumbung.
 
@@ -31,10 +33,12 @@ bertentangan, kode + tes yang menang, lalu perbaiki dokumennya.
 config/   settings.py, urls.py
 core/     Python murni: angka, inoculation, sterilization, material_costing,
           machine_costing + tes
-tenancy/  satu aplikasi Django: models, services, middleware, urls,
+tenancy/  aplikasi domain produksi: models, services, middleware, urls,
           domain/ (alur produksi & stok), forms/, tests/,
           view_modules/ (access, platform, settings, materials, machines,
           customers, baglog, baglog_sales, production/*), templates, static
+finance/  aplikasi keuangan: COA, jurnal, periode, mapping, audit, saldo awal,
+          laporan, services, views, forms, templates, migrations, tests
 db/       SQL kanonik PostgreSQL — referensi, tidak dijalankan migrasi
 docs/     dokumen proyek (lihat docs/README.md)
 ```
@@ -113,7 +117,7 @@ Formatter angka ada di `tenancy/static/tenancy/app.js` (`window.Angka`).
 
 ```bash
 python -m pytest                                # tes core (pytest.ini: testpaths=core)
-DJANGO_FAST_HASHER=1 python manage.py test      # 173 tes (termasuk 16 tes core), sekitar 26 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 241 tes (termasuk 16 tes core), sekitar 127 detik
 python manage.py test                           # tanpa hasher cepat, ~287 detik
 python manage.py makemigrations && python manage.py migrate
 python manage.py seed_catalog                   # katalog fitur & paket (idempoten)
@@ -122,8 +126,8 @@ python manage.py seed_catalog                   # katalog fitur & paket (idempot
 ## Keputusan yang masih terbuka
 
 - Overhead umum: tutup bulan final, tarif provisional, snapshot true-up HPP,
-  dan late cost penjualan baglog sudah jalan; penilaian persediaan/WIP kumbung
-  dan panen jamur segar belum.
+  dan late cost penjualan baglog sudah jalan; jurnal penyesuaian nilai stok
+  dan penilaian persediaan/WIP kumbung belum.
 - Row-Level Security PostgreSQL sebagai lapisan kedua isolasi.
 - Login berbasis email (sekarang `username` diisi email).
 - Verifikasi email wajib atau cukup approval admin.

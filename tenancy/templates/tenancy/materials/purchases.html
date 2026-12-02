@@ -8,7 +8,7 @@
 </div>
 <section class="grid gap-4 sm:grid-cols-2">
   <article class="metric-card motion-safe:animate-metric-enter transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:animate-none motion-reduce:transform-none"><div class="flex items-start justify-between gap-3"><p class="text-xs font-medium text-fg-muted">Draft menunggu penerimaan</p><span class="metric-icon grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary dark:bg-primary-soft/40" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='clock' size='h-4 w-4' %}</span></div><div class="mt-3 text-2xl font-bold">{{ draft_count|angka_ringkas }}</div><p class="mt-1 text-[11px] text-fg-subtle">Belum memengaruhi stok</p></article>
-  <article class="metric-card motion-safe:animate-metric-enter transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:animate-none motion-reduce:transform-none"><div class="flex items-start justify-between gap-3"><p class="text-xs font-medium text-fg-muted">Pembelian diterima</p><span class="metric-icon grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary dark:bg-primary-soft/40" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='check' size='h-4 w-4' %}</span></div><div class="mt-3 text-2xl font-bold">{{ received_count|angka_ringkas }}</div><p class="mt-1 text-[11px] text-fg-subtle">Sudah diposting ke ledger</p></article>
+  <article class="metric-card motion-safe:animate-metric-enter transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:animate-none motion-reduce:transform-none"><div class="flex items-start justify-between gap-3"><p class="text-xs font-medium text-fg-muted">Pembelian diterima</p><span class="metric-icon grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary dark:bg-primary-soft/40" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='check' size='h-4 w-4' %}</span></div><div class="mt-3 text-2xl font-bold">{{ received_count|angka_ringkas }}</div><p class="mt-1 text-[11px] text-fg-subtle">Stok dan nilai persediaan sudah diperbarui</p></article>
 </section>
 <section class="mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
   <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-sm font-semibold">Aksi Pembelian</h2><p class="mt-1 text-xs text-fg-muted">Biaya tambahan dialokasikan menurut subtotal. Pemasok opsional.</p></div>
@@ -17,19 +17,20 @@
 </section>
 <section class="mt-7">
   <div class="mb-3"><h2 class="text-base font-bold">Riwayat pembelian</h2><p class="mt-1 text-xs text-fg-muted">Stok bertambah hanya ketika barang diterima.</p></div>
-  <div class="table-wrap"><table class="data-table"><thead><tr><th>Tanggal pembelian</th><th>Nomor referensi</th><th>Pemasok</th><th>Baris</th><th>Total biaya</th><th>Status</th><th>Tanggal diterima</th><th>Aksi</th></tr></thead><tbody>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Tanggal pembelian</th><th>Nomor referensi</th><th>Pemasok</th><th>Pembayaran</th><th>Baris</th><th>Total biaya</th><th>Status</th><th>Tanggal diterima</th><th>Aksi</th></tr></thead><tbody>
   {% for purchase in purchases %}
   <tr>
     <td>{{ purchase.purchase_date|date:'d M Y' }}</td>
     <td class="font-semibold">{% if purchase.reference %}{{ purchase.reference }}{% else %}Pembelian #{{ purchase.pk }}{% endif %}</td>
     <td>{{ purchase.supplier.customer.name|default:'—' }}</td>
+    <td><span class="rounded-full bg-surface-muted px-2 py-1 text-[10px] font-semibold text-fg-muted">{{ purchase.get_payment_type_display }}</span></td>
     <td><details><summary class="cursor-pointer text-primary">{{ purchase.lines_list|length }} bahan</summary><div class="mt-2 space-y-1 text-xs">{% for line in purchase.lines_list %}<p>{{ line.material.name }}: {{ line.quantity|angka_ringkas }} {{ line.material.unit.code }} × {% if purchase.status == 'received' %}{{ line.effective_unit_cost|rupiah }}{% else %}{{ line.unit_cost|rupiah }}{% endif %}</p>{% endfor %}</div></details></td>
     <td>{{ purchase.total|rupiah }}</td>
     <td>{% if purchase.status == 'received' %}<span class="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700">Diterima</span>{% else %}<span class="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">Draft</span>{% endif %}</td>
     <td>{{ purchase.received_date|date:'d M Y'|default:'—' }}</td>
     <td>{% if can_manage and purchase.status == 'draft' %}<button type="button" class="btn-primary" data-modal-open="receive-modal-{{ purchase.pk }}">Terima barang</button>{% else %}<span class="text-xs text-fg-subtle">—</span>{% endif %}</td>
   </tr>
-  {% empty %}<tr><td colspan="8" class="py-12 text-center text-fg-subtle">Belum ada transaksi pembelian.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="9" class="py-12 text-center text-fg-subtle">Belum ada transaksi pembelian.</td></tr>{% endfor %}
   </tbody></table>{% include 'tenancy/partials/pagination.html' %}</div>
 </section>
 {% if can_manage %}

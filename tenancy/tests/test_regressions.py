@@ -98,7 +98,7 @@ class TenantRegressionTests(TestCase):
         self.assertEqual([line["effective_unit_cost"] for line in allocation], [Decimal("115.00000000"), Decimal("230.00000000")])
         purchase = create_purchase_draft(
             tenant=self.tenant, user=self.owner, purchase_date=timezone.localdate(),
-            supplier=None, extra_cost=Decimal("300"), note="",
+            supplier=None, payment_type="cash", extra_cost=Decimal("300"), note="",
             line_data=[
                 {"material": self.material, "quantity": Decimal("10"), "unit_cost": Decimal("100")},
                 {"material": self.material, "quantity": Decimal("5"), "unit_cost": Decimal("200")},
@@ -123,7 +123,7 @@ class TenantRegressionTests(TestCase):
         with self.assertRaises(ValueError):
             create_purchase_draft(
                 tenant=self.tenant, user=self.owner, purchase_date=timezone.localdate(),
-                supplier=None, extra_cost=Decimal("0"), note="",
+                supplier=None, payment_type="cash", extra_cost=Decimal("0"), note="",
                 line_data=[{"material": self.other_material, "quantity": Decimal("1"), "unit_cost": Decimal("1")}],
             )
 
@@ -142,7 +142,7 @@ class TenantRegressionTests(TestCase):
     def test_purchase_form_validation_keeps_modal_open_and_draft_does_not_change_stock(self):
         self.client.force_login(self.owner)
         invalid = self.client.post("/stock/materials/purchases/new/", {
-            "purchase_date": timezone.localdate().isoformat(),
+            "purchase_date": timezone.localdate().isoformat(), "payment_type": "cash",
             "lines-0-material": str(self.material.pk), "lines-0-quantity": "1.5", "lines-0-unit_cost": "",
         })
         self.assertEqual(invalid.status_code, 200)
@@ -153,7 +153,7 @@ class TenantRegressionTests(TestCase):
         self.assertEqual(self.material.balance.on_hand, Decimal("4"))
 
         response = self.client.post("/stock/materials/purchases/new/", {
-            "purchase_date": "2026-11-20",
+            "purchase_date": "2026-11-20", "payment_type": "cash",
             "extra_cost": "0", "lines-0-material": str(self.material.pk),
             "lines-0-quantity": "1,5", "lines-0-unit_cost": "1.000",
         })
@@ -167,7 +167,7 @@ class TenantRegressionTests(TestCase):
 
     def test_purchase_form_accepts_more_than_five_lines_and_enforces_server_limit(self):
         self.client.force_login(self.owner)
-        data = {"purchase_date": "2026-11-20", "extra_cost": "0"}
+        data = {"purchase_date": "2026-11-20", "payment_type": "cash", "extra_cost": "0"}
         for index in range(6):
             data.update({
                 f"lines-{index}-material": str(self.material.pk),
@@ -182,7 +182,7 @@ class TenantRegressionTests(TestCase):
         self.material.balance.refresh_from_db()
         self.assertEqual(self.material.balance.on_hand, Decimal("4"))
 
-        overflow = {"purchase_date": "2026-11-20", "extra_cost": "0"}
+        overflow = {"purchase_date": "2026-11-20", "payment_type": "cash", "extra_cost": "0"}
         for index in range(21):
             overflow.update({
                 f"lines-{index}-material": str(self.material.pk),
@@ -197,7 +197,7 @@ class TenantRegressionTests(TestCase):
     def test_other_tenant_cannot_receive_purchase_or_change_its_stock(self):
         purchase = create_purchase_draft(
             tenant=self.tenant, user=self.owner, purchase_date=timezone.localdate(),
-            supplier=None, extra_cost=Decimal("0"), note="",
+            supplier=None, payment_type="cash", extra_cost=Decimal("0"), note="",
             line_data=[{"material": self.material, "quantity": Decimal("1"), "unit_cost": Decimal("100")}],
         )
         self.client.force_login(self.other_owner)

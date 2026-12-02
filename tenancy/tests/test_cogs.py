@@ -18,7 +18,7 @@ class BaglogCogsTest(_TenantApplicationTestCase):
     def test_closing_overhead_posts_late_cost_without_overwriting_invoice_snapshot(self):
         from ..models import SterilizationInput
 
-        process_date = timezone.localdate() - timedelta(days=20)
+        process_date = timezone.localdate() - timedelta(days=45)
         month_start = process_date.replace(day=1)
         variety, allocation, rack = self._make_ready_baglog_stock(
             count=100, process_date=process_date,
@@ -91,7 +91,7 @@ class BaglogCogsTest(_TenantApplicationTestCase):
     def test_negative_true_up_is_a_negative_late_cost(self):
         from ..models import SterilizationInput
 
-        process_date = timezone.localdate() - timedelta(days=20)
+        process_date = timezone.localdate() - timedelta(days=45)
         month_start = process_date.replace(day=1)
         previous_month = (month_start - timedelta(days=1)).replace(day=1)
         ProductionOverheadPeriod.objects.create(

@@ -5,7 +5,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from .baglog_cogs import allocation_cost_snapshot
-from .baglog_racks import baglog_sale_readiness
+from .baglog_racks import baglog_readiness
 from ..models import (
     BaglogInvoice, BaglogInvoiceLine, BaglogOrder, BaglogOrderLine,
     BaglogPayment, BaglogRack, BaglogRackStockMovement, BaglogReservation,
@@ -29,23 +29,20 @@ def current_baglog_price(*, tenant, customer, variety, on_date=None):
 
 
 def _stock_rows(*, tenant, variety, on_date):
-    """Lot siap jual di rak Inkubasi sesuai kebijakan siap jual tenant."""
+    """Lot siap jual di rak Kumbung; kesiapan tanggal adalah perkiraan operasional."""
     allocations = InoculationAllocation.objects.filter(
         run__tenant=tenant, variety=variety,
     ).select_related("run", "variety").order_by("run__process_date", "id")
     eligible = {
         allocation.pk: allocation
         for allocation in allocations
-        if baglog_sale_readiness(
-            allocation, sale_ready_days=tenant.baglog_sale_ready_days, today=on_date,
-        )["readiness_status"] == "ready"
+        if baglog_readiness(allocation, today=on_date)["readiness_status"] == "ready"
     }
     if not eligible:
         return []
     movements_query = BaglogRackStockMovement.objects.filter(
         allocation_id__in=eligible, rack__tenant=tenant,
-        rack__is_active=True, rack__location__kind="incubation",
-        rack__location__is_active=True,
+        rack__is_active=True, rack__location__kind="kumbung", rack__location__is_active=True,
     ).select_related("rack", "allocation").order_by("allocation__run__process_date", "id")
     if connection.in_atomic_block:
         movements_query = movements_query.select_for_update()
@@ -58,7 +55,7 @@ def _stock_rows(*, tenant, variety, on_date):
     reservation_movements = BaglogReservationMovement.objects.filter(
         reservation__order_line__order__tenant=tenant,
         reservation__allocation_id__in=eligible,
-        reservation__rack__location__kind="incubation",
+        reservation__rack__location__kind="kumbung",
     ).select_related("reservation")
     if connection.in_atomic_block:
         reservation_movements = reservation_movements.select_for_update()
@@ -139,7 +136,7 @@ def _reserve_available(*, tenant, order, user, on_date):
 
 @transaction.atomic
 def confirm_baglog_order(*, tenant, order_id, user, on_date=None):
-    """Konfirmasi pesanan, reservasi stok Inkubasi yang siap jual, dan biarkan kekurangan menunggu."""
+    """Konfirmasi pesanan, reservasi stok Kumbung yang tersedia, dan biarkan kekurangan menunggu."""
     Tenant.objects.select_for_update().get(pk=tenant.pk)
     order = BaglogOrder.objects.select_for_update().filter(tenant=tenant, pk=order_id).first()
     if order is None or order.status != BaglogOrder.Status.SUBMITTED:
@@ -242,10 +239,6 @@ def fulfill_baglog_order(*, tenant, order_id, user, quantities, invoice_date=Non
             amount = min(reserved, remaining_request)
             if not amount:
                 continue
-            if reservation.rack.location.kind != "incubation":
-                raise ValueError(
-                    "Reservasi lama memakai stok Kumbung. Lepaskan reservasi itu lalu pesan ulang dari Inkubasi."
-                )
             rack_rows = list(BaglogRackStockMovement.objects.select_for_update().filter(
                 allocation=reservation.allocation, rack=reservation.rack,
             ).order_by("id"))

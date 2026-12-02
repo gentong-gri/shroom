@@ -513,13 +513,12 @@ Sumber harga jual masih **[TERBUKA]**:
 
 ### 8.5 Penjualan baglog dan COGS [KEPUTUSAN]
 
-- Yang boleh dijual adalah **baglog di ruang Inkubasi** yang umurnya sudah
-  melewati kebijakan siap jual tenant, dihitung dari tanggal selesai
-  inokulasi. Kebijakan ini terpisah dari masa inkubasi varietas untuk siap
-  buah. Contoh tenant: 7, 10, atau 14 hari.
-- Baglog di Kumbung **bukan** barang jadi yang dijual; Kumbung adalah WIP
-  untuk produksi jamur segar. Transfer Inkubasi → Kumbung adalah perpindahan
-  stok, bukan pengakuan COGS.
+- Yang boleh dijual adalah **baglog di Kumbung**. Transfer baglog baik dari
+  Inkubasi ke Kumbung adalah titik baglog menjadi siap jual; pada saat itu
+  biaya WIP dipindahkan ke `1320 Persediaan Baglog Siap Jual` dan reject
+  diserap ke baglog baik. Transfer bukan pengakuan COGS.
+- COGS diakui saat tagihan penjualan terbit. Mutasi stok keluar dari Kumbung
+  dan snapshot HPP baris tagihan dibuat dalam transaksi yang sama.
 - Saat pemenuhan pesanan, HPP per baglog dibekukan di baris tagihan:
 
 ```text
@@ -536,9 +535,9 @@ COGS baris = HPP per baglog snapshot × jumlah baglog terjual
 late = (HPP target × qty) − (cost_total + late cost sebelumnya)
 ```
 
-  Nilai negatif diperbolehkan saat true-up turun. Stok Inkubasi yang belum
-  terjual dan baglog di Kumbung tetap persediaan/WIP; penilaian stok dan
-  panen jamur segar belum dibuat.
+  Nilai negatif diperbolehkan saat true-up turun. Baglog Kumbung yang belum
+  terjual tetap persediaan `1320`; penilaian stok dan panen jamur segar belum
+  dibuat.
 - Halaman `/production/baglog/sales/` menampilkan pendapatan, HPP, margin
   kotor, late cost periode, serta HPP/late cost/margin per tagihan. Tidak ada
   laporan laba-rugi penuh, retur, diskon, atau void pada v1.
@@ -1032,9 +1031,9 @@ Kekurangan sebelum Fase 7 (sudah diperbaiki):
 - Baris ditandai `final` setelah seluruh Logging sumbernya final. Snapshot
   `cost_total` tidak pernah ditimpa, sehingga laporan historis tetap dapat
   direkonstruksi.
-- Migrasi `tenancy.0048` menambahkan model/kolom. Migrasi `tenancy.0049`
-  melepas reservasi lama yang masih memakai rak Kumbung dan mengisi HPP awal
-  tagihan lama sebagai provisional secara idempoten.
+- Migrasi `tenancy.0049` menambahkan model/kolom; `tenancy.0050` mengisi HPP
+  awal tagihan lama sebagai provisional secara idempoten. Tidak ada reservasi
+  Kumbung yang dilepas karena Kumbung tetap sumber baglog siap jual.
 
 ---
 
@@ -1146,11 +1145,10 @@ Tampilan memakai filter `rupiah`. Tidak ada formatter lokal.
 ### 15.8 Penjualan baglog, COGS, dan margin
 
 - Halaman `/production/baglog/sales/` tetap menjadi pusat harga, pesanan,
-  pemenuhan, tagihan, dan pembayaran. Toolbar menyediakan modal **Atur Siap
-  Jual** (pengguna dengan izin harga) untuk mengubah ambang hari tenant.
-- Metrik fisik memakai stok Inkubasi yang memenuhi ambang tenant; stok Kumbung
-  tidak dihitung siap jual. Baris tagihan menampilkan Total, HPP awal, late
-  cost, margin, dibayar, sisa, dan status pembayaran.
+  pemenuhan, tagihan, dan pembayaran.
+- Metrik fisik dan reservasi memakai stok Kumbung yang sudah siap jual. Baris
+  tagihan menampilkan Total, HPP awal, late cost, margin, dibayar, sisa, dan
+  status pembayaran.
 - Empat metrik keuangan bulan berjalan: Pendapatan, HPP, Margin kotor, dan
   Late cost periode. HPP tagihan mencakup snapshot awal ditambah seluruh
   late cost-nya; Late cost periode hanya penyesuaian yang dibukukan pada
@@ -1366,7 +1364,7 @@ Seluruh model dan view berada di satu aplikasi `tenancy`:
 | Bagian | Status |
 |---|---|
 | Desain aturan bisnis | sebagian berjalan, sebagian target |
-| Perubahan model/migrasi | sebagian; migrasi terakhir `0049` |
+| Perubahan model/migrasi | sebagian; migrasi terakhir `0050` |
 | Perubahan layanan | sebagian (core costing, sterilisasi, inokulasi + overhead mesin, tutup overhead, COGS penjualan) |
 | Perubahan UI | sebagian; halaman penjualan sudah menampilkan HPP/margin; form penyesuaian biaya umum belum |
 | Tes | ada untuk rumus inti; lihat STATUS.md |

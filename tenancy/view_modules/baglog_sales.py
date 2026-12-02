@@ -18,7 +18,6 @@ from ..domain.baglog_sales import (
 from ..forms.baglog_sales import (
     BaglogFulfillmentForm, BaglogOrderForm, BaglogOrderLineFormSet,
     BaglogInvoiceChoiceForm, BaglogPaymentForm, BaglogPriceForm,
-    BaglogSalePolicyForm,
 )
 from ..models import (
     BaglogInvoice, BaglogOrder, BaglogPayment, BaglogReservationMovement,
@@ -47,9 +46,6 @@ def baglog_sales(request):
     order_form = BaglogOrderForm(tenant=tenant, prefix="order", initial={"order_date": timezone.localdate()})
     line_formset = BaglogOrderLineFormSet(prefix="lines", form_kwargs={"tenant": tenant})
     price_form = BaglogPriceForm(tenant=tenant, prefix="price", initial={"effective_from": timezone.localdate()})
-    policy_form = BaglogSalePolicyForm(
-        prefix="policy", initial={"baglog_sale_ready_days": tenant.baglog_sale_ready_days},
-    )
     payment_form = BaglogPaymentForm(prefix="payment", initial={"payment_date": timezone.localdate()})
     invoice_choice_form = BaglogInvoiceChoiceForm(tenant=tenant, prefix="payment")
     modal_open = ""
@@ -88,16 +84,6 @@ def baglog_sales(request):
                 messages.success(request, "Harga baglog berhasil ditambahkan.")
                 return redirect("baglog-sales")
             modal_open = "price"
-        elif action == "save_sale_policy":
-            if not can_set_prices:
-                return HttpResponseForbidden("Peran Anda tidak dapat mengatur kebijakan siap jual.")
-            policy_form = BaglogSalePolicyForm(request.POST, prefix="policy")
-            if policy_form.is_valid():
-                tenant.baglog_sale_ready_days = policy_form.cleaned_data["baglog_sale_ready_days"]
-                tenant.save(update_fields=["baglog_sale_ready_days"])
-                messages.success(request, "Kebijakan siap jual baglog berhasil diperbarui.")
-                return redirect("baglog-sales")
-            modal_open = "policy"
         elif action == "confirm_order":
             if not (request.user.is_superuser or membership and membership.role in {Membership.Role.OWNER, Membership.Role.ADMIN, Membership.Role.MANAGER}):
                 return HttpResponseForbidden("Peran Anda tidak dapat menyetujui pesanan.")
@@ -215,7 +201,7 @@ def baglog_sales(request):
         "metrics": metrics, "monthly_metrics": monthly_metrics,
         "orders": orders, "invoices": invoices, "prices": prices,
         "order_form": order_form, "line_formset": line_formset,
-        "price_form": price_form, "policy_form": policy_form, "payment_form": payment_form,
+        "price_form": price_form, "payment_form": payment_form,
         "invoice_choice_form": invoice_choice_form,
         "fulfillment_forms": {
             order.pk: (failed_fulfillment_form if order.pk == modal_open_fulfillment_id else BaglogFulfillmentForm(order=order))

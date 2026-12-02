@@ -1,6 +1,6 @@
 # Catatan Induk — MP Mushroom / Shroomery
 
-Diperbarui: 2026-12-01. Dokumen acuan untuk aturan, keputusan, domain, dan peta
+Diperbarui: 2026-12-02. Dokumen acuan untuk aturan, keputusan, domain, dan peta
 teknis. Status pengujian dan rencana dekat ada di [STATUS.md](STATUS.md);
 standar UI di [ATURAN-UI-GLOBAL.md](ATURAN-UI-GLOBAL.md) dan
 [KOMPONEN-UI.md](KOMPONEN-UI.md); desain biaya rinci di
@@ -53,9 +53,9 @@ dapat dimatikan per tenant. IoT memakai alert real-time dan jadwal penyiraman
 lokal yang dapat di-override dari cloud. Arsitektur, batas data pribadi, dan
 kriteria pilot ada di [INTEGRASI-PERANGKAT.md](INTEGRASI-PERANGKAT.md).
 
-Ditunda sampai tahap utama selesai: akuntansi umum, analitik ad-hoc, dan
-aplikasi iOS. Absensi/payroll masuk Fase 5 ROADMAP, aplikasi Android native
-Fase 8, dan IoT kumbung Fase 9.
+Akuntansi umum sudah mulai lewat modul **Keuangan**; yang masih ditunda:
+analitik ad-hoc dan aplikasi iOS. Absensi/payroll masuk Fase 5 ROADMAP,
+aplikasi Android native Fase 8, dan IoT kumbung Fase 9.
 
 ## 2. Stack dan struktur
 
@@ -72,19 +72,24 @@ Fase 8, dan IoT kumbung Fase 9.
 config/            settings.py (env, DB, cache), urls.py
 core/              Python murni: angka, inoculation, sterilization,
                    material_costing, machine_costing + tesnya
-tenancy/           satu aplikasi Django berisi seluruh domain
+tenancy/           aplikasi domain produksi dan tenant
   models.py        skema database
   services.py      feature_enabled, invalidasi cache, layanan bersama
   middleware.py    TenantContextMiddleware
   context_processors.py  menu sidebar dari tabel Feature
-  urls.py          seluruh rute web
+  urls.py          seluruh rute web produksi
   view_modules/    access, platform, settings, materials, machines,
                    customers, baglog, baglog_sales, production/{mixing,
                    logging, sterilization, inoculation}
   templates/tenancy/  semua template + partials
   static/tenancy/     app.css, app.js, input.css, vendor/
-  migrations/      49 migrasi, terakhir 0049
+  migrations/      migrasi domain produksi
   management/commands/  seed_catalog, kosongkan_produksi
+finance/           aplikasi keuangan
+  models.py        COA, jurnal, periode, mapping, audit
+  services.py      seed COA, posting, reversal, tutup periode
+  migrations/      migrasi keuangan
+  tests/           tes fondasi dan posting
 db/                SQL kanonik PostgreSQL 16 (RLS) — TIDAK dieksekusi
                    oleh migrasi Django, hanya referensi
 docs/              dokumen proyek
@@ -161,14 +166,28 @@ transaksi, lalu memanggil `core/`.
 
 ### 2026-12-02
 
-- **Sumber baglog siap jual adalah stok Inkubasi**, bukan Kumbung. Kumbung
-  menghasilkan jamur segar; baglog di Kumbung adalah WIP, bukan barang jadi.
-- Ambang siap jual adalah kebijakan tenant, dihitung dari tanggal selesai
-  inokulasi (`Tenant.baglog_sale_ready_days`, default 14 hari, rentang 1–365).
-  Ambang ini terpisah dari masa inkubasi varietas untuk siap buah.
-- HPP penjualan dibekukan saat tagihan terbit. True-up overhead setelahnya
-  dicatat sebagai **late cost bertanda** hanya untuk baglog yang sudah
-  terjual; stok yang belum terjual tetap persediaan/WIP.
+- Keuangan menjadi buku besar pusat dengan **double-entry**: COA, jurnal,
+  buku besar, laba rugi, neraca, serta aset dan penyusutan.
+- Modul lain mengirim event/dokumen sumber ke finance; modul sumber tidak
+  menulis jurnal langsung.
+- Overhead produksi menjadi lapisan alokasi; input biaya sewa, listrik, air,
+  internet, dan upah pindah ke finance.
+- Default arsitektur disetujui: app `finance/` terpisah, full absorption,
+  `cost_center` per baris bill, penyusutan mulai bulan berikutnya, dan PR COGS
+  #7 ditahan sampai fondasi finance selesai.
+- Fondasi operasional ditambahkan ke rancangan: tahun fiskal/tutup tahun,
+  `report_group`, mapping berversi, saldo awal terkunci, piutang/utang dan
+  aging, alokasi pembayaran, kas/bank dan transfer, matriks peran + audit log,
+  constraint/konkurensi, onboarding tenant, serta kunci dokumen sumber.
+- Tahun fiskal disetujui **Januari–Desember**. Cutover dilakukan **sekali**
+  pada akhir bulan yang dipilih, bukan setiap akhir bulan; bulan/tahun cutover
+  per tenant masih terbuka.
+- Posting, reversal, tutup buku, perubahan COA/mapping, dan saldo awal hanya
+  untuk **owner**. Admin/manager boleh membuat draft dan melihat.
+- Penjualan baglog memakai stok Kumbung. HPP per baglog dibekukan pada baris
+  tagihan; tutup overhead mencatat **late cost bertanda** tanpa menimpa snapshot.
+  Ini baru laporan operasional, bukan jurnal pendapatan/COGS-HPP.
+- Rancangan rinci ada di [DESAIN-KEUANGAN.md](DESAIN-KEUANGAN.md).
 
 ## 5. Domain produksi dan prinsip biaya
 
@@ -185,7 +204,7 @@ Bibit: F0 (media PDA) → F1 → F2 → inokulasi baglog
 | Mixing/Logging | Pencampuran bahan + overhead mesin menjadi N baglog. |
 | Sterilisasi | Per kapasitas sterilizer; lot bisa terpecah, run bisa memuat beberapa lot. |
 | Inokulasi | Memasukkan bibit; hasil dibagi per jenis jamur. |
-| Kumbung | Ruang budidaya untuk fase fruiting. Stok Inkubasi berada di ruang Inkubasi terpisah; jangan sebut "kebun". |
+| Kumbung | Ruang budidaya (inkubasi dan fruiting). Jangan sebut "kebun". |
 | HPP | Harga pokok produksi per unit. |
 | Reject / Kontaminasi | Baglog rusak / terserang jamur lain. |
 | Opname | Hitung fisik untuk mencocokkan saldo. |
@@ -237,14 +256,7 @@ Prinsip biaya **[KEPUTUSAN]**:
     terhadap provisional disimpan sebagai true-up per periode dan per
     Logging. HPP final memakai nominal aktual, bukan provisional ditambah
     true-up. Periode `final` mengunci item dan Logging bulan itu; tidak ada
-    reopen pada v1.
-16. Penjualan baglog memakai stok Inkubasi yang memenuhi ambang siap jual
-    tenant. Saat pemenuhan, HPP per baglog dibekukan di baris tagihan dan
-    statusnya provisional atau final menurut finalitas Logging sumber. Saat
-    tutup overhead, selisih HPP tagihan provisional dicatat sebagai
-    `BaglogLateCost` bertanda pada periode tutup; snapshot tagihan tidak
-    ditimpa. Late cost hanya untuk baglog yang sudah terjual. Penilaian
-    persediaan/WIP kumbung belum dibuat.
+    reopen pada v1. Ledger late cost/penyesuaian nilai stok belum ada.
 
 ### Contoh angka emas
 
@@ -291,9 +303,9 @@ menetapkan standar.
   rekonsiliasi tagihan energi bulanan.
 - Overhead umum diinput sebagai draft bulanan. Tutup bulan (owner) membagi
   pool ke qty Logging dan menyimpan snapshot `ProductionOverheadAllocation`;
-  laporan HPP menambahkan porsi overhead lewat Logging sumber. True-up
-  disimpan per periode dan per alokasi; HPP final memakai nominal aktual.
-  Keputusan: tidak ada reopen pada v1, koreksi dilakukan bulan berikutnya.
+  laporan HPP menambahkan porsi overhead lewat Logging sumber. `hpp.true_up`
+  belum diimplementasikan. Keputusan: tidak ada reopen pada v1, koreksi
+  dilakukan bulan berikutnya.
 
 ## 6. Format angka
 
@@ -330,10 +342,12 @@ menetapkan standar.
   di-cache 300 detik per pengguna/tenant. Cache dibersihkan lewat
   `tenancy/services.py`.
 - Katalog fitur & paket diisi `python manage.py seed_catalog`.
+- Aksi keuangan sensitif (posting, pembalik, tutup periode, ubah COA/mapping,
+  dan saldo awal) hanya owner; admin/manager boleh membuat draft dan melihat.
 
 | Paket | Isi |
 |---|---|
-| **Basic** | dashboard, stock-material, settings, production-baglog (mixing, logging, sterilisasi, inokulasi), baglog-stock, sales |
+| **Basic** | dashboard, stock-material, settings, production-baglog (mixing, logging, sterilisasi, inokulasi), baglog-stock, sales, finance |
 | **Pro** | Basic + hr, seed-production, customer |
 | **Premium** | semua fitur aktif |
 
@@ -369,9 +383,22 @@ overhead.
 | Overhead produksi | `/production/overhead/` | owner/admin, fitur `production-overhead` |
 | Tutup bulan overhead | `/production/overhead/close/` | owner, POST, fitur `production-overhead` |
 | Stok/inkubasi/kumbung | `/production/baglog/{stock,incubation,kumbung}/` | sesuai fitur |
-| Penjualan baglog | `/production/baglog/sales/` | sesuai fitur; harga, pesanan, tagihan, kebijakan siap jual |
+| Penjualan baglog | `/production/baglog/sales/` | sesuai fitur |
 | Laporan HPP | `/reports/hpp/`, `/reports/hpp/pdf/`, `/reports/hpp/excel/` | owner/admin/manager, fitur `hpp-report` |
 | API | `/api/` | token |
+| Keuangan | `/finance/` | anggota tenant, fitur `finance` |
+| COA | `/finance/coa/`, `/finance/coa/{id}/edit/` | lihat anggota; ubah owner |
+| Jurnal | `/finance/jurnal/`, `/finance/jurnal/baru/`, `/finance/jurnal/{id}/` | lihat anggota; draft admin/manager; posting/pembalik owner |
+| Saldo awal | `/finance/saldo-awal/` | lihat anggota; siapkan/setujui/posting owner |
+| Laporan | `/finance/laporan/{neraca-saldo,laba-rugi,neraca,buku-besar}/` | anggota tenant |
+
+Modul **Keuangan** sudah punya UI di `/finance/`; fitur `finance` aktif di paket
+Basic, Pro, dan Premium. Penerimaan pembelian bahan sudah membuat jurnal
+tunai/kredit, pemakaian bahan sudah membuat jurnal WIP/persediaan, dan transfer
+baglog ke Kumbung sudah memindahkan WIP ke persediaan siap jual. Penjualan
+baglog sudah menyimpan snapshot HPP per baris tagihan beserta late cost tutup
+overhead, tetapi jurnal pendapatan/COGS-HPP belum dibuat; overhead, upah, dan
+register aset belum terintegrasi.
 
 URL lama yang muncul di dokumen sebelumnya (`/dashboard/`, `/login/`,
 `/multi-tenant/platform-admin/`, `/multi-tenant/subscription/`,
@@ -394,7 +421,7 @@ Superadmin tetap bisa membuka Django Admin lewat menu.
 | M1–M2 alur lot & layar produksi | selesai |
 | M3 bahan/resep/overhead | selesai, divalidasi dogfooding |
 | M4 bibit F0/F1/F2 | backend + UI selesai |
-| M5 panen/penjualan/laporan | sebagian; laporan HPP, input draft overhead, tutup bulan, tarif provisional, snapshot true-up HPP, dan COGS penjualan baglog selesai; panen jamur segar belum |
+| M5 panen/penjualan/laporan | sebagian; laporan HPP, input draft overhead, tutup bulan, tarif provisional, dan snapshot true-up HPP selesai; ledger late cost belum |
 | M5b portal & pesanan | sebagian |
 | M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
 | M5c kepegawaian, absensi, payroll | belum; desain & keputusan tercatat |

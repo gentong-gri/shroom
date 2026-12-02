@@ -7,7 +7,7 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 
 ```bash
 python -m pytest                                # 16 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test      # 173 tes (termasuk 16 tes core), sekitar 26 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 241 tes (termasuk 16 tes core), sekitar 127 detik
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -15,7 +15,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-02
 
-- Suite Django penuh: **173 tes, semua lulus** (sekitar 26 detik dengan hasher cepat pada mesin ini; termasuk 16 tes core, 5 di antaranya mesin).
+- Suite Django penuh: **241 tes, semua lulus** (sekitar 127 detik dengan hasher cepat pada mesin ini; termasuk 16 tes core, 5 di antaranya mesin).
 - Suite core via pytest: **16 tes, semua lulus**.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.
@@ -34,11 +34,12 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 | M1–M2 alur lot & layar produksi | selesai |
 | M3 bahan/resep/overhead | selesai, divalidasi dogfooding |
 | M4 bibit F0/F1/F2 | backend + UI selesai |
-| M5 panen/penjualan/laporan | sebagian; laporan HPP per lot (HTML/PDF/Excel), input draft overhead, tutup bulan, tarif provisional, true-up HPP, COGS penjualan baglog, dan late cost penjualan selesai; panen jamur segar belum |
+| M5 panen/penjualan/laporan | sebagian; laporan HPP per lot (HTML/PDF/Excel), input draft overhead, tutup bulan, tarif provisional, snapshot true-up HPP, snapshot HPP penjualan baglog, dan late cost selesai; panen jamur segar belum |
 | M5b portal & pesanan | sebagian |
 | M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
 | M7 aplikasi Android native & QR | belum; API baru sebagian |
 | M5c kepegawaian, absensi, payroll | belum; desain & keputusan tercatat |
+| M5d fondasi keuangan | COA/jurnal/periode/mapping/audit, saldo awal terkunci, laporan inti, dan UI `/finance/` selesai; integrasi pembelian bahan (tunai/kredit), pemakaian bahan ke WIP, dan transfer baglog ke persediaan siap jual selesai; HPP penjualan dan late cost sudah dihitung, tetapi jurnal pendapatan/COGS, overhead, upah, dan aset belum |
 | M8 IoT kumbung | belum; desain tercatat |
 | M9–M10 PostgreSQL, pilot | belum |
 
@@ -74,8 +75,10 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Langkah terdekat
 
-1. Fase 1 sisa: push, buka PR, aktifkan branch protection + CI wajib.
-2. Fase 3: selesaikan pembayaran pembelian dan penilaian persediaan/WIP kumbung; late cost penjualan baglog sudah ada.
+1. Keuangan lanjutan: jurnal pendapatan/COGS penjualan baglog, lalu dokumen
+   sumber overhead dan upah, register aset, dan penyusutan.
+2. Fase 3: selesaikan pembayaran pembelian dan penilaian persediaan/WIP. HPP
+   penjualan baglog dan late cost sudah dihitung di halaman penjualan.
 3. Fase 4: PostgreSQL, backup, dan monitoring.
 4. Fase 5: kepegawaian, absensi BYOD, dan payroll; uji protokol mesin lebih
    awal agar lead time tidak menahan fase ini.
@@ -83,15 +86,65 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Riwayat singkat
 
-- 2026-12-02: **COGS penjualan baglog + late cost**. Penjualan hanya memakai
-  stok Inkubasi yang sudah melewati kebijakan siap jual tenant (default 14
-  hari; dapat diubah 1–365 hari). Kumbung tetap WIP jamur segar dan tidak
-  dijual sebagai baglog. Tagihan menyimpan snapshot HPP per baris; tutup
-  overhead menghitung selisih terhadap late cost bertanda tanpa menimpa
-  snapshot. Halaman penjualan menampilkan pendapatan, HPP, margin, late cost
-  periode, serta kolom HPP awal/late cost/margin per tagihan. Migrasi 0048
-  menambah skema; migrasi 0049 melepas reservasi lama di kumbung dan mengisi
-  HPP awal tagihan lama secara idempoten. 4 tes baru, total 173 tes Django.
+- 2026-12-02: **COGS penjualan baglog + late cost**. Sumber baglog siap jual
+  tetap **Kumbung**; transfer Inkubasi → Kumbung memindahkan WIP ke `1320`,
+  lalu penjualan mengambil stok Kumbung. Baris tagihan menyimpan snapshot HPP
+  per baglog dan status provisional/final. Tutup overhead mencatat selisih
+  sebagai `BaglogLateCost` bertanda tanpa menimpa snapshot. Halaman penjualan
+  menampilkan pendapatan, HPP, margin, late cost periode, serta kolom HPP
+  awal/late cost/margin per tagihan. Migrasi `tenancy/0049` menambah skema dan
+  `tenancy/0050` mengisi HPP tagihan lama secara idempoten; 2 tes baru, total
+  241 tes Django.
+
+- 2026-12-02: **Integrasi transfer baglog ke Kumbung**. Mutasi baglog baik +
+reject dari inkubasi ke Kumbung memindahkan biaya WIP ke `1320 Persediaan
+Baglog Siap Jual` / `1310 WIP Baglog`, dengan `source_key`
+`baglog_transfer:{id}`. Nilai reject ikut ke baglog baik, transfer terakhir
+membersihkan sisa WIP, dan draft pemakaian/transfer sebelumnya memblokir
+transfer agar urutan biaya benar. Migrasi `finance/0004`; 7 tes baru, total 239
+tes Django.
+
+- 2026-12-02: **Integrasi pemakaian bahan ke WIP**. Setiap mutasi stok
+pemakaian membuat jurnal `1310 WIP Baglog` / `1300 Persediaan Bahan` memakai
+biaya rata-rata yang dibekukan saat mutasi, dengan `source_key`
+`material_usage:{id}`. Owner langsung posting, admin/manager menghasilkan draft,
+`adjustment_out` tidak dijurnal, dan kegagalan jurnal membatalkan mutasi.
+`kosongkan_produksi` menghapus jurnal draft milik mutasi yang dihapus dan
+berhenti bila ada jurnal posted. Migrasi `finance/0003`; 8 tes baru, total 232
+tes Django.
+
+- 2026-12-02: **Integrasi pembelian bahan tunai/kredit**. Migrasi
+`tenancy/0048` menambahkan `MaterialPurchase.payment_type`. Penerimaan bahan
+membuat jurnal persediaan dan kas/utang secara atomik dengan `source_key`
+idempoten; owner langsung posting, admin/manager menghasilkan draft. Tenant
+yang belum menyiapkan keuangan tetap bisa menerima stok tanpa jurnal. Tes baru
+9; total 224 tes Django.
+
+- 2026-12-02: **Fondasi ledger keuangan**. App `finance/` berisi COA 38 akun,
+  mapping akun, tahun fiskal dan 12 periode, nomor dokumen, jurnal
+  double-entry, pembalik, kunci periode, audit append-only, dan seed
+  idempoten. Posting/pembalik/tutup periode hanya owner; draft boleh
+  admin/manager. Migrasi `finance/0001_initial`; 19 tes baru, total 188 tes
+  Django. Saat itu belum ada UI, saldo awal, laporan, dan integrasi dokumen
+  sumber.
+
+- 2026-12-02: **Saldo awal, laporan, dan UI keuangan**. Migrasi
+  `finance/0002` menambahkan `OpeningBalanceBatch`/`OpeningBalanceLine` dengan
+  validasi akun neraca, keseimbangan, referensi pendukung, persetujuan owner,
+  dan penguncian otomatis setelah posting. Laporan buku besar, neraca saldo,
+  laba rugi, dan neraca memakai jurnal posted. UI `/finance/` mencakup
+  dashboard, COA, jurnal, saldo awal, dan laporan; aksi sensitif hanya owner.
+  27 tes baru, total 215 tes Django dan 16 tes core. Integrasi dokumen sumber,
+  register aset, dan penyusutan belum.
+
+- 2026-12-02: **Rancangan modul keuangan double-entry** di
+  [DESAIN-KEUANGAN.md](DESAIN-KEUANGAN.md): COA, jurnal, buku besar, laporan,
+  aset, dan integrasi modul sumber. Default arsitektur sudah disetujui; revisi
+  menambahkan tahun fiskal, saldo awal terkunci, piutang/utang + aging, alokasi
+  pembayaran, kas/bank, audit log, constraint, onboarding, dan kunci dokumen
+  sumber. Tahun fiskal Januari–Desember; cutover sekali di akhir bulan; aksi
+  sensitif hanya owner. Saat rancangan dibuat belum ada kode; 169 tes
+  Django. Bulan/tahun cutover per tenant masih terbuka.
 
 - 2026-12-01: **Tarif provisional dan true-up HPP**. Sebelum tutup bulan,
   HPP memakai tarif final terakhir sebelum bulan (bulan pertama 0). Saat
