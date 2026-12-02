@@ -13,8 +13,9 @@ from rest_framework.test import APIClient
 from ..models import (
     Feature, Material, MaterialBalance, MaterialMovement, MaterialPhase,
     MaterialUse, Membership, Plan, Subscription, Tenant, TenantFeatureAddon,
-    UnitOfMeasure,
+    TenantPurgeLog, UnitOfMeasure,
 )
+from finance.models import Account
 from core.angka import parse_angka
 
 from ..forms.angka import AngkaDecimalField, AngkaInput
@@ -517,6 +518,73 @@ class TenantRegressionTests(TestCase):
         response = self.client.get("/workspace/")
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Belum berlangganan")
+    def test_purge_requires_archive_and_exact_name(self):
+        self.client.force_login(self.platform)
+        active = Tenant.objects.create(name="Tenant Aktif Hapus", slug="tenant-aktif-hapus", status=Tenant.Status.ACTIVE)
+        blocked = self.client.post(f"/platform/tenants/{active.pk}/purge/", {"confirm_name": active.name}, follow=True)
+        self.assertContains(blocked, "Arsipkan tenant terlebih dahulu")
+        self.assertTrue(Tenant.objects.filter(pk=active.pk).exists())
+
+        active.status = Tenant.Status.ARCHIVED
+        active.save(update_fields=["status"])
+        wrong = self.client.post(f"/platform/tenants/{active.pk}/purge/", {"confirm_name": "salah"})
+        self.assertEqual(wrong.status_code, 200)
+        self.assertContains(wrong, 'data-open-on-load="true"')
+        self.assertContains(wrong, "Nama tenant tidak cocok")
+        self.assertTrue(Tenant.objects.filter(pk=active.pk).exists())
+        self.assertFalse(TenantPurgeLog.objects.filter(tenant_id=active.pk).exists())
+
+    def test_purge_deletes_tenant_data_and_keeps_minimal_audit_log(self):
+        self.client.force_login(self.platform)
+        archived = Tenant.objects.create(name="Tenant Dibuang", slug="tenant-dibuang", status=Tenant.Status.ARCHIVED)
+        Membership.objects.create(user=self.other_owner, tenant=archived, role=Membership.Role.OWNER)
+        unit = UnitOfMeasure.objects.create(tenant=archived, code="Kg", name="Kilogram")
+        material = Material.objects.create(tenant=archived, name="Bahan dibuang", unit=unit)
+        MaterialBalance.objects.create(material=material, on_hand=Decimal("3"), average_unit_cost=Decimal("1000"), inventory_value=Decimal("3000"))
+        parent_account = Account.objects.create(
+            tenant=archived, code="1000", name="Kas", account_type=Account.Type.ASSET,
+            normal_balance=Account.NormalBalance.DEBIT, report_group=Account.ReportGroup.CURRENT_ASSET,
+        )
+        child_account = Account.objects.create(
+            tenant=archived, code="1001", name="Kas kecil", account_type=Account.Type.ASSET,
+            normal_balance=Account.NormalBalance.DEBIT, report_group=Account.ReportGroup.CURRENT_ASSET,
+            parent=parent_account,
+        )
+        page = self.client.get(f"/platform/tenants/?status=archived")
+        self.assertContains(page, f"tenant-purge-modal-{archived.pk}")
+        self.assertContains(page, f"/platform/tenants/{archived.pk}/export/")
+        exported = self.client.get(f"/platform/tenants/{archived.pk}/export/")
+        self.assertEqual(exported.status_code, 200)
+        self.assertIn("attachment", exported["Content-Disposition"])
+        self.assertEqual(exported.json()["tenant"]["slug"], "tenant-dibuang")
+        self.assertGreaterEqual(exported.json()["counts"]["tenancy.material"], 1)
+        self.assertGreaterEqual(len(exported.json()["objects"]), 4)
+
+        response = self.client.post(f"/platform/tenants/{archived.pk}/purge/", {"confirm_name": archived.name}, follow=True)
+        self.assertContains(response, "dihapus permanen")
+        self.assertFalse(Tenant.objects.filter(pk=archived.pk).exists())
+        self.assertFalse(Material.objects.filter(pk=material.pk).exists())
+        self.assertFalse(UnitOfMeasure.objects.filter(pk=unit.pk).exists())
+        self.assertFalse(Membership.objects.filter(tenant_id=archived.pk).exists())
+        self.assertFalse(Account.objects.filter(pk__in=[parent_account.pk, child_account.pk]).exists())
+        log = TenantPurgeLog.objects.get(tenant_id=archived.pk)
+        self.assertEqual(log.tenant_name, "Tenant Dibuang")
+        self.assertEqual(log.purged_by, self.platform)
+        self.assertEqual(log.summary["tenancy.material"], 1)
+        self.assertTrue(Tenant.objects.filter(pk=self.tenant.pk).exists())
+
+    def test_purge_view_requires_superuser_and_post(self):
+        archived = Tenant.objects.create(name="Tenant Rahasia", slug="tenant-rahasia", status=Tenant.Status.ARCHIVED)
+        staff = get_user_model().objects.create_user("purge-staff", password="SecurePass123!", is_staff=True)
+        self.client.force_login(staff)
+        blocked = self.client.post(f"/platform/tenants/{archived.pk}/purge/", {"confirm_name": archived.name})
+        self.assertEqual(blocked.status_code, 403)
+        self.assertTrue(Tenant.objects.filter(pk=archived.pk).exists())
+        self.client.force_login(self.platform)
+        response = self.client.get(f"/platform/tenants/{archived.pk}/purge/")
+        self.assertEqual(response.status_code, 405)
+        self.assertTrue(Tenant.objects.filter(pk=archived.pk).exists())
+
 
 class TenantApiRegressionTests(TestCase):
     def setUp(self):
