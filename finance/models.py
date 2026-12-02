@@ -231,6 +231,7 @@ class JournalEntry(models.Model):
         OPENING = "opening", "Saldo awal"
         SALES = "sales", "Penjualan"
         PURCHASE = "purchase", "Pembelian"
+        MATERIAL_USAGE = "material_usage", "Pemakaian bahan"
         EXPENSE = "expense", "Beban"
         PAYROLL = "payroll", "Upah"
         DEPRECIATION = "depreciation", "Penyusutan"

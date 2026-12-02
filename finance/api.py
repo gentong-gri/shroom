@@ -29,6 +29,15 @@ def _error_text(error):
     return "; ".join(messages) if messages else str(error)
 
 
+def _ledger_ready(tenant):
+    from tenancy.services import feature_enabled
+
+    return (
+        feature_enabled(tenant, "finance")
+        and FinanceSetting.objects.filter(tenant=tenant).exists()
+    )
+
+
 def post_material_receipt(
     *,
     tenant,
@@ -47,11 +56,7 @@ def post_material_receipt(
     menyiapkan COA. Jurnal hanya dibuat bila buku besar sudah siap, sehingga
     penerimaan stok tetap berjalan untuk tenant yang belum memakai keuangan.
     """
-    from tenancy.services import feature_enabled
-
-    if not feature_enabled(tenant, "finance"):
-        return None
-    if not FinanceSetting.objects.filter(tenant=tenant).exists():
+    if not _ledger_ready(tenant):
         return None
 
     payment_type = str(payment_type or "")
@@ -92,3 +97,50 @@ def post_material_receipt(
         )
     except ValidationError as error:
         raise ValueError(f"Jurnal pembelian gagal dibuat: {_error_text(error)}") from error
+
+
+def post_material_consumption(
+    *,
+    tenant,
+    movement_id,
+    date_value,
+    total,
+    note="",
+    user=None,
+):
+    """Catat pemakaian bahan ke WIP baglog dan kurangi persediaan.
+
+    Nilai berasal dari biaya rata-rata yang sudah dibekukan pada
+    ``MaterialMovement.unit_cost``. Bila keuangan belum siap, mutasi stok tetap
+    berjalan tanpa jurnal.
+    """
+    if not _ledger_ready(tenant):
+        return None
+
+    amount = _money(total)
+    if amount <= 0:
+        return None
+
+    try:
+        wip = mapping_account(tenant, "WIP_BAGLOG", date_value)
+        inventory = mapping_account(tenant, "RAW_MATERIAL_INVENTORY", date_value)
+        status = JournalEntry.Status.POSTED if _is_owner(tenant, user) else JournalEntry.Status.DRAFT
+        description = note or f"Pemakaian bahan #{movement_id}"
+        return create_journal(
+            tenant=tenant,
+            date_value=date_value,
+            description=description,
+            lines=[
+                {"account": wip, "debit": amount, "memo": "WIP baglog"},
+                {"account": inventory, "credit": amount, "memo": "Persediaan bahan"},
+            ],
+            entry_type=JournalEntry.EntryType.MATERIAL_USAGE,
+            source_module="tenancy",
+            source_type="material_consumption",
+            source_id=str(movement_id),
+            source_key=f"material_usage:{movement_id}",
+            user=user,
+            status=status,
+        )
+    except ValidationError as error:
+        raise ValueError(f"Jurnal pemakaian bahan gagal dibuat: {_error_text(error)}") from error

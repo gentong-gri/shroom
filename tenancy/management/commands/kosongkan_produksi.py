@@ -69,6 +69,27 @@ def _hitung_data(tenants):
     }
 
 
+def _hapus_jurnal_pemakaian(tenants, movements):
+    """Hapus jurnal pemakaian yang berasal dari mutasi yang akan dihapus."""
+    from finance.models import JournalEntry
+
+    entries = JournalEntry.objects.filter(
+        source_type="material_consumption",
+        source_id__in=[str(pk) for pk in movements.values_list("pk", flat=True)],
+    )
+    if tenants is not None:
+        entries = entries.filter(tenant__in=tenants)
+    blocked = sorted(
+        entries.exclude(status=JournalEntry.Status.DRAFT).values_list("number", flat=True)
+    )
+    if blocked:
+        raise CommandError(
+            "Jurnal pemakaian bahan berikut sudah diposting atau dibalik di keuangan: "
+            f"{', '.join(blocked)}. Selesaikan koreksinya dulu, lalu jalankan ulang perintah ini."
+        )
+    entries.filter(status=JournalEntry.Status.DRAFT).delete()
+
+
 def _pulihkan_saldo_bahan(tenants, material_ids):
     """Bangun ulang saldo bahan yang terkena pemakaian produksi.
 
@@ -225,6 +246,7 @@ class Command(BaseCommand):
             material_ids = list(
                 _catatan_pemakaian(tenants).values_list("material_id", flat=True).distinct()
             )
+            _hapus_jurnal_pemakaian(tenants, _catatan_pemakaian(tenants))
             _catatan_pemakaian(tenants).delete()
             _pulihkan_saldo_bahan(tenants, material_ids)
 

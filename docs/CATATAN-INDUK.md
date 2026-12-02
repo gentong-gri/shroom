@@ -391,8 +391,8 @@ overhead.
 
 Modul **Keuangan** sudah punya UI di `/finance/`; fitur `finance` aktif di paket
 Basic, Pro, dan Premium. Penerimaan pembelian bahan sudah membuat jurnal
-tunai/kredit secara otomatis; pemakaian bahan, penjualan, overhead, upah, dan
-register aset belum terintegrasi.
+tunai/kredit, dan pemakaian bahan sudah membuat jurnal WIP/persediaan secara
+otomatis; penjualan, overhead, upah, dan register aset belum terintegrasi.
 
 URL lama yang muncul di dokumen sebelumnya (`/dashboard/`, `/login/`,
 `/multi-tenant/platform-admin/`, `/multi-tenant/subscription/`,
