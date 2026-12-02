@@ -250,8 +250,9 @@ Prinsip biaya **[KEPUTUSAN]**:
     menurut baglog baik.
 16. Satuan awal tenant mengikuti `DEFAULT_UNITS` di
     `tenancy/view_modules/common.py`: `Kg`, `liter`, `pcs`, `Pack`, `Karung`,
-    `Paket`, `Botol`, dan `Tabung`. Daftar ini sengaja sama dengan data
-    produksi lama; gram, mililiter, dan baglog tidak didaftarkan otomatis
+    `Paket`, `Botol`, `Tabung`, dan `Roll`. Daftar ini mengikuti data
+    produksi lama ditambah `Roll` (plastik baglog dan tali yang dijual per
+    gulungan); gram, mililiter, dan baglog tidak didaftarkan otomatis
     karena bukan satuan beli yang dipakai pembudidaya pada data acuan.
 
 15. Overhead produksi diinput sebagai item draft per bulan. Kategori yang
@@ -421,6 +422,34 @@ mengelola jenis jamur.
 
 Superadmin yang login tanpa tenant diarahkan ke `/platform/tenants/`.
 Superadmin tetap bisa membuka Django Admin lewat menu.
+
+### Tinjau tenant, pemblokiran akses, dan penghapusan
+
+- Status tenant adalah satu-satunya penanda akses: `TenantContextMiddleware`
+  hanya memasang tenant berstatus `active`, jadi `suspended`, `rejected`, dan
+  `archived` langsung memutus akses anggota. `pending` tetap bisa login untuk
+  melihat status registrasi.
+- Tombol **Tinjau** mengirim `TenantReviewForm` (status, paket, catatan) ke
+  `tenant_review`. Status `Arsipkan` juga dilayani form ini; sebelumnya hanya
+  ada di template sehingga POST arsip selalu ditolak dengan toast
+  “Keputusan tidak valid” karena pilihan status arsip tidak ada di form.
+- Paket wajib hanya saat status `active`. Status lain tidak mengubah
+  langganan. Saat tenant diaktifkan kembali, langganan yang ada dipakai; jika
+  tidak ada langganan berstatus uji coba/aktif (misalnya sudah dibatalkan),
+  dibuat langganan `trialing` baru dengan paket terpilih agar dashboard dan
+  `feature_enabled()` kembali berjalan.
+- Form tidak valid membuka kembali modal tenant yang sama dengan
+  `data-open-on-load` dan tooltip error per field, bukan toast generik.
+- Dashboard membaca `tenant.current_subscription` hanya di dalam blok
+  `{% if %}`, sehingga tenant aktif tanpa langganan menampilkan
+  “Belum berlangganan” alih-alih `VariableDoesNotExist`.
+- Penghapusan permanen tenant belum diadopsi: seluruh tabel tenant memakai
+  `on_delete=CASCADE` atau `PROTECT`, sehingga `Tenant.delete()` akan
+  menghapus seluruh data produksi dan keuangan tanpa jejak. Keputusan
+  pemilik masih “tenant tidak dihapus permanen; status ditangguhkan/ditolak,
+  data dipertahankan”. Jika nanti dibutuhkan, rancang purge dua langkah:
+  arsip → konfirmasi nama tenant + unduh ekspor → hapus di luar jam kerja
+  dengan catatan audit minimal di luar tabel tenant.
 
 ## 10. Status singkat
 

@@ -18,6 +18,7 @@ DEFAULT_UNITS = (
     ("Paket", "Paket"),
     ("Botol", "Botol"),
     ("Tabung", "Tabung"),
+    ("Roll", "Roll"),
 )
 
 def metrics(tenant):

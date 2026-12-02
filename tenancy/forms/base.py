@@ -102,7 +102,7 @@ class RegistrationForm(UserCreationForm):
 
 
 class TenantReviewForm(forms.Form):
-    status = forms.ChoiceField(choices=[(Tenant.Status.ACTIVE, "Setujui dan aktifkan"), (Tenant.Status.SUSPENDED, "Tangguhkan"), (Tenant.Status.REJECTED, "Tolak registrasi")], label="Keputusan")
+    status = forms.ChoiceField(choices=[(Tenant.Status.ACTIVE, "Setujui dan aktifkan"), (Tenant.Status.SUSPENDED, "Tangguhkan"), (Tenant.Status.REJECTED, "Tolak registrasi"), (Tenant.Status.ARCHIVED, "Arsipkan")], label="Keputusan")
     plan = forms.ModelChoiceField(queryset=Plan.objects.none(), required=False, label="Paket langganan")
     review_note = forms.CharField(widget=forms.Textarea(attrs={"rows": 2}), required=False, label="Catatan untuk registrant")
 

@@ -383,6 +383,9 @@ class TenantRegressionTests(TestCase):
         response = self.client.get("/platform/tenants/")
         self.assertContains(response, f'id="tenant-review-modal-{pending.pk}"')
         self.assertContains(response, f'data-modal-open="tenant-review-modal-{pending.pk}"')
+        self.assertContains(response, "Arsipkan")
+        self.assertContains(response, "mp-form-dialog__scroll-body")
+        self.assertContains(response, "data-modal-footer")
         self.assertNotContains(response, f'id="subscription-modal-{pending.pk}"')
 
     def test_registration_creates_pending_tenant_owner_and_tenant_basics(self):
@@ -403,6 +406,7 @@ class TenantRegressionTests(TestCase):
         )
         self.assertIn("Kg", tenant.units.values_list("code", flat=True))
         self.assertIn("Botol", tenant.units.values_list("code", flat=True))
+        self.assertIn("Roll", tenant.units.values_list("code", flat=True))
         self.assertFalse(tenant.units.filter(code__in=["g", "ml", "baglog"]).exists())
         self.assertTrue(tenant.material_uses.exists())
         self.assertTrue(tenant.material_phases.exists())
@@ -444,7 +448,9 @@ class TenantRegressionTests(TestCase):
         response = self.client.post(f"/platform/tenants/{pending.pk}/review/", {
             "status": Tenant.Status.ACTIVE, "plan": self.basic.pk, "review_note": "",
         })
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Email pemilik belum diverifikasi")
+        self.assertContains(response, 'data-open-on-load="true"')
         pending.refresh_from_db()
         self.assertEqual(pending.status, Tenant.Status.PENDING)
         self.assertFalse(pending.subscriptions.exists())
@@ -463,6 +469,54 @@ class TenantRegressionTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("token", response.json())
 
+
+    def test_tenant_can_be_archived_without_false_validation_error(self):
+        self.client.force_login(self.platform)
+        tenant = Tenant.objects.create(name="Tenant Arsip", slug="tenant-arsip", status=Tenant.Status.ACTIVE)
+        Subscription.objects.create(tenant=tenant, plan=self.basic, status=Subscription.Status.ACTIVE)
+        response = self.client.post(
+            f"/platform/tenants/{tenant.pk}/review/",
+            {"status": Tenant.Status.ARCHIVED, "plan": self.basic.pk, "review_note": "Berhenti berlangganan"},
+            follow=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        tenant.refresh_from_db()
+        self.assertEqual(tenant.status, Tenant.Status.ARCHIVED)
+        self.assertContains(response, "diperbarui: Arsip")
+        self.assertNotContains(response, "Keputusan tidak valid")
+
+    def test_review_rejects_active_without_plan_and_reopens_modal(self):
+        self.client.force_login(self.platform)
+        pending = Tenant.objects.create(name="Pending Tanpa Paket", slug="pending-tanpa-paket", status=Tenant.Status.PENDING)
+        response = self.client.post(f"/platform/tenants/{pending.pk}/review/", {
+            "status": Tenant.Status.ACTIVE, "review_note": "",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-open-on-load="true"')
+        self.assertContains(response, "Pilih paket saat menyetujui tenant.")
+        pending.refresh_from_db()
+        self.assertEqual(pending.status, Tenant.Status.PENDING)
+
+    def test_reactivating_archived_tenant_repairs_stale_subscription(self):
+        self.client.force_login(self.platform)
+        archived = Tenant.objects.create(name="Arsip Lama", slug="arsip-lama", status=Tenant.Status.ARCHIVED)
+        Subscription.objects.create(tenant=archived, plan=self.basic, status=Subscription.Status.CANCELLED)
+        response = self.client.post(f"/platform/tenants/{archived.pk}/review/", {
+            "status": Tenant.Status.ACTIVE, "plan": self.pro.pk, "review_note": "Aktif kembali",
+        })
+        self.assertEqual(response.status_code, 302)
+        archived.refresh_from_db()
+        self.assertEqual(archived.status, Tenant.Status.ACTIVE)
+        self.assertIsNotNone(archived.current_subscription)
+        self.assertEqual(archived.current_subscription.plan, self.pro)
+        self.assertEqual(archived.current_subscription.status, Subscription.Status.TRIALING)
+
+    def test_dashboard_stays_up_when_active_tenant_has_no_subscription(self):
+        Subscription.objects.filter(tenant=self.tenant).delete()
+        self.client.force_login(self.owner)
+        response = self.client.get("/workspace/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Belum berlangganan")
 
 class TenantApiRegressionTests(TestCase):
     def setUp(self):
