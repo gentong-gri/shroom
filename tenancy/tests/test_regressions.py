@@ -297,6 +297,16 @@ class TenantRegressionTests(TestCase):
         self.client.force_login(self.platform)
         self.assertEqual(self.client.get("/platform/tenants/").status_code, 200)
 
+    def test_platform_admin_can_open_review_modal_for_pending_tenant(self):
+        pending = Tenant.objects.create(
+            name="Menunggu Tinjauan", slug="menunggu-tinjauan", status=Tenant.Status.PENDING,
+        )
+        self.client.force_login(self.platform)
+        response = self.client.get("/platform/tenants/")
+        self.assertContains(response, f'id="tenant-review-modal-{pending.pk}"')
+        self.assertContains(response, f'data-modal-open="tenant-review-modal-{pending.pk}"')
+        self.assertNotContains(response, f'id="subscription-modal-{pending.pk}"')
+
     def test_registration_creates_pending_tenant_owner_and_tenant_basics(self):
         response = self.client.post("/register/", {
             "tenant_name": "Kebun Baru Regresi", "tenant_slug": "kebun-baru-regresi",
@@ -321,6 +331,8 @@ class TenantRegressionTests(TestCase):
             "password1": "SecurePass123!", "password2": "SecurePass123!",
         })
         self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'class="field-error-tooltip" role="alert"')
+        self.assertNotContains(response, 'class="errorlist"')
         self.assertFalse(Tenant.objects.filter(name="Nama lain").exists())
 
     def test_staff_approval_assigns_plan_and_activates_tenant(self):

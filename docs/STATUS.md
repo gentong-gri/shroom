@@ -8,7 +8,7 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 ```bash
 docker compose up -d db # PostgreSQL lokal, tunggu healthy
 python -m pytest                                # 16 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test # 260 tes di PostgreSQL
+DJANGO_FAST_HASHER=1 python manage.py test # 261 tes di PostgreSQL
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -16,8 +16,9 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-02
 
-- Suite Django penuh di PostgreSQL 18 (CI): **260 tes, semua lulus** (sekitar 93 detik; termasuk 16 tes core, 5 di antaranya mesin). Jalur cadangan SQLite juga lulus 260 tes secara lokal.
+- Suite Django penuh di PostgreSQL 18 (CI): **261 tes, semua lulus** (sekitar 93 detik; termasuk 16 tes core, 5 di antaranya mesin). Jalur cadangan SQLite juga lulus 261 tes secara lokal.
 - Suite core via pytest: **16 tes, semua lulus**.
+- Regresi UI: modal tinjauan kini tersedia untuk tenant berstatus pending, dan error validasi registrasi tampil sebagai tooltip dekat field; 1 tes baru.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.
 - Git: repo diinisialisasi 2026-12-01, commit baseline `09b8a41`.
