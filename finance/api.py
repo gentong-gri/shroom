@@ -108,6 +108,59 @@ def post_material_receipt(
         raise ValueError(f"Jurnal pembelian gagal dibuat: {_error_text(error)}") from error
 
 
+def post_purchase_payment(
+    *,
+    tenant,
+    payment_id,
+    purchase_id,
+    reference,
+    date_value,
+    amount,
+    supplier_id="",
+    supplier_name="",
+    user=None,
+):
+    """Catat pelunasan utang pembelian bahan dari kas.
+
+    Utang usaha diakui saat barang diterima, sehingga pembayaran hanya
+    memindahkan ``2100 Utang Usaha`` ke ``1100 Kas``. Mengembalikan ``None``
+    bila buku besar belum siap agar penerimaan stok tetap berjalan untuk tenant
+    yang belum memakai keuangan.
+    """
+    if not _ledger_ready(tenant):
+        return None
+
+    amount = _money(amount)
+    if amount <= 0:
+        return None
+
+    try:
+        payable = mapping_account(tenant, "AP", date_value)
+        cash = mapping_account(tenant, "CASH", date_value)
+        status = JournalEntry.Status.POSTED if _is_owner(tenant, user) else JournalEntry.Status.DRAFT
+        return create_journal(
+            tenant=tenant,
+            date_value=date_value,
+            description=f"Pembayaran pembelian {reference or '#' + str(purchase_id)}",
+            lines=[
+                {"account": payable, "debit": amount, "memo": "Pelunasan utang usaha"},
+                {"account": cash, "credit": amount, "memo": "Pembayaran pembelian"},
+            ],
+            entry_type=JournalEntry.EntryType.PURCHASE_PAYMENT,
+            source_module="tenancy",
+            source_type="material_purchase_payment",
+            source_id=str(payment_id),
+            source_key=f"purchase_payment:{payment_id}",
+            party_type="supplier" if supplier_id else "",
+            party_id=str(supplier_id or ""),
+            party_name=supplier_name or "",
+            user=user,
+            status=status,
+        )
+    except ValidationError as error:
+        raise ValueError(f"Jurnal pembayaran pembelian gagal dibuat: {_error_text(error)}") from error
+
+
 def post_material_consumption(
     *,
     tenant,

@@ -9,12 +9,18 @@ from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 from ..forms import MaterialForm, StockMovementForm
-from ..forms.purchase import MAX_PURCHASE_LINES, MaterialPurchaseForm, MaterialPurchaseLineForm
+from ..forms.purchase import (
+    MAX_PURCHASE_LINES, MaterialPurchaseForm, MaterialPurchaseLineForm,
+    MaterialPurchasePaymentForm,
+)
 from ..models import Material, MaterialBalance, MaterialMovement, MaterialPurchase, Membership
 from ..services import feature_enabled
 from ..domain.material_import import confirm_import, make_template, preview_workbook, sign_preview
 from ..domain.material_stock import post_material_movement
-from ..domain.purchases import create_purchase_draft, receive_purchase
+from ..domain.purchases import (
+    create_purchase_draft, pay_purchase, purchase_remaining, purchase_total,
+    receive_purchase,
+)
 from .common import initialize_material_phases, initialize_material_uses, form_page, save_form, paginate, metrics as build_metrics
 from .access import tenant_required, tenant_role_required
 
@@ -105,11 +111,14 @@ def material_import_confirm(request):
     return redirect("material-list")
 
 
-def _material_purchases_context(request, *, purchase_form=None, line_forms=None, modal_open=False):
+def _material_purchases_context(
+    request, *, purchase_form=None, line_forms=None, modal_open=False,
+    payment_form=None, payment_modal_open=False,
+):
     tenant = request.tenant
     query = MaterialPurchase.objects.filter(tenant=tenant).select_related(
         "supplier__customer", "created_by", "received_by",
-    ).prefetch_related("lines__material__unit")
+    ).prefetch_related("lines__material__unit", "payments")
     status = request.GET.get("status", "")
     if status in MaterialPurchase.Status.values:
         query = query.filter(status=status)
@@ -117,11 +126,19 @@ def _material_purchases_context(request, *, purchase_form=None, line_forms=None,
     purchases = list(page_obj.object_list)
     for purchase in purchases:
         purchase.lines_list = list(purchase.lines.all())
-        purchase.total = (
-            sum((line.line_subtotal for line in purchase.lines_list), Decimal("0")) + purchase.extra_cost
-            if purchase.status == MaterialPurchase.Status.RECEIVED
-            else sum((line.quantity * line.unit_cost for line in purchase.lines_list), Decimal("0")) + purchase.extra_cost
-        )
+        purchase.payments_list = list(purchase.payments.all())
+        if purchase.status == MaterialPurchase.Status.RECEIVED:
+            purchase.total = purchase_total(purchase)
+            purchase.paid = sum(
+                (payment.amount for payment in purchase.payments_list), Decimal("0"),
+            )
+            purchase.remaining = purchase_remaining(purchase)
+        else:
+            purchase.total = sum(
+                (line.quantity * line.unit_cost for line in purchase.lines_list), Decimal("0"),
+            ) + purchase.extra_cost
+            purchase.paid = Decimal("0")
+            purchase.remaining = Decimal("0")
     can_manage = request.user.is_superuser or Membership.objects.filter(
         user=request.user, tenant=tenant, is_active=True,
         role__in=[Membership.Role.OWNER, Membership.Role.ADMIN, Membership.Role.MANAGER],
@@ -130,6 +147,15 @@ def _material_purchases_context(request, *, purchase_form=None, line_forms=None,
         MaterialPurchaseLineForm(prefix="lines-0", tenant=tenant)
     ]
     purchase_form = purchase_form or MaterialPurchaseForm(tenant=tenant)
+    payable_purchases = MaterialPurchase.objects.filter(
+        tenant=tenant, status=MaterialPurchase.Status.RECEIVED,
+        payment_type=MaterialPurchase.PaymentType.CREDIT,
+    ).prefetch_related("lines", "payments")
+    total_payable = sum(
+        (purchase_remaining(purchase) for purchase in payable_purchases),
+        Decimal("0"),
+    )
+    payment_form = payment_form or MaterialPurchasePaymentForm(tenant=tenant)
     return {
         "page_title": "Pembelian Bahan", "breadcrumbs": ["Stock Material", "Pembelian"],
         "purchases": purchases, "page_obj": page_obj, "status_filter": status,
@@ -139,6 +165,9 @@ def _material_purchases_context(request, *, purchase_form=None, line_forms=None,
         "purchase_form": purchase_form, "purchase_line_forms": line_forms,
         "purchase_line_template": MaterialPurchaseLineForm(prefix="lines-__prefix__", tenant=tenant),
         "purchase_modal_open": modal_open,
+        "payment_form": payment_form,
+        "payment_modal_open": payment_modal_open,
+        "total_payable": total_payable,
         "draft_count": MaterialPurchase.objects.filter(tenant=tenant, status=MaterialPurchase.Status.DRAFT).count(),
         "received_count": MaterialPurchase.objects.filter(tenant=tenant, status=MaterialPurchase.Status.RECEIVED).count(),
     }
@@ -227,6 +256,40 @@ def material_purchase_receive(request, purchase_id):
         else:
             messages.success(request, f"Barang diterima dan stok diperbarui. Jurnal {journal.number} menunggu posting owner.")
     return redirect("material-purchases")
+
+
+@login_required
+@tenant_role_required(Membership.Role.OWNER, Membership.Role.ADMIN, Membership.Role.MANAGER)
+@require_POST
+def material_purchase_pay(request):
+    if not feature_enabled(request.tenant, "stock-material"):
+        return HttpResponseForbidden("Modul Stock Material tidak aktif.")
+    form = MaterialPurchasePaymentForm(request.POST, tenant=request.tenant)
+    if form.is_valid():
+        try:
+            payment = pay_purchase(
+                tenant=request.tenant, purchase_id=form.cleaned_data["purchase"].pk,
+                user=request.user,
+                payment_date=form.cleaned_data["payment_date"],
+                amount=form.cleaned_data["amount"],
+                reference=form.cleaned_data["reference"],
+                note=form.cleaned_data["note"],
+            )
+        except ValueError as error:
+            form.add_error("amount", str(error))
+        else:
+            journal = getattr(payment, "finance_journal", None)
+            if journal is None:
+                messages.success(request, "Pembayaran utang pembelian dicatat, tanpa jurnal keuangan.")
+            elif journal.status == "posted":
+                messages.success(request, f"Pembayaran utang dicatat dan jurnal {journal.number} diposting.")
+            else:
+                messages.success(request, f"Pembayaran utang dicatat. Jurnal {journal.number} menunggu posting owner.")
+            return redirect("material-purchases")
+    messages.error(request, "Pembayaran utang belum tersimpan. Periksa kembali data pada formulir.")
+    return render(request, "tenancy/materials/purchases.html", _material_purchases_context(
+        request, payment_form=form, payment_modal_open=True,
+    ))
 
 
 @login_required

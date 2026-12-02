@@ -1,15 +1,15 @@
 # Desain Modul Keuangan — MP Mushroom / Shroomery
 
 > **Status: fondasi, UI inti, integrasi pembelian bahan, pemakaian bahan,
-> transfer baglog ke persediaan siap jual, serta jurnal penjualan dan
-> pembayaran baglog sudah diimplementasikan; dokumen sumber lain dan aset
-> belum.**
+> transfer baglog ke persediaan siap jual, jurnal penjualan dan pembayaran
+> baglog, serta pelunasan utang pembelian bahan sudah diimplementasikan;
+> dokumen sumber lain dan aset belum.**
 > Dokumen ini mengunci arah arsitektur keuangan. Kode dan tes tetap menjadi
 > acuan.
 
 Dibuat: **2026-12-02**
 Diperbarui: **2026-12-02**
-Status: **COA, jurnal, saldo awal, laporan inti, integrasi pembelian tunai/kredit, pemakaian bahan ke WIP, transfer baglog ke persediaan siap jual, serta jurnal penjualan dan pembayaran baglog sudah ada; late cost, overhead, upah, aset, dan bulan/tahun cutover per tenant belum**
+Status: **COA, jurnal, saldo awal, laporan inti, integrasi pembelian tunai/kredit, pelunasan utang pembelian, pemakaian bahan ke WIP, transfer baglog ke persediaan siap jual, serta jurnal penjualan dan pembayaran baglog sudah ada; late cost, overhead, upah, aset, dan bulan/tahun cutover per tenant belum**
 Dokumen acuan: `docs/CATATAN-INDUK.md`, `docs/DESAIN-BIAYA-PRODUKSI.md`
 
 Label yang dipakai:
@@ -94,7 +94,7 @@ implementasi; bulan/tahun cutover per tenant belum ditetapkan.
 
 | Area | Kondisi saat ini | Gap |
 |---|---|---|
-| Pembelian bahan | Purchase, penerimaan, stok rata-rata bergerak, serta pilihan tunai/kredit sudah ada | Jurnal persediaan dan kas/utang dibuat saat penerimaan; pembayaran utang belum |
+| Pembelian bahan | Purchase, penerimaan, stok rata-rata bergerak, pilihan tunai/kredit, dan pelunasan utang sudah ada | Retur dan backfill pembelian lama belum |
 | Pemakaian bahan | Mutasi stok, biaya per lot, dan jurnal WIP/persediaan sudah ada | Pemakaian otomatis mengikuti biaya rata-rata; penyesuaian keluar bukan pemakaian produksi |
 | Transfer baglog | WIP lot dipindah ke persediaan siap jual saat transfer ke Kumbung; jurnal `1320`/`1310` sudah ada | Baru biaya bahan; mesin, tenaga kerja, dan overhead umum belum masuk WIP |
 | Overhead produksi | `ProductionOverheadPeriod` dan item masih diinput manual | Biaya tidak berasal dari transaksi keuangan; rawan input ganda |
@@ -724,8 +724,23 @@ dengan total kredit;
 - bila periode terkunci atau mapping akun hilang, seluruh penerimaan stok
   dibatalkan agar dokumen sumber dan jurnal tidak berbeda.
 
-Pembayaran utang usaha, retur pembelian, dan backfill pembelian lama belum
-termasuk.
+**Implementasi 2026-12-02 (pelunasan utang).** `MaterialPurchasePayment`
+menyimpan pembayaran sebagian atau penuh untuk pembelian `kredit` yang sudah
+diterima. `tenancy.domain.purchases.pay_purchase()` mengunci pembelian,
+memvalidasi sisa utang, lalu memanggil `finance.api.post_purchase_payment()`:
+
+- debit `2100 Utang Usaha`, kredit `1100 Kas`;
+- `source_key` berformat `purchase_payment:{id}` sehingga retry idempoten;
+- owner langsung `posted`, admin/manager `draft`;
+- pembayaran sebagian diperbolehkan; total pembayaran tidak boleh melebihi
+  nilai pembelian yang sudah diterima;
+- tanggal bayar tidak boleh sebelum tanggal penerimaan;
+- bila periode terkunci atau mapping hilang, pembayaran dibatalkan bersama
+  jurnalnya;
+- halaman `/stock/materials/purchases/` menampilkan sisa utang, tombol Bayar,
+  dan modal pembayaran.
+
+Retur pembelian dan backfill pembelian lama belum termasuk.
 
 **Implementasi 2026-12-02 (pemakaian bahan).** Setiap mutasi stok
 `consumption` yang dibuat Mixing, Logging, Sterilisasi, Inokulasi, dan form
