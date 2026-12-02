@@ -151,7 +151,7 @@ class MaterialConsumptionFinanceTests(TestCase):
     def test_reset_production_stops_when_usage_journal_is_posted(self):
         self._consume()
 
-        with self.assertRaisesMessage(CommandError, "sudah diposting atau dibalik"):
+        with self.assertRaisesMessage(CommandError, "Jurnal produksi berikut sudah diposting atau dibalik"):
             call_command("kosongkan_produksi", yes=True, stdout=StringIO())
 
         self.assertTrue(MaterialMovement.objects.filter(kind=MaterialMovement.Kind.CONSUMPTION).exists())
