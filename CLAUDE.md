@@ -19,6 +19,8 @@ Berkomunikasi dalam Bahasa Indonesia; UI dan pesan error juga Bahasa Indonesia.
 - [docs/ATURAN-UI-GLOBAL.md](docs/ATURAN-UI-GLOBAL.md) dan
   [docs/KOMPONEN-UI.md](docs/KOMPONEN-UI.md) — standar UI.
 - [docs/DESAIN-BIAYA-PRODUKSI.md](docs/DESAIN-BIAYA-PRODUKSI.md) — desain biaya.
+- [docs/DESAIN-KEUANGAN.md](docs/DESAIN-KEUANGAN.md) — desain buku besar,
+  COA, jurnal, laporan, dan aset.
 - [docs/INTEGRASI-PERANGKAT.md](docs/INTEGRASI-PERANGKAT.md) — absensi BYOD,
   payroll, dan IoT kumbung.
 

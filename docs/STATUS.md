@@ -1,6 +1,6 @@
 # Status Proyek — MP Mushroom / Shroomery
 
-Diperbarui: 2026-12-01. Rencana langkah ada di [ROADMAP.md](ROADMAP.md);
+Diperbarui: 2026-12-02. Rencana langkah ada di [ROADMAP.md](ROADMAP.md);
 aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 
 ## Cara memeriksa
@@ -82,6 +82,11 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 5. Fase 8: lengkapi REST API untuk aplikasi Android native (Kotlin).
 
 ## Riwayat singkat
+
+- 2026-12-02: **Rancangan modul keuangan double-entry** di
+  [DESAIN-KEUANGAN.md](DESAIN-KEUANGAN.md): COA, jurnal, buku besar, laporan,
+  aset, dan integrasi modul sumber. Belum ada kode; 169 tes Django tetap.
+  Keputusan terbuka ada di §15 dokumen tersebut.
 
 - 2026-12-01: **Tarif provisional dan true-up HPP**. Sebelum tutup bulan,
   HPP memakai tarif final terakhir sebelum bulan (bulan pertama 0). Saat

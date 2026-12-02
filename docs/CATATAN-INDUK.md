@@ -1,6 +1,6 @@
 # Catatan Induk — MP Mushroom / Shroomery
 
-Diperbarui: 2026-12-01. Dokumen acuan untuk aturan, keputusan, domain, dan peta
+Diperbarui: 2026-12-02. Dokumen acuan untuk aturan, keputusan, domain, dan peta
 teknis. Status pengujian dan rencana dekat ada di [STATUS.md](STATUS.md);
 standar UI di [ATURAN-UI-GLOBAL.md](ATURAN-UI-GLOBAL.md) dan
 [KOMPONEN-UI.md](KOMPONEN-UI.md); desain biaya rinci di
@@ -158,6 +158,17 @@ transaksi, lalu memanggil `core/`.
 - Palet krem–hijau hutan menjadi token proyek di `input.css` (`:root`, kanal
   RGB) dan dipetakan di `tailwind.config.js`. `fern` = `#4F7356` = `brand-600`.
   Halaman publik memakai palet ini; area setelah login tetap `brand` + `slate`.
+
+### 2026-12-02
+
+- Keuangan menjadi buku besar pusat dengan **double-entry**: COA, jurnal,
+  buku besar, laba rugi, neraca, serta aset dan penyusutan.
+- Modul lain mengirim event/dokumen sumber ke finance; modul sumber tidak
+  menulis jurnal langsung.
+- Overhead produksi menjadi lapisan alokasi; input biaya sewa, listrik, air,
+  internet, dan upah pindah ke finance.
+- Rancangan rinci dan keputusan yang masih terbuka ada di
+  [DESAIN-KEUANGAN.md](DESAIN-KEUANGAN.md).
 
 ## 5. Domain produksi dan prinsip biaya
 
