@@ -186,7 +186,8 @@ transaksi, lalu memanggil `core/`.
   untuk **owner**. Admin/manager boleh membuat draft dan melihat.
 - Penjualan baglog memakai stok Kumbung. HPP per baglog dibekukan pada baris
   tagihan; tutup overhead mencatat **late cost bertanda** tanpa menimpa snapshot.
-  Ini baru laporan operasional, bukan jurnal pendapatan/COGS-HPP.
+  Tagihan terbit dan pembayaran membuat jurnal keuangan (piutang/pendapatan/HPP,
+  lalu kas/piutang); late cost belum dijurnal.
 - Rancangan rinci ada di [DESAIN-KEUANGAN.md](DESAIN-KEUANGAN.md).
 
 ## 5. Domain produksi dan prinsip biaya
@@ -397,7 +398,8 @@ Basic, Pro, dan Premium. Penerimaan pembelian bahan sudah membuat jurnal
 tunai/kredit, pemakaian bahan sudah membuat jurnal WIP/persediaan, dan transfer
 baglog ke Kumbung sudah memindahkan WIP ke persediaan siap jual. Penjualan
 baglog sudah menyimpan snapshot HPP per baris tagihan beserta late cost tutup
-overhead, tetapi jurnal pendapatan/COGS-HPP belum dibuat; overhead, upah, dan
+overhead dan menjurnal piutang/pendapatan/HPP serta pembayarannya; jurnal late
+cost, overhead, upah, dan
 register aset belum terintegrasi.
 
 URL lama yang muncul di dokumen sebelumnya (`/dashboard/`, `/login/`,

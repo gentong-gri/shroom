@@ -517,8 +517,9 @@ Sumber harga jual masih **[TERBUKA]**:
   Inkubasi ke Kumbung adalah titik baglog menjadi siap jual; pada saat itu
   biaya WIP dipindahkan ke `1320 Persediaan Baglog Siap Jual` dan reject
   diserap ke baglog baik. Transfer bukan pengakuan COGS.
-- COGS diakui saat tagihan penjualan terbit. Mutasi stok keluar dari Kumbung
-  dan snapshot HPP baris tagihan dibuat dalam transaksi yang sama.
+- COGS diakui saat tagihan penjualan terbit. Mutasi stok keluar dari Kumbung,
+  snapshot HPP baris tagihan, dan jurnal piutang/pendapatan/HPP dibuat dalam
+  transaksi yang sama. Pembayaran pelanggan dijurnal terpisah ke kas.
 - Saat pemenuhan pesanan, HPP per baglog dibekukan di baris tagihan:
 
 ```text
@@ -537,7 +538,8 @@ late = (HPP target × qty) − (cost_total + late cost sebelumnya)
 
   Nilai negatif diperbolehkan saat true-up turun. Baglog Kumbung yang belum
   terjual tetap persediaan `1320`; penilaian stok dan panen jamur segar belum
-  dibuat.
+  dibuat. Jurnal late cost belum dibuat; yang ada baru jurnal tagihan dan
+  pembayaran.
 - Halaman `/production/baglog/sales/` menampilkan pendapatan, HPP, margin
   kotor, late cost periode, serta HPP/late cost/margin per tagihan. Tidak ada
   laporan laba-rugi penuh, retur, diskon, atau void pada v1.
@@ -1031,6 +1033,11 @@ Kekurangan sebelum Fase 7 (sudah diperbaiki):
 - Baris ditandai `final` setelah seluruh Logging sumbernya final. Snapshot
   `cost_total` tidak pernah ditimpa, sehingga laporan historis tetap dapat
   direkonstruksi.
+- `finance/baglog_sales.py` menjurnal tagihan saat terbit: piutang `1200`
+  debit, pendapatan `4100` kredit, HPP `5100` debit, dan persediaan `1320`
+  kredit sebesar `cost_total`. Pembayaran menjurnal kas `1100` debit dan
+  piutang `1200` kredit. `source_key` unik membuat posting idempoten; owner
+  langsung posted, admin/manager draft. Late cost belum dijurnal.
 - Migrasi `tenancy.0049` menambahkan model/kolom; `tenancy.0050` mengisi HPP
   awal tagihan lama sebagai provisional secara idempoten. Tidak ada reservasi
   Kumbung yang dilepas karena Kumbung tetap sumber baglog siap jual.
@@ -1153,6 +1160,8 @@ Tampilan memakai filter `rupiah`. Tidak ada formatter lokal.
   Late cost periode. HPP tagihan mencakup snapshot awal ditambah seluruh
   late cost-nya; Late cost periode hanya penyesuaian yang dibukukan pada
   periode overhead itu, sehingga dapat berbeda dari bulan tagihan.
+- Jurnal pendapatan/COGS dan pembayaran masuk ke `/finance/jurnal/` dengan
+  sumber `baglog_invoice` dan `baglog_payment`. Late cost belum dijurnal.
 - Tidak ada laporan laba-rugi penuh, retur, diskon, atau void pada v1.
 
 ---

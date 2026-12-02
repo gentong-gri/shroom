@@ -275,6 +275,24 @@ def fulfill_baglog_order(*, tenant, order_id, user, quantities, invoice_date=Non
     complete = all(_line_fulfilled(line) >= line.quantity for line in order_lines)
     order.status = BaglogOrder.Status.FULFILLED if complete else BaglogOrder.Status.PARTIAL
     order.save(update_fields=["status", "updated_at"])
+    from finance.baglog_sales import post_baglog_invoice
+
+    customer = order.customer.customer
+    post_baglog_invoice(
+        tenant=tenant,
+        invoice_id=invoice.pk,
+        invoice_number=invoice.invoice_number,
+        invoice_date=invoice.invoice_date,
+        total=invoice.total,
+        cost_total=sum(
+            BaglogInvoiceLine.objects.filter(invoice=invoice).values_list("cost_total", flat=True),
+            Decimal("0"),
+        ),
+        memo=f"Penjualan baglog {invoice.invoice_number} · {customer.name}",
+        customer_id=customer.pk,
+        customer_name=customer.name,
+        user=user,
+    )
     return invoice
 
 
@@ -291,10 +309,21 @@ def record_baglog_payment(*, tenant, invoice_id, user, payment_date, amount, ref
     paid = sum(BaglogPayment.objects.filter(invoice=invoice).values_list("amount", flat=True), Decimal("0"))
     if amount + paid > invoice.total:
         raise ValueError("Pembayaran melebihi sisa tagihan.")
-    return BaglogPayment.objects.create(
+    payment = BaglogPayment.objects.create(
         invoice=invoice, payment_date=payment_date, amount=amount,
         reference=reference, note=note, created_by=user,
     )
+    from finance.baglog_sales import post_baglog_payment
+
+    post_baglog_payment(
+        tenant=tenant,
+        payment_id=payment.pk,
+        invoice_number=invoice.invoice_number,
+        payment_date=payment.payment_date,
+        amount=payment.amount,
+        user=user,
+    )
+    return payment
 
 
 def invoice_balance(invoice):
