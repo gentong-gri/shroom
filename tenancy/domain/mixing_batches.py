@@ -31,7 +31,7 @@ def create_mixing_batch(*, tenant, user, process_date, recipe_version_id, materi
     Tenant.objects.select_for_update().get(pk=tenant.pk)
     version = None
     if recipe_version_id:
-        version = MixingRecipeVersion.objects.select_for_update().select_related("recipe").filter(
+        version = MixingRecipeVersion.objects.select_for_update(of=("self",)).select_related("recipe").filter(
             pk=recipe_version_id, recipe__tenant=tenant, recipe__is_active=True,
         ).first()
         if version is None:

@@ -95,7 +95,7 @@ def receive_purchase(*, tenant, purchase_id, user):
         raise ValueError("Pembelian tidak ditemukan pada tenant aktif.")
     if purchase.status != MaterialPurchase.Status.DRAFT:
         raise ValueError("Pembelian ini sudah diterima atau tidak lagi berstatus draft.")
-    lines = list(purchase.lines.select_for_update().select_related("material").order_by("material_id", "id"))
+    lines = list(purchase.lines.select_for_update(of=("self",)).select_related("material").order_by("material_id", "id"))
     if not lines:
         raise ValueError("Pembelian tidak memiliki baris bahan.")
     if purchase.supplier_id and (

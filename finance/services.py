@@ -395,7 +395,7 @@ def create_journal(
 @transaction.atomic
 def post_journal(entry, *, user=None):
     require_owner(entry.tenant, user)
-    entry = JournalEntry.objects.select_for_update().select_related("period", "period__fiscal_year").get(pk=entry.pk)
+    entry = JournalEntry.objects.select_for_update(of=("self",)).select_related("period", "period__fiscal_year").get(pk=entry.pk)
     if entry.status == JournalEntry.Status.POSTED:
         return entry
     if entry.status != JournalEntry.Status.DRAFT:
@@ -404,7 +404,7 @@ def post_journal(entry, *, user=None):
         opening = OpeningBalanceBatch.objects.filter(tenant=entry.tenant).first()
         if opening is not None and opening.status != OpeningBalanceBatch.Status.LOCKED:
             raise ValidationError("Saldo awal harus disetujui, diposting, dan dikunci sebelum jurnal operasional.")
-    period = AccountingPeriod.objects.select_for_update().select_related("fiscal_year").get(pk=entry.period_id)
+    period = AccountingPeriod.objects.select_for_update(of=("self",)).select_related("fiscal_year").get(pk=entry.period_id)
     if period.status != AccountingPeriod.Status.OPEN:
         raise ValidationError("Periode sudah ditutup; jurnal tidak bisa diposting.")
     if period.fiscal_year.status != FiscalYear.Status.OPEN:
@@ -432,7 +432,7 @@ def reverse_journal(entry, *, user=None, reason, date_value=None, date=None):
     require_owner(entry.tenant, user)
     if not reason.strip():
         raise ValidationError("Alasan pembalik wajib diisi.")
-    original = JournalEntry.objects.select_for_update().select_related("period").get(pk=entry.pk)
+    original = JournalEntry.objects.select_for_update(of=("self",)).select_related("period").get(pk=entry.pk)
     if original.entry_type == JournalEntry.EntryType.OPENING:
         raise ValidationError("Saldo awal tidak bisa dibalik; buat jurnal penyesuaian.")
     if original.status == JournalEntry.Status.REVERSED:
@@ -480,7 +480,7 @@ def reverse_journal(entry, *, user=None, reason, date_value=None, date=None):
 @transaction.atomic
 def close_period(period, *, user=None):
     require_owner(period.tenant, user)
-    period = AccountingPeriod.objects.select_for_update().select_related("fiscal_year").get(pk=period.pk)
+    period = AccountingPeriod.objects.select_for_update(of=("self",)).select_related("fiscal_year").get(pk=period.pk)
     if period.status == AccountingPeriod.Status.CLOSED:
         return period
     if period.fiscal_year.status != FiscalYear.Status.OPEN:

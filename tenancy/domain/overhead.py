@@ -64,7 +64,7 @@ def save_overhead_item(*, tenant, user, month_start, category, description, amou
         if item is None:
             item = ProductionOverheadItem(tenant=tenant, created_by=user)
         else:
-            item = ProductionOverheadItem.objects.select_for_update().select_related(
+            item = ProductionOverheadItem.objects.select_for_update(of=("self",)).select_related(
                 "period",
             ).get(pk=item.pk, tenant=tenant)
             old_period = item.period
@@ -277,7 +277,7 @@ def close_overhead_month(*, tenant, user, month_start):
 def delete_overhead_item(*, tenant, item_id):
     """Hapus item draft dan bersihkan periode yang menjadi kosong."""
     with transaction.atomic():
-        item = ProductionOverheadItem.objects.select_for_update().select_related(
+        item = ProductionOverheadItem.objects.select_for_update(of=("self",)).select_related(
             "period",
         ).get(pk=item_id, tenant=tenant)
         if item.period.status == ProductionOverheadPeriod.Status.FINAL:

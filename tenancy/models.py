@@ -1171,7 +1171,7 @@ class BaglogRackStockMovement(models.Model):
             raise ValueError("Mutasi stok baglog tidak dapat diedit.")
         if not self.quantity_delta:
             raise ValueError("Jumlah mutasi stok baglog tidak boleh nol.")
-        allocation = InoculationAllocation.objects.select_for_update().select_related("run").get(pk=self.allocation_id)
+        allocation = InoculationAllocation.objects.select_for_update(of=("self",)).select_related("run").get(pk=self.allocation_id)
         if self.rack_id:
             rack = BaglogRack.objects.select_for_update().get(pk=self.rack_id)
             if rack.tenant_id != allocation.run.tenant_id:
@@ -1323,8 +1323,8 @@ class BaglogReservation(models.Model):
             raise ValueError("Reservasi stok baglog tidak dapat diedit.")
         order = BaglogOrder.objects.select_related("tenant").get(pk=self.order_line.order_id)
         Tenant.objects.select_for_update().get(pk=order.tenant_id)
-        allocation = InoculationAllocation.objects.select_for_update().select_related("run", "variety").get(pk=self.allocation_id)
-        rack = BaglogRack.objects.select_for_update().select_related("location").get(pk=self.rack_id)
+        allocation = InoculationAllocation.objects.select_for_update(of=("self",)).select_related("run", "variety").get(pk=self.allocation_id)
+        rack = BaglogRack.objects.select_for_update(of=("self",)).select_related("location").get(pk=self.rack_id)
         if order.tenant_id != allocation.run.tenant_id or rack.tenant_id != order.tenant_id:
             raise ValueError("Pesanan, lot, dan rak harus berasal dari tenant yang sama.")
         if allocation.variety_id != self.order_line.variety_id or rack.location.kind != BaglogLocation.Kind.KUMBUNG:
@@ -1363,7 +1363,7 @@ class BaglogReservationMovement(models.Model):
     def save(self, *args, **kwargs):
         if self.pk:
             raise ValueError("Mutasi reservasi tidak dapat diedit.")
-        reservation = BaglogReservation.objects.select_for_update().select_related("order_line__order").get(pk=self.reservation_id)
+        reservation = BaglogReservation.objects.select_for_update(of=("self",)).select_related("order_line__order").get(pk=self.reservation_id)
         if not self.quantity_delta:
             raise ValueError("Jumlah mutasi reservasi tidak boleh nol.")
         balance = sum(type(self).objects.filter(reservation=reservation).values_list("quantity_delta", flat=True))

@@ -70,7 +70,7 @@ def move_baglog_to_rack(
 ):
     """Pindahkan saldo satu lot antar lokasi/rak dalam satu tenant."""
     Tenant.objects.select_for_update().get(pk=tenant.pk)
-    allocation = InoculationAllocation.objects.select_for_update().select_related("run", "variety").filter(
+    allocation = InoculationAllocation.objects.select_for_update(of=("self",)).select_related("run", "variety").filter(
         pk=allocation_id, run__tenant=tenant,
     ).first()
     if allocation is None:
@@ -158,7 +158,7 @@ def rack_stock_rows(tenant, rack):
 def transfer_baglog_to_kumbung(*, tenant, user, allocation_id, source_rack_id, target_rack_id, good_count, reject_count=0):
     """Pindahkan baglog baik ke rak Kumbung dan afkir reject secara atomik."""
     Tenant.objects.select_for_update().get(pk=tenant.pk)
-    allocation = InoculationAllocation.objects.select_for_update().select_related("run").filter(
+    allocation = InoculationAllocation.objects.select_for_update(of=("self",)).select_related("run").filter(
         pk=allocation_id, run__tenant=tenant,
     ).first()
     if allocation is None:
