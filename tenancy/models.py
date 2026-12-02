@@ -1495,8 +1495,13 @@ class MaterialPurchase(models.Model):
         DRAFT = "draft", "Draft"
         RECEIVED = "received", "Diterima"
 
+    class PaymentType(models.TextChoices):
+        CASH = "cash", "Tunai"
+        CREDIT = "credit", "Kredit"
+
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="material_purchases")
     supplier = models.ForeignKey(TenantCustomer, null=True, blank=True, on_delete=models.PROTECT, related_name="material_purchases")
+    payment_type = models.CharField(max_length=10, choices=PaymentType.choices, default=PaymentType.CASH)
     reference = models.CharField(max_length=80, blank=True, null=True)
     purchase_date = models.DateField(default=timezone.localdate)
     received_date = models.DateField(null=True, blank=True)

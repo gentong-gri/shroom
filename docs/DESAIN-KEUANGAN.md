@@ -1,12 +1,12 @@
 # Desain Modul Keuangan — MP Mushroom / Shroomery
 
-> **Status: fondasi dan UI inti sudah diimplementasikan; integrasi dokumen
-> sumber belum.** Dokumen ini mengunci arah arsitektur keuangan. Kode dan tes
-> tetap menjadi acuan.
+> **Status: fondasi, UI inti, dan integrasi pembelian bahan sudah
+> diimplementasikan; integrasi dokumen sumber lain dan aset belum.** Dokumen
+> ini mengunci arah arsitektur keuangan. Kode dan tes tetap menjadi acuan.
 
 Dibuat: **2026-12-02**
 Diperbarui: **2026-12-02**
-Status: **COA, jurnal, saldo awal, dan laporan inti sudah ada; integrasi dokumen sumber dan aset belum; bulan/tahun cutover per tenant terbuka**
+Status: **COA, jurnal, saldo awal, laporan inti, dan integrasi pembelian bahan tunai/kredit sudah ada; pemakaian bahan, penjualan, aset, dan bulan/tahun cutover per tenant belum**
 Dokumen acuan: `docs/CATATAN-INDUK.md`, `docs/DESAIN-BIAYA-PRODUKSI.md`
 
 Label yang dipakai:
@@ -91,7 +91,7 @@ implementasi; bulan/tahun cutover per tenant belum ditetapkan.
 
 | Area | Kondisi saat ini | Gap |
 |---|---|---|
-| Pembelian bahan | Purchase, penerimaan, dan stok rata-rata bergerak sudah ada | Belum ada jurnal persediaan, utang, dan kas |
+| Pembelian bahan | Purchase, penerimaan, stok rata-rata bergerak, serta pilihan tunai/kredit sudah ada | Jurnal persediaan dan kas/utang dibuat saat penerimaan; pembayaran utang belum |
 | Pemakaian bahan | Mutasi stok dan biaya per lot sudah ada | Belum ada jurnal WIP dan pengurangan persediaan |
 | Overhead produksi | `ProductionOverheadPeriod` dan item masih diinput manual | Biaya tidak berasal dari transaksi keuangan; rawan input ganda |
 | Penjualan baglog | Invoice, pembayaran, dan snapshot HPP sedang disiapkan | Belum ada jurnal piutang, pendapatan, dan COGS |
@@ -697,6 +697,26 @@ PostgreSQL/MariaDB.
 
 Jangan mencatat pembelian langsung sebagai beban. Pembelian bahan adalah
 persediaan sampai bahan dipakai.
+
+**Implementasi 2026-12-02.** `MaterialPurchase.payment_type` menyimpan pilihan
+`tunai` atau `kredit`. Saat penerimaan stok, `finance.api.post_material_receipt`
+membuat jurnal:
+
+- debit `1300 Persediaan Bahan` sebesar subtotal baris + alokasi biaya tambahan;
+- kredit `1100 Kas` untuk tunai atau `2100 Utang Usaha` untuk kredit;
+- nilai dibulatkan ke rupiah (2 desimal, setengah ke atas) dan total debit sama
+dengan total kredit;
+- `source_key` berformat `purchase:{id}` sehingga retry tidak menggandakan jurnal;
+- owner langsung menghasilkan jurnal `posted`; admin/manager menghasilkan draft
+  yang harus diposting owner;
+- bila fitur `finance` tidak aktif atau tenant belum menjalankan
+  `initialize_tenant`, penerimaan stok tetap berjalan tanpa jurnal. Pembelian
+  lama tidak dijurnal otomatis saat keuangan kemudian disiapkan;
+- bila periode terkunci atau mapping akun hilang, seluruh penerimaan stok
+  dibatalkan agar dokumen sumber dan jurnal tidak berbeda.
+
+Pembayaran utang usaha, retur pembelian, dan backfill pembelian lama belum
+termasuk.
 
 ### 6.2 Beban overhead dan alokasi produksi
 
