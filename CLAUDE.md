@@ -82,7 +82,9 @@ Formatter angka ada di `tenancy/static/tenancy/app.js` (`window.Angka`).
 - Login lewat `/accounts/login/`. Superadmin tanpa tenant diarahkan ke
   `/platform/tenants/`; pengguna tenant ke `/workspace/`. Django Admin di
   `/django-admin/`.
-- Database SQLite dulu; MariaDB/MySQL opsional; PostgreSQL belum.
+- Database PostgreSQL (lokal lewat `docker compose up -d db`, konfigurasi
+  `.env`). SQLite hanya jalur cadangan `DB_ENGINE=sqlite`; MariaDB/MySQL bukan
+  target baru.
 
 ## Aturan keras
 
@@ -116,9 +118,9 @@ Formatter angka ada di `tenancy/static/tenancy/app.js` (`window.Angka`).
 ## Perintah
 
 ```bash
+docker compose up -d db                  # PostgreSQL lokal; tunggu healthy
 python -m pytest                                # tes core (pytest.ini: testpaths=core)
-DJANGO_FAST_HASHER=1 python manage.py test      # 260 tes (termasuk 16 tes core), sekitar 63 detik
-python manage.py test                           # tanpa hasher cepat, ~287 detik
+DJANGO_FAST_HASHER=1 python manage.py test   # 260 tes di PostgreSQL
 python manage.py makemigrations && python manage.py migrate
 python manage.py seed_catalog                   # katalog fitur & paket (idempoten)
 ```
@@ -132,7 +134,6 @@ python manage.py seed_catalog                   # katalog fitur & paket (idempot
 - Login berbasis email (sekarang `username` diisi email).
 - Verifikasi email wajib atau cukup approval admin.
 - Konkurensi, antrean tugas (Celery/Redis), dan hosting bersama.
-- PostgreSQL: kapan migrasi dari SQLite.
 - Platform iOS, strategi token aplikasi native, cakupan layar native.
 - Daftar model mesin absensi, parameter PPh 21/BPJS, satuan borongan, batas
   kasbon, kanal alert IoT, dan batas penyiraman.

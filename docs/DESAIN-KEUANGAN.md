@@ -686,8 +686,8 @@ Indeks minimum: `(tenant, date)`, `(tenant, status)`, `(account, date)`,
 Konkurensi: ambil nomor dengan `select_for_update()` pada `DocumentSequence`,
 kunci `AccountingPeriod` saat posting, dan gunakan satu transaksi atomik untuk
 dokumen sumber + jurnal + audit. Jangan memakai `bulk_create` untuk jurnal.
-SQLite mengunci database; aturan ini tetap wajib agar aman saat pindah ke
-PostgreSQL/MariaDB.
+PostgreSQL mendukung `select_for_update()` sungguhan, tetapi penguncian tetap
+wajib ditulis eksplisit; tes konkurensi belum ada.
 
 ---
 

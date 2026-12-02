@@ -61,7 +61,9 @@ hitung manual; tes memakai angka hitung tangan.
 
 ## Fase 4 — PostgreSQL dan operasi (minggu 3–4, sebelum pilot)
 
-- Migrasi SQLite → PostgreSQL; tes konkurensi dengan row lock nyata.
+- [x] PostgreSQL sebagai database pengembangan/produksi: `compose.yaml`,
+  `psycopg`, dan CI menjalankan suite di PostgreSQL.
+- Tes konkurensi dengan row lock nyata.
 - Backup harian + uji restore, monitoring error, logging terpusat.
 - Penegakan paket di semua rute (feature gating) dan SMTP untuk email.
 
@@ -131,7 +133,7 @@ jadwal tetap jalan saat internet diputus; tidak ada penyiraman ganda.
 |---|---|
 | 1 | Remote repo dan alur PR dipakai atau tidak |
 | 2 | Verifikasi email wajib atau cukup approval admin |
-| 4 | Tanggal migrasi PostgreSQL dan penyedia hosting |
+| 4 | Penyedia hosting dan jadwal pilot |
 | 5 | Daftar model mesin absensi; sumber parameter PPh 21/BPJS; satuan borongan |
 | 6 | Portal dijual di paket mana |
 | 7 | Produksi bibit dijadwalkan atau ditunda |
