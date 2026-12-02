@@ -1,14 +1,15 @@
 # Desain Modul Keuangan — MP Mushroom / Shroomery
 
-> **Status: fondasi, UI inti, integrasi pembelian bahan, pemakaian bahan, dan
-> transfer baglog ke persediaan siap jual sudah diimplementasikan; integrasi
-> dokumen sumber lain dan aset belum.**
+> **Status: fondasi, UI inti, integrasi pembelian bahan, pemakaian bahan,
+> transfer baglog ke persediaan siap jual, serta jurnal penjualan dan
+> pembayaran baglog sudah diimplementasikan; dokumen sumber lain dan aset
+> belum.**
 > Dokumen ini mengunci arah arsitektur keuangan. Kode dan tes tetap menjadi
 > acuan.
 
 Dibuat: **2026-12-02**
 Diperbarui: **2026-12-02**
-Status: **COA, jurnal, saldo awal, laporan inti, integrasi pembelian tunai/kredit, pemakaian bahan ke WIP, dan transfer baglog ke persediaan siap jual sudah ada; penjualan, aset, dan bulan/tahun cutover per tenant belum**
+Status: **COA, jurnal, saldo awal, laporan inti, integrasi pembelian tunai/kredit, pemakaian bahan ke WIP, transfer baglog ke persediaan siap jual, serta jurnal penjualan dan pembayaran baglog sudah ada; late cost, overhead, upah, aset, dan bulan/tahun cutover per tenant belum**
 Dokumen acuan: `docs/CATATAN-INDUK.md`, `docs/DESAIN-BIAYA-PRODUKSI.md`
 
 Label yang dipakai:
@@ -39,12 +40,12 @@ Label yang dipakai:
 | 13 | Penyerapan overhead | Full absorption: overhead produksi masuk persediaan/COGS | [KEPUTUSAN] |
 | 14 | Cost center | Ditentukan per baris bill, bukan per tenant | [KEPUTUSAN] |
 | 15 | Penyusutan | Garis lurus, mulai bulan berikutnya setelah perolehan | [KEPUTUSAN] |
-| 16 | COGS penjualan PR #7 | Ditahan sampai fondasi finance selesai | [KEPUTUSAN] |
+| 16 | COGS penjualan PR #7 | Snapshot HPP sudah masuk `master`; jurnal penjualan menyusul setelah fondasi finance | [KEPUTUSAN] |
 | 17 | Cutover | Sekali pada akhir bulan yang dipilih; bukan setiap akhir bulan | [KEPUTUSAN] |
 | 18 | Bulan/tahun cutover | Belum ditetapkan per tenant | [TERBUKA] |
 
 Double-entry, finance sebagai pusat, app `finance/` terpisah, full absorption,
-cost center per baris, penyusutan bulan berikutnya, penahanan PR #7, tahun
+cost center per baris, penyusutan bulan berikutnya, urutan PR #7, tahun
 fiskal Januari–Desember, dan cutover sekali di akhir bulan sudah disetujui.
 Basis akrual dan rincian fondasi lain masih rancangan sampai dikonfirmasi saat
 implementasi; bulan/tahun cutover per tenant belum ditetapkan.
@@ -97,14 +98,14 @@ implementasi; bulan/tahun cutover per tenant belum ditetapkan.
 | Pemakaian bahan | Mutasi stok, biaya per lot, dan jurnal WIP/persediaan sudah ada | Pemakaian otomatis mengikuti biaya rata-rata; penyesuaian keluar bukan pemakaian produksi |
 | Transfer baglog | WIP lot dipindah ke persediaan siap jual saat transfer ke Kumbung; jurnal `1320`/`1310` sudah ada | Baru biaya bahan; mesin, tenaga kerja, dan overhead umum belum masuk WIP |
 | Overhead produksi | `ProductionOverheadPeriod` dan item masih diinput manual | Biaya tidak berasal dari transaksi keuangan; rawan input ganda |
-| Penjualan baglog | Invoice, pembayaran, dan snapshot HPP sedang disiapkan | Belum ada jurnal piutang, pendapatan, dan COGS |
+| Penjualan baglog | Invoice, pembayaran, snapshot HPP, serta jurnal piutang/pendapatan/COGS dan kas sudah ada | Jurnal late cost dan alokasi pembayaran ke beberapa tagihan belum |
 | HR/payroll | Belum ada model HR di kode saat ini | Sumber upah belum ada; integrasi menyusul |
 | Aset | Master mesin punya harga perolehan dan umur ekonomis | Belum ada register aset dan jurnal penyusutan |
 | Laporan | Laporan HPP per lot sudah ada; buku besar, neraca saldo, laba rugi, dan neraca finance sudah ada | Arus kas, aging, dan kartu aset belum |
 | COA | 38 akun, mapping, tahun fiskal, periode, jurnal, saldo awal, dan laporan inti sudah ada di `finance/` | Integrasi dokumen sumber, register aset, dan penyusutan belum |
 
-Catatan: pekerjaan COGS penjualan baglog masih berada di cabang/PR terpisah.
-Dokumen ini tidak menganggap pekerjaan itu sudah masuk `master`.
+Catatan: snapshot HPP penjualan (PR #7) sudah masuk `master`, menyusul jurnal
+piutang/pendapatan/COGS yang dibuat saat tagihan terbit.
 
 Implementasi fondasi backend dimulai 2026-12-02 (migrasi
 `finance/0001_initial`): COA, mapping, jurnal double-entry, pembalik, kunci
@@ -112,8 +113,9 @@ periode, nomor dokumen, dan audit append-only. Langkah berikutnya menambahkan
 `finance/0002` untuk saldo awal, laporan buku besar/neraca saldo/laba rugi/neraca,
 dan UI COA/jurnal/saldo awal/laporan di `/finance/`. Migrasi `tenancy/0048`
 menambah pilihan tunai/kredit pembelian dan `finance/0003` menambah tipe jurnal
-`material_usage`. Integrasi pembelian dan pemakaian bahan sudah jalan; penjualan,
-register aset, penyusutan, dan penagihan masih terbuka.
+`material_usage`. Integrasi pembelian, pemakaian bahan, transfer baglog, dan
+jurnal penjualan/pembayaran baglog sudah jalan; register aset, penyusutan, dan
+jurnal late cost masih terbuka.
 
 ---
 
@@ -815,6 +817,18 @@ Snapshot `BaglogInvoiceLine.cost_total` tetap menjadi dasar COGS. Jangan
 menghitung ulang COGS dari harga jual; harga jual dan HPP adalah dua angka
 berbeda.
 
+**Implementasi 2026-12-02.** `finance/baglog_sales.py` memposting tiga baris
+untuk setiap tagihan: piutang `1200` debit nilai jual, pendapatan `4100` kredit
+nilai jual, HPP `5100` debit dan persediaan `1320` kredit sebesar
+`cost_total`. Pembayaran memposting `1100`/`1200`. `source_key` memoankan
+`baglog_invoice:<id>` dan `baglog_payment:<id>`, sehingga pemanggilan ulang
+idempoten. Owner langsung posted, admin/manager menghasilkan draft. Bila
+`FinanceSetting` tenant belum ada atau fitur `finance` tidak aktif, penjualan
+tetap berjalan tanpa jurnal.
+
+Late cost **belum** dijurnal: nilainya baru diketahui saat tutup overhead, dan
+belum ada akun penyesuaian yang disetujui.
+
 ### 6.4 Payroll (menyusul)
 
 | Peristiwa | Debit | Kredit | Catatan |
@@ -1213,7 +1227,7 @@ Setiap tahap harus menjadi PR terpisah dengan tes dan pembaruan STATUS.
 | Cost center | Ditentukan per baris bill, bukan per tenant |
 | Aplikasi | App `finance/` terpisah dari `tenancy/` |
 | Penyusutan | Garis lurus, mulai bulan berikutnya, satu bulan penuh |
-| COGS PR #7 | Ditahan sampai fondasi finance selesai |
+| COGS PR #7 | Snapshot HPP sudah ada; jurnal penjualan sudah ada; jurnal late cost belum |
 | Tahun fiskal | Januari–Desember |
 | Cutover | Sekali pada akhir bulan yang dipilih; bukan setiap akhir bulan |
 | Peran sensitif | Posting, reversal, tutup, COA/mapping, dan saldo awal hanya owner |

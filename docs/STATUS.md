@@ -7,7 +7,7 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 
 ```bash
 python -m pytest                                # 16 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test      # 241 tes (termasuk 16 tes core), sekitar 127 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 248 tes (termasuk 16 tes core), sekitar 50 detik
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -15,7 +15,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-02
 
-- Suite Django penuh: **241 tes, semua lulus** (sekitar 127 detik dengan hasher cepat pada mesin ini; termasuk 16 tes core, 5 di antaranya mesin).
+- Suite Django penuh: **248 tes, semua lulus** (sekitar 50 detik dengan hasher cepat pada mesin ini; termasuk 16 tes core, 5 di antaranya mesin).
 - Suite core via pytest: **16 tes, semua lulus**.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.
@@ -39,7 +39,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 | M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
 | M7 aplikasi Android native & QR | belum; API baru sebagian |
 | M5c kepegawaian, absensi, payroll | belum; desain & keputusan tercatat |
-| M5d fondasi keuangan | COA/jurnal/periode/mapping/audit, saldo awal terkunci, laporan inti, dan UI `/finance/` selesai; integrasi pembelian bahan (tunai/kredit), pemakaian bahan ke WIP, dan transfer baglog ke persediaan siap jual selesai; HPP penjualan dan late cost sudah dihitung, tetapi jurnal pendapatan/COGS, overhead, upah, dan aset belum |
+| M5d fondasi keuangan | COA/jurnal/periode/mapping/audit, saldo awal terkunci, laporan inti, dan UI `/finance/` selesai; integrasi pembelian bahan (tunai/kredit), pemakaian bahan ke WIP, transfer baglog ke persediaan siap jual, serta jurnal penjualan dan pembayaran baglog selesai; jurnal late cost, overhead, upah, dan aset belum |
 | M8 IoT kumbung | belum; desain tercatat |
 | M9–M10 PostgreSQL, pilot | belum |
 
@@ -75,8 +75,8 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Langkah terdekat
 
-1. Keuangan lanjutan: jurnal pendapatan/COGS penjualan baglog, lalu dokumen
-   sumber overhead dan upah, register aset, dan penyusutan.
+1. Keuangan lanjutan: jurnal late cost penjualan, lalu dokumen sumber
+   overhead dan upah, register aset, dan penyusutan.
 2. Fase 3: selesaikan pembayaran pembelian dan penilaian persediaan/WIP. HPP
    penjualan baglog dan late cost sudah dihitung di halaman penjualan.
 3. Fase 4: PostgreSQL, backup, dan monitoring.
@@ -85,6 +85,17 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 5. Fase 8: lengkapi REST API untuk aplikasi Android native (Kotlin).
 
 ## Riwayat singkat
+
+- 2026-12-02: **Jurnal penjualan dan pembayaran baglog**. `finance/baglog_sales.py`
+  membuat jurnal piutang `1200`/pendapatan `4100` dan HPP `5100`/persediaan
+  `1320` saat tagihan terbit, serta kas `1100`/piutang `1200` saat pembayaran.
+  `source_key` unik membuat posting idempoten; owner langsung posted,
+  admin/manager draft; tenant tanpa `FinanceSetting` tetap bisa menjual tanpa
+  jurnal. Late cost belum dijurnal. `kosongkan_produksi` sekarang ikut
+  menghapus tagihan, late cost, pembayaran, dan reservasi lot yang dihapus,
+  serta menolak jalan bila jurnal penjualannya sudah diposting atau dibalik.
+  Halaman penjualan diperbaiki kembali menyebut stok Kumbung. 7 tes baru,
+  total 248 tes Django.
 
 - 2026-12-02: **COGS penjualan baglog + late cost**. Sumber baglog siap jual
   tetap **Kumbung**; transfer Inkubasi → Kumbung memindahkan WIP ke `1320`,

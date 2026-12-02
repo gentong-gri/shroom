@@ -9,8 +9,14 @@ from django.db.models import Q
 from core.material_costing import post_stock_change
 
 from tenancy.models import (
+    BaglogInvoice,
+    BaglogInvoiceLine,
+    BaglogLateCost,
     BaglogLogging,
+    BaglogPayment,
     BaglogRackStockMovement,
+    BaglogReservation,
+    BaglogReservationMovement,
     InoculationAllocation,
     InoculationRun,
     InoculationRunMaterial,
@@ -67,6 +73,12 @@ def _hitung_data(tenants):
         "Mutasi stok baglog": rack_movements.count(),
         "Pemakaian bahan produksi": _catatan_pemakaian(tenants).count(),
         "Jurnal transfer baglog": _jurnal_transfer(tenants).count(),
+        "Reservasi pesanan baglog": BaglogReservation.objects.filter(
+            allocation__in=allocations,
+        ).count(),
+        "Tagihan penjualan baglog": _filter_tenant(
+            BaglogInvoice.objects.filter(lines__isnull=False).distinct(), tenants,
+        ).count(),
     }
 
 
@@ -78,7 +90,7 @@ def _jurnal_transfer(tenants):
     return _filter_tenant(entries, tenants)
 
 
-def _hapus_jurnal_produksi(tenants, movements):
+def _hapus_jurnal_produksi(tenants, movements, invoice_ids=(), payment_ids=()):
     """Hapus jurnal produksi draft milik data yang akan dihapus."""
     from finance.models import JournalEntry
 
@@ -90,6 +102,13 @@ def _hapus_jurnal_produksi(tenants, movements):
         entries = entries.filter(tenant__in=tenants)
     entry_ids = list(entries.values_list("pk", flat=True))
     entry_ids += list(_jurnal_transfer(tenants).values_list("pk", flat=True))
+    for source_type, ids in (("baglog_invoice", invoice_ids), ("baglog_payment", payment_ids)):
+        if not ids:
+            continue
+        sale_entries = JournalEntry.objects.filter(
+            source_type=source_type, source_id__in=[str(pk) for pk in ids],
+        )
+        entry_ids += list(_filter_tenant(sale_entries, tenants).values_list("pk", flat=True))
     entries = JournalEntry.objects.filter(pk__in=entry_ids)
     blocked = sorted(
         entries.exclude(status=JournalEntry.Status.DRAFT).values_list("number", flat=True)
@@ -208,6 +227,29 @@ class Command(BaseCommand):
                 tenant_rows = tenant_rows.filter(pk__in=tenants)
             list(tenant_rows.values_list("pk", flat=True))
 
+            # 0. Data penjualan yang memakai lot/rak ini (tagihan, late cost,
+            # pembayaran, dan reservasi). Jurnalnya diperiksa di langkah 5.
+            invoices = BaglogInvoice.objects.all()
+            if tenants is not None:
+                invoices = invoices.filter(tenant__in=tenants)
+            invoice_ids = list(invoices.values_list("pk", flat=True))
+            payments = BaglogPayment.objects.filter(invoice_id__in=invoice_ids)
+            payment_ids = list(payments.values_list("pk", flat=True))
+            reservations = BaglogReservation.objects.all()
+            if tenants is not None:
+                reservations = reservations.filter(order_line__order__tenant__in=tenants)
+            reservation_ids = list(reservations.values_list("pk", flat=True))
+            BaglogReservationMovement.objects.filter(
+                reservation_id__in=reservation_ids,
+            ).delete()
+            BaglogLateCost.objects.filter(
+                invoice_line__invoice_id__in=invoice_ids,
+            ).delete()
+            BaglogInvoiceLine.objects.filter(invoice_id__in=invoice_ids).delete()
+            payments.delete()
+            invoices.delete()
+            reservations.delete()
+
             # 1. Mutasi stok baglog dan alokasi Inokulasi.
             rack_movements = BaglogRackStockMovement.objects.all()
             if tenants is not None:
@@ -258,7 +300,9 @@ class Command(BaseCommand):
             material_ids = list(
                 _catatan_pemakaian(tenants).values_list("material_id", flat=True).distinct()
             )
-            _hapus_jurnal_produksi(tenants, _catatan_pemakaian(tenants))
+            _hapus_jurnal_produksi(
+                tenants, _catatan_pemakaian(tenants), invoice_ids, payment_ids,
+            )
             _catatan_pemakaian(tenants).delete()
             _pulihkan_saldo_bahan(tenants, material_ids)
 

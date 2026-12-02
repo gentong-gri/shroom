@@ -2,9 +2,9 @@
 {% load number_format %}
 {% block title %}Penjualan Baglog · MP Mushroom{% endblock %}
 {% block content %}
-<div class="mb-6"><p class="text-xs text-fg-subtle">Produksi / Manajemen Baglog</p><h1 class="mt-1 text-2xl font-bold tracking-tight">Penjualan Baglog</h1><p class="mt-1 text-sm text-fg-muted">Kelola harga, pesanan, reservasi stok Inkubasi, pemenuhan, tagihan, pembayaran, dan margin HPP.</p></div>
+<div class="mb-6"><p class="text-xs text-fg-subtle">Produksi / Manajemen Baglog</p><h1 class="mt-1 text-2xl font-bold tracking-tight">Penjualan Baglog</h1><p class="mt-1 text-sm text-fg-muted">Kelola harga, pesanan, reservasi stok Kumbung, pemenuhan, tagihan, pembayaran, dan margin HPP.</p></div>
 <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-  {% include 'tenancy/partials/metric.html' with label='Stok fisik siap jual' value=metrics.ready_stock detail='Baglog di Inkubasi yang sudah melewati kebijakan siap jual tenant' icon='warehouse' %}
+  {% include 'tenancy/partials/metric.html' with label='Stok fisik siap jual' value=metrics.ready_stock detail='Baglog baik di Kumbung yang siap dijual' icon='warehouse' %}
   {% include 'tenancy/partials/metric.html' with label='Stok dicadangkan' value=metrics.reserved_stock detail='Jumlah aktif pada reservasi pesanan' icon='clock' %}
   {% include 'tenancy/partials/metric.html' with label='Stok tersedia' value=metrics.available_stock detail='Siap jual dikurangi reservasi aktif' icon='check' %}
   {% include 'tenancy/partials/metric.html' with label='Pesanan aktif' value=orders|length detail='Mencakup pesanan yang menunggu stok' icon='boxes' %}
