@@ -2,10 +2,11 @@
 
 > **Status: rancangan target, belum implementasi.** Dokumen ini mengunci arah
 > arsitektur keuangan. Model, nama halaman, dan aturan posting dapat berubah
-> setelah keputusan di §15 dijawab. Kode dan tes tetap menjadi acuan.
+> setelah keputusan di §15.2 dijawab. Kode dan tes tetap menjadi acuan.
 
 Dibuat: **2026-12-02**
-Status: **rancangan target; double-entry disetujui, rincian lain terbuka**
+Diperbarui: **2026-12-02**
+Status: **rancangan target; double-entry dan default arsitektur disetujui, tanggal cutover terbuka**
 Dokumen acuan: `docs/CATATAN-INDUK.md`, `docs/DESAIN-BIAYA-PRODUKSI.md`
 
 Label yang dipakai:
@@ -25,15 +26,24 @@ Label yang dipakai:
 | 2 | Pusat transaksi | Modul keuangan menjadi pusat jurnal dan laporan formal | [KEPUTUSAN] |
 | 3 | Sumber data | Modul lain mengirim event/dokumen sumber, bukan menulis jurnal langsung | [KEPUTUSAN] |
 | 4 | Akuntansi biaya | HPP per lot dan alokasi overhead tetap menjadi subledger biaya | [SARAN] |
-| 5 | Overhead produksi | Input biaya pindah ke keuangan; periode overhead menjadi alokasi | [SARAN] |
+| 5 | Overhead produksi | Input biaya pindah ke keuangan; periode overhead menjadi alokasi | [KEPUTUSAN] |
 | 6 | Jurnal posted | Tidak dapat diedit/dihapus; koreksi memakai jurnal pembalik | [SARAN] |
 | 7 | Periode | Tutup buku mengunci periode; jurnal terlambat masuk periode terbuka | [SARAN] |
 | 8 | COA | Template COA per tenant, dapat disesuaikan sebelum dipakai | [SARAN] |
 | 9 | Aset | Register aset dan penyusutan bulanan menghasilkan jurnal | [SARAN] |
-| 10 | Batas aplikasi | App `finance/` terpisah, atau paket `tenancy/finance/` | [TERBUKA] |
+| 10 | Batas aplikasi | App `finance/` terpisah dari `tenancy/` | [KEPUTUSAN] |
+| 11 | Basis akuntansi | Akrual; pendapatan/beban diakui saat dokumen, bukan saat kas | [SARAN] |
+| 12 | Tahun fiskal | Januari–Desember, dengan tutup tahun dan laba ditahan | [SARAN] |
+| 13 | Penyerapan overhead | Full absorption: overhead produksi masuk persediaan/COGS | [KEPUTUSAN] |
+| 14 | Cost center | Ditentukan per baris bill, bukan per tenant | [KEPUTUSAN] |
+| 15 | Penyusutan | Garis lurus, mulai bulan berikutnya setelah perolehan | [KEPUTUSAN] |
+| 16 | COGS penjualan PR #7 | Ditahan sampai fondasi finance selesai | [KEPUTUSAN] |
+| 17 | Tanggal cutover | Tanggal dan saldo awal belum ditetapkan | [TERBUKA] |
 
-Keputusan double-entry dan finance sebagai pusat sudah disetujui. Keputusan
-lain di dokumen ini masih berupa rancangan sampai dijawab pemilik.
+Double-entry, finance sebagai pusat, app `finance/` terpisah, full absorption,
+cost center per baris, penyusutan bulan berikutnya, dan penahanan PR #7 sudah
+disetujui. Basis akrual, tahun fiskal, dan rincian fondasi lain di dokumen ini
+masih rancangan sampai dikonfirmasi saat implementasi.
 
 ---
 
@@ -51,16 +61,19 @@ lain di dokumen ini masih berupa rancangan sampai dijawab pemilik.
 
 ### 1.2 Termasuk v1
 
-- COA per tenant dan template COA awal.
+- COA per tenant, template COA awal, dan grup laporan keuangan.
 - Jurnal umum, jurnal harian, buku besar, neraca saldo.
 - Laba rugi dan neraca.
-- Periode akuntansi dan tutup buku bulanan.
-- Saldo awal saat cutover.
+- Tahun fiskal, periode akuntansi, tutup bulan, dan tutup tahun.
+- Saldo awal cutover dengan batch, validasi, dan penguncian.
 - Pemasukan biaya manual: sewa, listrik, air, internet, administrasi.
+- Tagihan, pembayaran, alokasi pembayaran, dan aging piutang/utang.
+- Kas/bank, transfer antar rekening, dan status rekonsiliasi.
 - Integrasi pembelian/pemakaian bahan baku.
 - Integrasi penjualan baglog, pembayaran, HPP, dan late cost.
 - Register aset tetap dan penyusutan garis lurus.
 - Rekonsiliasi subledger persediaan/piutang/utang terhadap akun kontrol.
+- Audit log, hak akses, dan constraint database untuk data keuangan.
 
 ### 1.3 Di luar v1
 
@@ -69,7 +82,8 @@ lain di dokumen ini masih berupa rancangan sampai dijawab pemilik.
 - Multi-currency dan konsolidasi antar-tenant.
 - Arus kas tidak langsung, budgeting, dan pusat biaya lanjutan.
 - Portal pelanggan untuk melihat laporan keuangan.
-- Rekonsiliasi bank otomatis.
+- Rekonsiliasi bank otomatis (impor rekening koran).
+- Approval berjenjang dan lampiran bukti wajib.
 
 ### 1.4 Kondisi saat ini dan gap
 
@@ -167,20 +181,72 @@ yang bisa dihitung tangan.
 - Selisih pembulatan tidak boleh dibuang; catat sebagai baris penyeimbang
   atau selisih yang terlihat di rekonsiliasi.
 
+### 2.8 Basis akrual dan kebijakan pengakuan
+
+Finance memakai **basis akrual**, bukan basis kas:
+
+- Pendapatan diakui saat invoice/penyerahan barang, bukan saat uang diterima.
+- Beban diakui saat bill diterima, bukan saat dibayar.
+- Piutang dan utang muncul di neraca sampai dibayar.
+- Uang muka dicatat sebagai aset/liabilitas, bukan pendapatan/beban.
+
+Tanggal pengakuan mengikuti tanggal dokumen sumber. Jika tanggal dokumen
+berbeda dengan tanggal posting, jurnal tetap memakai tanggal dokumen dan
+periode yang sesuai. Backdate hanya boleh ke periode terbuka.
+
+Kebijakan ini disimpan di `FinanceSetting` tenant, bukan di kode, agar tidak
+berubah diam-diam di tengah tahun. Perubahan kebijakan dicatat di audit log.
+
+### 2.9 Tahun fiskal dan tutup tahun
+
+- Tahun fiskal default Januari–Desember, tetapi disimpan sebagai konfigurasi
+  tenant.
+- Setiap tahun fiskal memiliki 12 periode bulanan; periode tidak boleh
+  tumpang tindih.
+- Tutup tahun hanya boleh setelah semua periode bulanan ditutup.
+- Saldo laba tahun berjalan dipindahkan ke laba ditahan melalui jurnal
+  penutup; jangan mengubah saldo akun pendapatan/beban secara langsung.
+- Tahun fiskal yang sudah ditutup tidak dibuka kembali; koreksi masuk tahun
+  berjalan.
+
+### 2.10 Peran, persetujuan, dan audit
+
+- Pisahkan hak **melihat**, **membuat draft**, **posting**, **reversal**,
+  **tutup periode**, dan **mengubah COA/mapping**.
+- Minimal owner dapat melakukan semua; admin/manager sesuai kebijakan tenant;
+  operator hanya membaca.
+- Jurnal manual dan saldo awal sebaiknya melewati draft → review → posting.
+- Setiap perubahan COA, mapping, saldo awal, posting, reversal, dan tutup
+  periode dicatat di audit log.
+- Audit log tidak boleh dihapus melalui UI.
+
+Matriks awal:
+
+| Aksi | Owner | Admin/manager | Operator |
+|---|---|---|---|
+| Lihat jurnal/laporan | Ya | Ya | Ya |
+| Buat draft bill/jurnal | Ya | Ya | Tidak |
+| Posting dan reversal | Ya | Ya | Tidak |
+| Tutup periode/tahun | Ya | Tidak | Tidak |
+| Ubah COA/mapping/saldo awal | Ya | Tidak | Tidak |
+| Lihat audit log | Ya | Ya | Tidak |
+
+Matriks ini dapat dipersempit per tenant, tetapi operator tidak boleh mendapat
+hak posting tanpa keputusan owner tertulis.
+
 ---
 
 ## 3. Batas modul dan kontrak integrasi
 
 ### 3.1 Pilihan batas aplikasi
 
-**[SARAN] App Django baru `finance/`.** Alasannya: model dan laporan keuangan
-cukup besar, dan `tenancy/models.py` sudah sangat panjang. `finance` boleh
+**[KEPUTUSAN] App Django baru `finance/`.** Alasannya: model dan laporan
+keuangan cukup besar, dan `tenancy/models.py` sudah sangat panjang. `finance`
 memakai foreign key string ke `tenancy.Tenant` agar tidak mengimpor model
 tenant secara langsung.
 
-Alternatif: paket `tenancy/finance/` di dalam app yang sama. Data model dan
-kontrak API tetap sama; yang berbeda hanya lokasi kode dan migrasi. Keputusan
-ini masih **[TERBUKA]**.
+Alternatif paket `tenancy/finance/` tidak dipakai. Data model dan kontrak API
+tetap sama, tetapi lokasi kode dan migrasi berada di app terpisah.
 
 ### 3.2 API posting
 
@@ -224,6 +290,26 @@ ada; payload yang berbeda untuk event key yang sama harus ditolak.
 | Late cost | Produksi/Keuangan | `BaglogLateCost` + periode overhead |
 | Penyusutan | Keuangan | `DepreciationEntry` |
 
+### 3.4 Checklist fondasi operasional
+
+Dua belas hal berikut wajib ada sebelum finance dipakai untuk data produksi.
+Rinciannya ada di §2–§12.
+
+| No | Fondasi | Ringkasan |
+|---|---|---|
+| 1 | Kebijakan akuntansi | Akrual, tanggal pengakuan, pembulatan |
+| 2 | Tahun fiskal | 12 periode, tutup tahun, laba ditahan |
+| 3 | COA dan grup laporan | Akun + `report_group` untuk neraca/laba rugi |
+| 4 | Mapping berversi | `effective_from`/`effective_to` dan audit |
+| 5 | Saldo awal | Batch, daftar pendukung, lock setelah posting |
+| 6 | Piutang/utang | Subledger pihak dan aging |
+| 7 | Alokasi pembayaran | Sebagian, beberapa bill, kelebihan bayar |
+| 8 | Kas/bank | Master rekening, transfer, status rekonsiliasi |
+| 9 | Hak akses dan audit | Create/post/reverse/close terpisah; audit log |
+| 10 | Constraint | Debit/kredit, unique, PROTECT, index, lock |
+| 11 | Onboarding | Feature, seed COA/mapping, checklist aktivasi |
+| 12 | Integrasi | Event key, status dokumen sumber, rollback atomik |
+
 ---
 
 ## 4. Model data inti
@@ -237,24 +323,28 @@ ada; payload yang berbeda untuk event key yang sama harus ditolak.
 | `name` | Nama akun dalam Bahasa Indonesia |
 | `account_type` | `asset`, `liability`, `equity`, `revenue`, `cogs`, `expense` |
 | `normal_balance` | `debit` atau `credit`; diturunkan dari tipe tetapi disimpan untuk audit |
+| `report_group` | Grup penyajian: `current_asset`, `fixed_asset`, `other_asset`, `current_liability`, `long_term_liability`, `equity`, `revenue`, `cogs`, `operating_expense`, `other_income`, `other_expense` |
 | `parent` | Header COA; parent harus tenant yang sama |
 | `is_postable` | Header tidak boleh diposting; akun detail boleh |
-| `is_cash_account` | Untuk kas/bank yang bisa dipilih saat pembayaran |
+| `is_cash_account` | Penanda cepat untuk kas/bank; detail rekening ada di `CashAccount` |
 | `is_active` | Akun lama dinonaktifkan, tidak dihapus jika sudah dipakai |
 
 Akun dengan anak tidak boleh `is_postable=True`. Kode dan tipe akun tidak
-boleh diubah setelah ada jurnal yang memakainya.
+boleh diubah setelah ada jurnal yang memakainya. `report_group` wajib untuk
+akun postable; tanpa grup, akun tidak akan muncul di baris laporan yang benar.
 
 ### 4.2 `AccountingPeriod`
 
 | Field | Aturan |
 |---|---|
-| `tenant`, `period` | `period` selalu tanggal 1 bulan terkait; unik per tenant |
+| `tenant`, `fiscal_year`, `period` | `period` selalu tanggal 1 bulan terkait; unik per tenant |
 | `status` | `open`, `closed` |
 | `closed_by`, `closed_at` | Jejak audit tutup buku |
+| `reconciled_by`, `reconciled_at` | Opsional; bukti rekonsiliasi sebelum tutup |
 
 Periode yang sudah `closed` tidak boleh dibuka kembali. Koreksi masuk periode
-terbuka berikutnya.
+terbuka berikutnya. Tutup tahun hanya boleh dilakukan setelah semua periode
+bulan terkait ditutup.
 
 ### 4.3 `JournalEntry`
 
@@ -268,7 +358,7 @@ terbuka berikutnya.
 | `source_module`, `source_type`, `source_id` | Metadata dokumen sumber |
 | `source_key` | Idempotency; unik per tenant bila tidak kosong |
 | `source_period` | Opsional; periode asal untuk koreksi/late cost |
-| `party` | Opsional; pelanggan/pemasok untuk piutang/utang |
+| `party_type`, `party_id`, `party_name` | Opsional; snapshot pelanggan/pemasok, bukan FK yang bisa berubah |
 | `status` | `draft`, `posted`, `reversed` |
 | `reversal_of` | Menunjuk jurnal yang dibalik |
 | `posted_by`, `posted_at` | Jejak audit |
@@ -310,23 +400,43 @@ Mapping akun kontrol per tenant, misalnya:
 | `DEPRECIATION_EXPENSE` | 6160 Penyusutan |
 | `ACCUMULATED_DEPRECIATION` | 1510 Akumulasi Penyusutan |
 | `RETAINED_EARNINGS` | 3200 Laba Ditahan |
+| `CURRENT_YEAR_EARNINGS` | 3300 Laba Tahun Berjalan |
 
-Mapping divalidasi terhadap tipe akun. Mapping tidak boleh menunjuk akun
-header atau akun tenant lain.
+Mapping memiliki `effective_from` dan `effective_to` (nullable). Satu tenant
+hanya boleh punya satu mapping aktif per key pada satu tanggal. Perubahan
+mapping menutup baris lama dan membuat baris baru; jurnal lama tetap memakai
+akun yang tersimpan di `JournalLine`.
 
-### 4.6 Dokumen biaya: `FinanceBill` dan `FinancePayment`
+Mapping divalidasi terhadap tipe akun dan `report_group`. Mapping tidak boleh
+menunjuk akun header, akun nonaktif, atau akun tenant lain. Setiap perubahan
+mapping dicatat di `FinanceAuditLog`.
+
+### 4.6 Dokumen biaya, pembayaran, dan alokasi
 
 Untuk biaya yang tidak berasal dari modul lain, misalnya sewa, listrik, air,
 internet, dan administrasi:
 
-- `FinanceBill`: tenant, nomor, tanggal, jatuh tempo, pihak opsional, status
-  `draft`/`posted`/`paid`/`void`, keterangan.
+- `FinanceBill`: tenant, nomor, tanggal, jatuh tempo, pihak, status
+  `draft`/`posted`/`partially_paid`/`paid`/`void`, `amount_total`,
+  `amount_paid`, keterangan, dan jurnal.
 - `FinanceBillLine`: akun beban/aset, jumlah, `cost_center`, keterangan.
-- `FinancePayment`: bill, tanggal, jumlah, akun kas/bank, jurnal.
+- `FinancePayment`: tenant, nomor, tanggal, pihak, jumlah, akun kas/bank,
+  status `draft`/`posted`/`void`, referensi, dan jurnal. Pembayaran tidak lagi
+  terikat ke satu bill.
+- `FinancePaymentAllocation`: pembayaran, bill (opsional), `source_type`,
+  `source_id`, jumlah. Satu pembayaran boleh dialokasikan ke beberapa bill;
+  satu bill boleh dibayar beberapa kali.
+
+Total alokasi tidak boleh melebihi jumlah pembayaran. Jika belum seluruh
+pembayaran dialokasikan, sisa dicatat sebagai uang muka; total alokasi +
+uang muka = jumlah pembayaran. Pembayaran sebagian mengubah status bill
+menjadi `partially_paid`; pelunasan menjadi `paid`.
 
 Biaya produksi memakai `cost_center=production` dan akun pool overhead; biaya
 administrasi memakai akun beban langsung. Satu bill boleh memiliki beberapa
-baris dengan cost center berbeda.
+baris dengan cost center berbeda. Untuk sementara, lampiran bukti dan
+approval berjenjang tidak wajib; keduanya dapat ditambahkan tanpa mengubah
+jurnal.
 
 ### 4.7 `Asset` dan `DepreciationEntry`
 
@@ -341,22 +451,119 @@ data operasional mesin.
 
 ### 4.8 Saldo awal
 
-Saldo awal direpresentasikan sebagai `JournalEntry` dengan `entry_type=opening`,
-bukan tabel saldo terpisah. Hanya akun neraca yang boleh dipakai; selisih
-diseimbangkan ke akun ekuitas saldo awal. Saldo awal tidak boleh menimpa
-jurnal operasional.
+Saldo awal memakai `OpeningBalanceBatch` dan `OpeningBalanceLine`, lalu
+menghasilkan `JournalEntry` dengan `entry_type=opening`.
 
-### 4.9 Nomor jurnal
+| Model | Field penting |
+|---|---|
+| `OpeningBalanceBatch` | tenant, tanggal cutover, status `draft`/`posted`/`locked`, `prepared_by`, `approved_by`, `locked_at`, catatan, jurnal |
+| `OpeningBalanceLine` | batch, akun, debit, kredit, memo, `party_type`/`party_id` opsional |
 
-Nomor jurnal dibuat dengan tabel sequence per tenant dan tahun, lalu
-`select_for_update()` saat mengambil nomor. Format yang diusulkan:
+Aturan:
+
+- Hanya akun neraca yang boleh dipakai; akun pendapatan/beban ditolak.
+- Total debit harus sama dengan total kredit.
+- Baris boleh diinput manual atau diimpor; setiap baris wajib punya referensi
+  daftar pendukung.
+- Piutang, utang, persediaan, dan aset tetap punya daftar pendukung per akun.
+- Batch harus disetujui sebelum `posted`; setelah `posted`, batch `locked`.
+- Setelah ada jurnal operasional, saldo awal tidak boleh diubah; koreksi
+  memakai jurnal penyesuaian di periode terbuka.
+- Hanya satu batch aktif per tenant; batch nol opsional untuk tenant baru.
+
+### 4.9 Nomor dokumen
+
+Semua dokumen memakai `DocumentSequence`: tenant, `doc_type`, tahun,
+`last_number`, dan `updated_at`; unik per tenant, tipe, dan tahun. Nomor
+jurnal, bill, payment, transfer, dan saldo awal memakai sequence yang sama
+polanya, dengan prefix berbeda.
 
 ```text
 JU-2026-000001
+BIL-2026-000001
+PAY-2026-000001
+TRF-2026-000001
 ```
 
-Nomor tidak boleh dipakai ulang meskipun jurnal dihapus (draft yang dihapus
-tetap meninggalkan jejak sequence).
+Sequence diambil dengan `select_for_update()` agar dua pengguna tidak
+mendapat nomor sama. Nomor tidak boleh dipakai ulang meskipun draft dihapus.
+
+### 4.10 `FiscalYear`
+
+| Field | Aturan |
+|---|---|
+| `tenant`, `year` | Unik per tenant |
+| `start_date`, `end_date` | Default 1 Januari–31 Desember; tidak boleh tumpang tindih |
+| `status` | `open`, `closed` |
+| `closed_by`, `closed_at` | Jejak audit tutup tahun |
+
+Membuat tahun fiskal juga membuat 12 `AccountingPeriod`. Tutup tahun dilakukan
+setelah semua periode bulan ditutup, lalu laba tahun berjalan dipindahkan ke
+laba ditahan melalui jurnal penutup.
+
+### 4.11 `CashAccount` dan `CashTransfer`
+
+`Account` hanya menandai akun kas/bank. Detail operasional rekening disimpan
+di model terpisah:
+
+| Model | Field penting |
+|---|---|
+| `CashAccount` | tenant, akun COA (one-to-one), jenis `cash`/`bank`, nama bank, nomor rekening, pemilik rekening, aktif |
+| `CashTransfer` | tenant, nomor, tanggal, rekening asal, rekening tujuan, jumlah, biaya transfer, status `posted`/`void`, jurnal |
+
+Aturan:
+
+- Rekening asal dan tujuan harus berbeda serta berada di tenant yang sama.
+- Transfer bukan pendapatan/beban; hanya perpindahan aset.
+- Biaya transfer, jika ada, dicatat sebagai beban terpisah.
+- Saldo awal rekening masuk melalui batch saldo awal, bukan diedit langsung.
+- Status rekonsiliasi bank disimpan per rekening dan per periode; rekonsiliasi
+  otomatis menyusul.
+
+### 4.12 `FinanceAuditLog`
+
+| Field | Aturan |
+|---|---|
+| `tenant`, `user` | Pelaku; user boleh null untuk proses sistem |
+| `action` | `create`, `update`, `post`, `reverse`, `close`, `lock`, `void` |
+| `object_type`, `object_id` | Objek yang berubah |
+| `before`, `after` | Snapshot JSON; jangan simpan rahasia |
+| `reason` | Alasan, wajib untuk reversal/koreksi |
+| `created_at` | Waktu |
+
+Audit log bersifat append-only dan tidak bisa dihapus dari UI. Perubahan COA,
+mapping, saldo awal, jurnal, bill, payment, dan tutup periode wajib tercatat.
+
+### 4.13 Subledger pihak (piutang/utang)
+
+Tidak membuat master pelanggan/pemasok baru. Gunakan `TenantCustomer` yang
+sudah ada; finance menyimpan `party_id` dan snapshot nama agar riwayat tidak
+berubah saat master diganti nama.
+
+- Kartu pihak dan aging dihitung dari jurnal ber-party + dokumen sumber +
+alokasi pembayaran.
+- `FinanceBill` menyediakan jatuh tempo untuk utang.
+- Invoice penjualan perlu `due_date` saat integrasi agar aging piutang benar.
+- Pembayaran pelanggan nantinya memakai `FinancePaymentAllocation` yang sama;
+  `BaglogPayment` yang sekarang terikat satu invoice menjadi sumber dokumen,
+  bukan satu-satunya tempat alokasi.
+- Aging memakai bucket 0–30, 31–60, 61–90, dan >90 hari; tanggal acuan adalah
+  tanggal laporan, bukan tanggal posting.
+
+### 4.14 `FinanceSetting`
+
+Satu baris per tenant:
+
+| Field | Aturan |
+|---|---|
+| `tenant` | One-to-one |
+| `accounting_basis` | Default `accrual`; jangan diubah setelah jurnal pertama |
+| `fiscal_year_start_month` | Default 1 (Januari); v1 hanya mendukung 1, nilai lain ditolak |
+| `rounding` | Default 0 untuk rupiah; disimpan agar laporan konsisten |
+| `finance_start_date` | Tanggal cutover/aktivasi finance |
+| `updated_by`, `updated_at` | Jejak audit |
+
+Perubahan `FinanceSetting` hanya untuk owner dan wajib masuk `FinanceAuditLog`.
 
 ---
 
@@ -409,6 +616,21 @@ tetap meninggalkan jejak sequence).
 Biaya produksi masuk ke akun ini, lalu dialokasikan ke WIP/persediaan/COGS.
 Saldo yang tersisa menunjukkan overhead belum terserap atau lebih terserap.
 
+Pemetaan `report_group` default:
+
+| Tipe akun | `report_group` | Contoh |
+|---|---|---|
+| `asset` | `current_asset` atau `fixed_asset` | 1100–1400 current; 1500 fixed; 1510 contra fixed |
+| `liability` | `current_liability` | 2100–2130 |
+| `equity` | `equity` | 3100–3300 |
+| `revenue` | `revenue` | 4100–4200 |
+| `cogs` | `cogs` | 5100–5200 |
+| `expense` | `operating_expense` | 6100–6180 |
+
+Akun header (`1000`, `2000`, dan seterusnya) tidak wajib punya grup karena
+tidak diposting. Akun contra seperti `1510` tetap `fixed_asset`; tanda minus
+diterapkan saat menyusun neraca, bukan dengan mengubah tipe akun.
+
 ### 5.2 Aturan COA
 
 - Template disalin per tenant; tenant tidak memakai baris akun global.
@@ -416,6 +638,37 @@ Saldo yang tersisa menunjukkan overhead belum terserap atau lebih terserap.
 - Akun yang sudah dipakai tidak boleh dihapus; nonaktifkan.
 - Akun kontrol tidak boleh dipakai untuk jurnal manual biasa.
 - Mapping akun wajib lengkap sebelum fitur finance diaktifkan.
+- Setiap akun postable wajib punya `report_group`; akun header boleh kosong.
+- `report_group` menentukan baris neraca/laba rugi, bukan hanya parent COA.
+- Mapping memakai rentang tanggal; jangan menimpa mapping lama.
+
+### 5.3 Constraint, indeks, dan konkurensi
+
+Constraint wajib di database, bukan hanya di form:
+
+- `Account`: unik `(tenant, code)`; `parent` harus tenant sama; akun yang sudah
+  dipakai memakai `PROTECT`.
+- `AccountingPeriod`: unik `(tenant, period)` dan `(tenant, fiscal_year,
+  period)`; tanggal di dalam rentang tahun fiskal.
+- `JournalEntry`: unik `(tenant, source_key)` bila `source_key` tidak kosong;
+  nomor unik `(tenant, number)`; `reversal_of` tidak boleh menunjuk dirinya.
+- `JournalLine`: `debit >= 0`, `credit >= 0`, dan tepat satu sisi > 0.
+- `AccountMapping`: unik `(tenant, key, effective_from)`; rentang aktif tidak
+  boleh tumpang tindih.
+- `DocumentSequence`: unik `(tenant, doc_type, year)` dan `last_number >= 0`.
+- `FinancePaymentAllocation`: jumlah alokasi per payment tidak boleh melebihi
+  jumlah payment; validasi dilakukan dalam transaksi.
+- Semua FK dokumen finansial memakai `PROTECT`, bukan `CASCADE`, kecuali draft
+  anak yang memang boleh ikut terhapus.
+
+Indeks minimum: `(tenant, date)`, `(tenant, status)`, `(account, date)`,
+`(tenant, party_type, party_id)`, dan `(tenant, due_date)` untuk aging.
+
+Konkurensi: ambil nomor dengan `select_for_update()` pada `DocumentSequence`,
+kunci `AccountingPeriod` saat posting, dan gunakan satu transaksi atomik untuk
+dokumen sumber + jurnal + audit. Jangan memakai `bulk_create` untuk jurnal.
+SQLite mengunci database; aturan ini tetap wajib agar aman saat pindah ke
+PostgreSQL/MariaDB.
 
 ---
 
@@ -509,6 +762,20 @@ mencampur harga perolehan dengan nilai buku. Saldo awal harus seimbang. Jika
 ada selisih, jangan disembunyikan; buat akun selisih saldo awal dan jelaskan
 di berita acara cutover.
 
+### 6.7 Pembayaran tagihan, alokasi, dan transfer kas
+
+| Peristiwa | Debit | Kredit | Catatan |
+|---|---|---|---|
+| Bayar bill | 2100 Utang Usaha | 1100 Kas/1110 Bank | Jurnal dibuat sekali; alokasi tidak menambah jurnal |
+| Alokasi pembayaran | — | — | Hanya menghubungkan payment ke bill/invoice; tidak ada jurnal baru |
+| Uang muka belum teralokasi | 1400 Beban Dibayar Dimuka/aset uang muka | 1100 Kas/1110 Bank | Jangan biarkan pembayaran menggantung |
+| Transfer kas ke bank | 1110 Bank | 1100 Kas | Perpindahan aset, bukan pendapatan/beban |
+| Biaya transfer | 6180 Beban Lain-lain | 1100 Kas/1110 Bank | Beban terpisah dari transfer |
+
+Satu pembayaran boleh memiliki beberapa alokasi. Total alokasi tidak boleh
+melebihi jumlah pembayaran; sisa yang belum dialokasikan diperlakukan sebagai
+uang muka atau dikembalikan, bukan disimpan sebagai angka negatif.
+
 ---
 
 ## 7. Laporan
@@ -522,6 +789,9 @@ di berita acara cutover.
 | Neraca | Aset = liabilitas + ekuitas | Akun asset/liability/equity |
 | Arus kas | Belum v1 | Jurnal kas/bank |
 | Kartu aset | Harga perolehan, akumulasi, nilai buku | Register aset |
+| Aging piutang/utang | Saldo per pihak dan bucket umur | Jurnal party + dokumen + alokasi |
+| Buku kas/bank | Mutasi per rekening dan saldo | `CashAccount` + jurnal |
+| Neraca saldo per grup | Saldo akun dikelompokkan untuk laporan | `report_group` |
 
 ### 7.1 Rekonsiliasi wajib
 
@@ -545,6 +815,16 @@ sumbernya; jangan menyesuaikan angka GL agar terlihat cocok.
 - Laporan per tanggal memakai tanggal jurnal, bukan tanggal input.
 - Laba tahun berjalan dihitung dari pendapatan - beban sejak awal tahun.
 - Tutup tahun memindahkan laba tahun berjalan ke laba ditahan.
+- Baris laporan mengikuti `report_group`, bukan hanya urutan kode akun.
+- Aging memakai tanggal jatuh tempo dokumen; tanpa jatuh tempo, pakai tanggal
+  dokumen dan tandai sebagai estimasi.
+
+### 7.3 Status rekonsiliasi
+
+Setiap tutup periode memiliki status rekonsiliasi: `pending`, `in_progress`,
+`reconciled`, atau `difference`. Status `difference` wajib menyimpan selisih
+per akun kontrol dan alasan yang disetujui. Periode tidak boleh ditutup selama
+status masih `pending` atau `difference` tanpa persetujuan owner.
 
 ---
 
@@ -554,11 +834,14 @@ Urutan tutup bulan:
 
 1. Pastikan semua dokumen sumber bulan itu sudah posted.
 2. Jalankan alokasi overhead produksi dan posting jurnal alokasinya.
-3. Rekonsiliasi subledger dengan akun kontrol.
+3. Rekonsiliasi subledger dengan akun kontrol dan ubah status menjadi
+   `reconciled`.
 4. Tutup `AccountingPeriod`.
 
 Aturan:
 
+- Jika tenant punya saldo awal, batch harus berstatus `locked` sebelum jurnal
+  operasional pertama.
 - Periode `closed` tidak menerima jurnal baru, termasuk jurnal manual.
 - Koreksi setelah tutup masuk periode terbuka berikutnya.
 - Jurnal koreksi menyimpan `source_period` agar laporan manajemen bisa
@@ -566,6 +849,16 @@ Aturan:
 - Late cost penjualan hanya untuk baglog yang sudah terjual.
 - Late cost yang belum terjual masuk nilai persediaan/WIP, bukan COGS.
 - Jangan membuka kembali periode lama; buat jurnal pembalik.
+
+### 8.1 Tutup tahun
+
+1. Pastikan 12 periode tahun fiskal sudah ditutup.
+2. Buat jurnal penutup: pendapatan, HPP, dan beban dipindahkan ke laba
+   tahun berjalan, lalu ke laba ditahan.
+3. Tutup `FiscalYear`; tahun itu tidak boleh menerima jurnal lagi.
+4. Buat tahun fiskal dan 12 periode berikutnya.
+5. Jangan menghapus atau mengubah jurnal penutup; koreksi memakai jurnal
+   pembalik di tahun berjalan.
 
 `ProductionOverheadPeriod` dan `AccountingPeriod` adalah dua hal berbeda:
 
@@ -590,8 +883,9 @@ terpisah.
 - Penyusutan aset kantor: `Dr 6160 / Cr 1510`.
 - Pelepasan aset belum masuk v1; jurnal gain/loss dan UI pelepasan menyusul.
 
-Kebijakan yang masih terbuka: penyusutan dimulai bulan perolehan atau bulan
-berikutnya, dan apakah satu bulan penuh atau prorata hari.
+Penyusutan dimulai **bulan berikutnya** setelah perolehan dan dihitung satu
+bulan penuh. Prorata hari hanya dipakai untuk pelepasan aset di tengah bulan
+jika fitur pelepasan sudah ada. Nilai residu tidak disusutkan.
 
 ---
 
@@ -607,17 +901,22 @@ yang diusulkan: `finance`.
 | `/finance/journal/` | Jurnal harian, filter tanggal/sumber |
 | `/finance/journal/new/` | Jurnal manual (modal) |
 | `/finance/ledger/` | Buku besar per akun |
-| `/finance/bills/` | Tagihan/biaya dan pembayaran |
+| `/finance/bills/` | Tagihan/biaya, pembayaran, dan alokasi |
+| `/finance/cash/` | Master kas/bank dan transfer |
+| `/finance/opening/` | Batch saldo awal dan validasi |
 | `/finance/assets/` | Register aset dan penyusutan |
 | `/finance/reports/trial-balance/` | Neraca saldo |
 | `/finance/reports/income/` | Laba rugi |
 | `/finance/reports/balance-sheet/` | Neraca |
-| `/finance/periods/` | Buka/tutup periode |
+| `/finance/reports/aging/` | Aging piutang dan utang |
+| `/finance/periods/` | Tahun fiskal, periode, tutup bulan/tahun |
+| `/finance/audit/` | Audit log finance |
 
 Aturan UI tetap: metrik dulu, aksi setelah metrik, modal 900 px, toast global,
 `AngkaInput`/`data-angka`, dan label Bahasa Indonesia. Halaman overhead
 produksi tetap ada, tetapi menaut ke jurnal finance dan tidak lagi menjadi
-tempat input biaya.
+tempat input biaya. Tombol posting, reversal, dan tutup buku hanya tampil
+untuk peran yang berhak.
 
 ---
 
@@ -650,6 +949,24 @@ Yang berubah:
   alokasi lot.
 - Laporan HPP dan laporan keuangan harus punya tes rekonsiliasi.
 
+### 11.1 Kunci dokumen sumber
+
+Dokumen sumber yang sudah menghasilkan jurnal tidak boleh diedit. Tambahkan
+status finance pada dokumen sumber, misalnya `pending`, `posted`, `failed`,
+`not_applicable`, dan relasi opsional ke `JournalEntry`.
+
+Aturan integrasi:
+
+- Posting sumber dan jurnal berada dalam satu `transaction.atomic()`.
+- Jika mapping belum lengkap, transaksi gagal dan dokumen sumber tetap draft.
+- Jika `event_key` sudah ada, API mengembalikan jurnal lama; payload berbeda
+  ditolak.
+- Dokumen sumber yang sudah `posted` hanya boleh dikoreksi lewat pembalik atau
+  dokumen koreksi.
+- Jika fitur finance belum aktif, status `not_applicable` dan modul sumber
+  berjalan seperti sekarang.
+- Jangan memakai signal Django untuk posting; panggil service secara eksplisit.
+
 Jika COGS penjualan yang sedang dikerjakan belum masuk `master`, desain ini
 menjadi target integrasinya. Jangan membuat dua ledger COGS yang terpisah.
 
@@ -659,29 +976,45 @@ menjadi target integrasinya. Jangan membuat dua ledger COGS yang terpisah.
 
 ### 12.1 Tenant baru
 
-- Saat fitur finance diaktifkan, salin template COA dan mapping default.
+- Tambahkan `Feature` finance dan petakan ke paket yang berhak.
+- Buat `FinanceSetting`: basis akrual, awal tahun fiskal, dan tanggal mulai.
+- Saat fitur diaktifkan, salin template COA, `report_group`, mapping default,
+  dan buat tahun fiskal + 12 periode.
+- Buat `CashAccount` awal untuk kas dan bank; saldo nol.
+- Tetapkan peran finance minimal owner dan admin.
 - Belum ada saldo awal; semua akun nol.
 - Dokumen sumber setelah aktivasi wajib menghasilkan jurnal.
+- Checklist aktivasi: COA lengkap, mapping lengkap, tahun fiskal ada, kas/bank
+  ada, peran ada, dan halaman laporan bisa dibuka.
+- Jangan mengaktifkan fitur jika mapping wajib belum lengkap.
 
 ### 12.2 Tenant yang sudah berjalan
 
-- Tetapkan tanggal cutover.
-- Susun saldo awal: kas/bank, persediaan bahan, WIP/baglog, piutang,
-  utang, aset tetap, dan ekuitas penyeimbang.
+- Tetapkan tanggal cutover dan freeze date untuk input transaksi lama.
+- Susun batch saldo awal: kas/bank per rekening, persediaan bahan, WIP/baglog,
+  piutang per pelanggan, utang per pemasok, aset tetap dan akumulasi,
+  serta ekuitas penyeimbang.
+- Sertakan daftar pendukung piutang, utang, dan persediaan; saldo tanpa
+  pendukung tidak boleh dianggap final.
+- Batch harus seimbang dan disetujui owner sebelum `locked`.
 - Jangan memutar ulang seluruh histori transaksi lama ke jurnal.
 - Invoice/pembelian sebelum cutover cukup menjadi saldo awal agregat.
 - Data uji boleh direset; data produksi tidak boleh dihapus tanpa persetujuan.
+- Setelah saldo awal `locked`, perubahan hanya lewat jurnal penyesuaian.
 
 ### 12.3 Urutan teknis
 
 1. Tambah model dan migrasi skema.
-2. Seed COA dan mapping untuk tenant yang diaktifkan.
-3. Buat saldo awal dan kunci periode cutover.
-4. Aktifkan integrasi modul sumber satu per satu.
-5. Jalankan rekonsiliasi sebelum tutup bulan pertama.
+2. Seed `Feature` finance, COA, grup laporan, dan mapping untuk tenant yang
+   diaktifkan.
+3. Buat tahun fiskal dan periode cutover.
+4. Buat batch saldo awal, validasi, setujui, lalu `locked`.
+5. Aktifkan integrasi modul sumber satu per satu.
+6. Jalankan rekonsiliasi dan tutup bulan pertama.
+7. Simpan berita acara cutover dan daftar selisih yang disetujui.
 
 Tidak ada migrasi destruktif ke data produksi. Data lama yang tidak bisa
-dipetakan otomatis harus masuk daftar selisih cutover.
+dipetakan otomatis harus masuk daftar selisih cutover, bukan diabaikan.
 
 ---
 
@@ -690,12 +1023,12 @@ dipetakan otomatis harus masuk daftar selisih cutover.
 | Tahap | Isi | Hasil yang bisa diuji |
 |---|---|---|
 | 0 | Dokumen desain dan keputusan | Rancangan disetujui |
-| 1 | Fondasi: COA, periode, jurnal, mapping, saldo awal | Jurnal seimbang, buku besar, neraca saldo |
-| 2 | Dokumen biaya dan laporan | Bill/payment, laba rugi, neraca |
-| 3 | Integrasi material, penjualan, overhead | Jurnal sumber, COGS, late cost, rekonsiliasi |
-| 4 | Aset tetap dan penyusutan | Register aset dan jurnal penyusutan |
-| 5 | Payroll/HR, pajak, kas/bank lanjutan | Integrasi upah dan pajak |
-| 6 | Pengerasan | Uji beban, audit, dokumentasi |
+| 1A | Fondasi akuntansi: kebijakan, tahun fiskal, COA + grup laporan, jurnal, periode, mapping, saldo awal, hak akses, audit, constraint, seed tenant | Jurnal seimbang, buku besar, neraca saldo, saldo awal terkunci |
+| 1B | Operasional: bill/payment, alokasi, kas/bank, transfer, piutang/utang, aging, laporan dasar | Bill terbayar sebagian/penuh, aging benar, rekonsiliasi |
+| 2 | Integrasi material, penjualan, overhead | Jurnal sumber, COGS, late cost, dokumen sumber terkunci |
+| 3 | Aset tetap dan penyusutan | Register aset dan jurnal penyusutan |
+| 4 | Payroll/HR, pajak, rekonsiliasi bank | Integrasi upah, pajak, impor rekening koran |
+| 5 | Pengerasan | Uji beban, audit, dokumentasi |
 
 Setiap tahap harus menjadi PR terpisah dengan tes dan pembaruan STATUS.
 
@@ -710,9 +1043,15 @@ Setiap tahap harus menjadi PR terpisah dengan tes dan pembaruan STATUS.
 - Akun header, akun nonaktif, dan akun tenant lain ditolak.
 - Jurnal posted tidak bisa diedit/dihapus.
 - Jurnal pembalik menghasilkan saldo nol.
-- Periode closed menolak jurnal.
-- Idempotency key yang sama tidak membuat jurnal ganda.
-- Nomor jurnal unik dan tidak dipakai ulang.
+- Periode closed menolak jurnal; tahun fiskal closed menolak semua periode.
+- Idempotency key yang sama tidak membuat jurnal ganda; payload berbeda ditolak.
+- Nomor jurnal/dokumen unik dan tidak dipakai ulang.
+- Constraint `(tenant, code)` akun, `(tenant, period)` periode, dan
+  `(tenant, source_key)` jurnal diuji di level database.
+- Mapping dengan tanggal berlaku yang tumpang tindih ditolak.
+- Saldo awal tidak seimbang atau memakai akun laba rugi ditolak.
+- Saldo awal `locked` tidak bisa diubah; jurnal operasional setelah lock tetap
+  boleh.
 
 ### 14.2 Laporan
 
@@ -721,6 +1060,9 @@ Setiap tahap harus menjadi PR terpisah dengan tes dan pembaruan STATUS.
 - Neraca: aset = liabilitas + ekuitas.
 - Laba tahun berjalan masuk ekuitas.
 - Jurnal draft tidak muncul di laporan.
+- Akun dengan `report_group` berbeda muncul di baris laporan yang benar.
+- Aging piutang/utang cocok dengan saldo akun kontrol per pihak.
+- Buku kas/bank cocok dengan saldo `CashAccount` dan jurnal.
 
 ### 14.3 Integrasi
 
@@ -733,8 +1075,24 @@ Setiap tahap harus menjadi PR terpisah dengan tes dan pembaruan STATUS.
 - Late cost positif/negatif menyesuaikan COGS tanpa menimpa snapshot.
 - Penyusutan aset kantor Rp200.000: beban +200.000, akumulasi +200.000.
 - Penyusutan aset produksi Rp200.000: kontrol overhead +200.000, akumulasi +200.000.
+- Transfer kas Rp1.000.000: kas -1.000.000, bank +1.000.000, tanpa laba rugi.
 
-### 14.4 Isolasi dan UI
+### 14.4 Operasional dan kontrol
+
+- Bill Rp1.000.000 dibayar Rp400.000: status `partially_paid`, sisa utang
+  Rp600.000, tidak ada jurnal alokasi tambahan.
+- Satu pembayaran Rp1.000.000 dialokasikan ke dua bill; total alokasi sama
+  dengan jumlah kedua bill dan tidak boleh melebihi pembayaran.
+- Kelebihan bayar menjadi uang muka, bukan saldo negatif.
+- Tutup bulan gagal jika rekonsiliasi `pending`/`difference` tanpa persetujuan.
+- Tutup tahun memindahkan laba tahun berjalan ke laba ditahan dan menolak
+  jurnal baru di tahun itu.
+- Audit log mencatat posting, reversal, perubahan mapping, saldo awal, dan
+  tutup periode; tidak bisa dihapus.
+- Dokumen sumber posted tidak bisa diedit; percobaan edit ditolak.
+- Dua request posting bersamaan tidak menghasilkan jurnal ganda.
+
+### 14.5 Isolasi dan UI
 
 - Tenant B tidak bisa membaca/mengubah akun, jurnal, bill, aset tenant A.
 - Halaman finance menolak pengguna tanpa fitur.
@@ -742,18 +1100,35 @@ Setiap tahap harus menjadi PR terpisah dengan tes dan pembaruan STATUS.
 
 ---
 
-## 15. Keputusan yang masih terbuka
+## 15. Keputusan
+
+### 15.1 Sudah diputuskan
+
+| Area | Keputusan |
+|---|---|
+| Akuntansi biaya | Full absorption; overhead produksi masuk persediaan/COGS |
+| Overhead | Input biaya pindah ke finance; periode overhead menjadi alokasi |
+| Cost center | Ditentukan per baris bill, bukan per tenant |
+| Aplikasi | App `finance/` terpisah dari `tenancy/` |
+| Penyusutan | Garis lurus, mulai bulan berikutnya, satu bulan penuh |
+| COGS PR #7 | Ditahan sampai fondasi finance selesai |
+
+### 15.2 Masih terbuka
 
 | No | Keputusan | Saran | Dampak |
 |---|---|---|---|
-| 1 | Full absorption atau direct costing | Full absorption, agar HPP dan persediaan konsisten | Menentukan akun 1340 dan alokasi |
-| 2 | Porsi produksi vs administrasi untuk sewa/listrik/air/internet | Tag per baris bill dengan `cost_center` | Menentukan nilai persediaan dan beban |
-| 3 | App `finance/` terpisah atau di dalam `tenancy/` | App terpisah | Struktur migrasi dan dependensi |
-| 4 | Tanggal cutover dan saldo awal | Data uji direset; tenant nyata mulai tanggal cutover | Menentukan saldo awal |
-| 5 | Penyusutan mulai bulan perolehan atau bulan berikutnya | Bulan berikutnya, satu bulan penuh | Menentukan jadwal penyusutan |
-| 6 | Pajak, payroll, dan kas/bank lanjutan | Di luar v1 | Menentukan ruang lingkup |
-| 7 | Siapa yang boleh posting/tutup buku | Owner/admin/manager; operator hanya baca | Hak akses |
-| 8 | COGS penjualan PR #7 | Tahan sampai fondasi finance disepakati | Urutan merge |
+| 1 | Tanggal cutover dan saldo awal | Data uji direset; tenant nyata mulai tanggal cutover | Menentukan saldo awal dan lock |
+| 2 | Awal tahun fiskal | Januari–Desember; konfirmasi saat onboarding | Jadwal tutup tahun |
+| 3 | Matriks peran final | Owner semua; admin/manager posting; operator baca | Hak akses dan approval |
+| 4 | Daftar `report_group` final | Pakai daftar di §4.1; tambah hanya jika laporan butuh | Bentuk neraca/laba rugi |
+| 5 | Aging piutang/utang | Dihitung dari jurnal + dokumen + alokasi; belum tabel ledger terpisah | Kompleksitas query dan rekonsiliasi |
+| 6 | Jatuh tempo invoice penjualan | Tambah `due_date` saat integrasi | Akurasi aging piutang |
+| 7 | Rekonsiliasi bank otomatis | Di luar v1; status manual dulu | Ruang lingkup kas/bank |
+| 8 | Pajak dan payroll | Di luar v1 | Ruang lingkup |
+
+Keputusan 15.1 sudah disetujui pemilik pada 2026-12-02. Butir 15.2 tidak
+menghalangi fondasi COA/jurnal, tetapi harus dijawab sebelum cutover dan
+sebelum integrasi penjualan.
 
 ---
 
@@ -772,7 +1147,7 @@ Kode saat ini yang akan terhubung:
 
 Target kode baru:
 
-- `finance/` atau `tenancy/finance/` — model, service, view, template.
+- `finance/` — model, service, view, template, dan migrasi.
 - `finance/api.py` — kontrak posting untuk modul sumber.
 - `finance/domain/posting.py` — aturan jurnal per event.
 - `finance/domain/reports.py` — buku besar, laba rugi, neraca.
@@ -787,5 +1162,8 @@ produksi, penjualan, dan HR mengirim event/dokumen sumber; finance memposting
 jurnal yang seimbang. HPP per lot tetap dihitung di subledger biaya dan
 dijembatani ke akun kontrol persediaan/WIP/COGS. Overhead produksi tidak lagi
 diinput manual di halaman produksi; biaya masuk lewat finance, lalu periode
-overhead hanya mengalokasikan pool ke lot. Semua laporan formal dibangun dari
-jurnal posted, dan setiap subledger wajib direkonsiliasi dengan akun kontrolnya.
+overhead hanya mengalokasikan pool ke lot. Fondasi finance mencakup tahun
+fiskal, saldo awal terkunci, COA bergrup laporan, tagihan dan alokasi
+pembayaran, kas/bank, aging piutang/utang, audit log, serta constraint dan
+kunci konkurensi. Semua laporan formal dibangun dari jurnal posted, dan setiap
+subledger wajib direkonsiliasi dengan akun kontrolnya.

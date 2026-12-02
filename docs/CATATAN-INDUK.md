@@ -167,7 +167,14 @@ transaksi, lalu memanggil `core/`.
   menulis jurnal langsung.
 - Overhead produksi menjadi lapisan alokasi; input biaya sewa, listrik, air,
   internet, dan upah pindah ke finance.
-- Rancangan rinci dan keputusan yang masih terbuka ada di
+- Default arsitektur disetujui: app `finance/` terpisah, full absorption,
+  `cost_center` per baris bill, penyusutan mulai bulan berikutnya, dan PR COGS
+  #7 ditahan sampai fondasi finance selesai.
+- Fondasi operasional ditambahkan ke rancangan: tahun fiskal/tutup tahun,
+  `report_group`, mapping berversi, saldo awal terkunci, piutang/utang dan
+  aging, alokasi pembayaran, kas/bank dan transfer, matriks peran + audit log,
+  constraint/konkurensi, onboarding tenant, serta kunci dokumen sumber.
+- Tanggal cutover dan saldo awal masih terbuka; rancangan rinci ada di
   [DESAIN-KEUANGAN.md](DESAIN-KEUANGAN.md).
 
 ## 5. Domain produksi dan prinsip biaya
