@@ -17,17 +17,15 @@ from django.views.decorators.http import require_POST
 from ..forms import FeatureForm, PlanForm, RegistrationForm, TenantForm, TenantReviewForm
 from ..models import Feature, Membership, Plan, Subscription, Tenant, TenantFeatureAddon
 from ..services import models_q_addon_expiry
-from .common import initialize_material_phases, initialize_material_uses, initialize_tenant_units, paginate, save_form
+from .common import initialize_material_phases, initialize_material_uses, initialize_tenant_units, paginate
 
 
 def _active_addons(queryset):
     now = timezone.now()
     return queryset.filter(is_enabled=True, starts_at__lte=now).filter(models_q_addon_expiry(now))
 
-
-@login_required
-@user_passes_test(lambda user: user.is_staff)
-def tenant_admin(request):
+def _tenant_admin_context(request, *, edit_forms=None, open_modal="", edit_tenant_id=None):
+    edit_forms = edit_forms or {}
     queryset = Tenant.objects.annotate(member_count=Count("memberships", distinct=True)).prefetch_related("subscriptions__plan", "feature_addons", "memberships__user")
     status = request.GET.get("status", "")
     search = request.GET.get("q", "").strip()
@@ -41,7 +39,10 @@ def tenant_admin(request):
     for tenant in tenants:
         tenant.current_plan = tenant.current_subscription.plan if tenant.current_subscription else None
         tenant.owner_membership = next((membership for membership in tenant.memberships.all() if membership.role == Membership.Role.OWNER), None)
-    context = {
+        tenant.edit_form = edit_forms.get(tenant.pk) or TenantForm(
+            instance=tenant, auto_id=f"id_tenant_{tenant.pk}_%s",
+        )
+    return {
         "page_title": "Admin Tenant", "breadcrumbs": ["Platform", "Admin Tenant"],
         "tenants": tenants, "page_obj": page_obj,
         "metrics": {
@@ -53,9 +54,13 @@ def tenant_admin(request):
         "status_choices": Tenant.Status.choices, "selected_status": status, "search_query": search,
         "plans": Plan.objects.filter(is_active=True), "subscription_status_choices": Subscription.Status.choices,
         "review_status_choices": [(Tenant.Status.ACTIVE, "Setujui dan aktifkan"), (Tenant.Status.SUSPENDED, "Tangguhkan"), (Tenant.Status.REJECTED, "Tolak"), (Tenant.Status.ARCHIVED, "Arsipkan")],
+        "open_modal": open_modal, "edit_tenant_id": edit_tenant_id,
     }
-    return render(request, "tenancy/platform/tenants.html", context)
 
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+def tenant_admin(request):
+    return render(request, "tenancy/platform/tenants.html", _tenant_admin_context(request))
 
 def _send_registration_verification(request, tenant, owner):
     token = signing.TimestampSigner(salt="tenancy.email-verification").sign_object({
@@ -187,87 +192,133 @@ def tenant_review(request, tenant_id):
 @user_passes_test(lambda user: user.is_staff)
 def tenant_edit(request, tenant_id):
     tenant = get_object_or_404(Tenant, pk=tenant_id)
-    form = TenantForm(request.POST or None, instance=tenant)
-    return save_form(
-        request, form, page_title="Edit Tenant", breadcrumbs=["Admin Tenant", tenant.name],
-        submit_label="Simpan perubahan", redirect_name="tenant-admin",
-        success_message="Perubahan tenant disimpan.",
+    form = TenantForm(
+        request.POST or None, instance=tenant, auto_id=f"id_tenant_{tenant.pk}_%s",
     )
+    if request.method == "POST" and form.is_valid():
+        saved = form.save()
+        messages.success(request, f"Perubahan tenant {saved.name} disimpan.")
+        return redirect("tenant-admin")
+    if request.method != "POST":
+        return redirect("tenant-admin")
+    return render(request, "tenancy/platform/tenants.html", _tenant_admin_context(
+        request, edit_forms={tenant.pk: form}, open_modal="edit-tenant", edit_tenant_id=tenant.pk,
+    ))
 
+
+def _feature_list_context(request, *, add_form=None, edit_forms=None, open_modal="", edit_feature_id=None):
+    edit_forms = edit_forms or {}
+    features_qs = Feature.objects.select_related("parent").prefetch_related("plans").order_by("sort_order", "name")
+    search = request.GET.get("q", "").strip()
+    if search:
+        features_qs = features_qs.filter(name__icontains=search)
+    page_obj = paginate(features_qs, request)
+    features = list(page_obj.object_list)
+    for feature in features:
+        feature.edit_form = edit_forms.get(feature.pk) or FeatureForm(
+            instance=feature, auto_id=f"id_feature_{feature.pk}_%s",
+        )
+    all_features = Feature.objects.all()
+    return {
+        "page_title": "Katalog Fitur", "breadcrumbs": ["Platform", "Katalog Fitur"],
+        "features": features, "page_obj": page_obj, "search_query": search,
+        "metrics": {"total": all_features.count(), "modules": all_features.filter(parent__isnull=True).count(), "subfeatures": all_features.filter(parent__isnull=False).count(), "addons": all_features.filter(is_addon=True).count()},
+        "add_form": add_form or FeatureForm(),
+        "open_modal": open_modal, "edit_feature_id": edit_feature_id,
+    }
 
 @login_required
 @user_passes_test(lambda user: user.is_staff)
 def feature_list(request):
-    features = Feature.objects.select_related("parent").prefetch_related("plans").order_by("sort_order", "name")
-    search = request.GET.get("q", "").strip()
-    if search:
-        features = features.filter(name__icontains=search)
-    page_obj = paginate(features, request)
-    all_features = Feature.objects.all()
-    return render(request, "tenancy/platform/features.html", {
-        "page_title": "Katalog Fitur", "breadcrumbs": ["Platform", "Katalog Fitur"],
-        "features": page_obj.object_list, "page_obj": page_obj, "search_query": search,
-        "metrics": {"total": all_features.count(), "modules": all_features.filter(parent__isnull=True).count(), "subfeatures": all_features.filter(parent__isnull=False).count(), "addons": all_features.filter(is_addon=True).count()},
-    })
-
+    return render(request, "tenancy/platform/features.html", _feature_list_context(request))
 
 @login_required
 @user_passes_test(lambda user: user.is_staff)
 def feature_create(request):
-    return save_form(
-        request, FeatureForm(request.POST or None), page_title="Tambah Fitur",
-        breadcrumbs=["Katalog Fitur", "Tambah"], submit_label="Simpan fitur",
-        redirect_name="feature-list", success_message=lambda feature: f"Fitur {feature.name} ditambahkan ke katalog.",
-    )
-
+    if request.method != "POST":
+        return redirect("feature-list")
+    form = FeatureForm(request.POST)
+    if form.is_valid():
+        feature = form.save()
+        messages.success(request, f"Fitur {feature.name} ditambahkan ke katalog.")
+        return redirect("feature-list")
+    return render(request, "tenancy/platform/features.html", _feature_list_context(
+        request, add_form=form, open_modal="create",
+    ))
 
 @login_required
 @user_passes_test(lambda user: user.is_staff)
 def feature_edit(request, feature_id):
     feature = get_object_or_404(Feature, pk=feature_id)
-    return save_form(
-        request, FeatureForm(request.POST or None, instance=feature), page_title="Edit Fitur",
-        breadcrumbs=["Katalog Fitur", feature.name], submit_label="Simpan perubahan",
-        redirect_name="feature-list", success_message=lambda saved: f"Fitur {saved.name} diperbarui.",
+    form = FeatureForm(
+        request.POST or None, instance=feature, auto_id=f"id_feature_{feature.pk}_%s",
     )
+    if request.method == "GET":
+        return redirect("feature-list")
+    if form.is_valid():
+        saved = form.save()
+        messages.success(request, f"Fitur {saved.name} diperbarui.")
+        return redirect("feature-list")
+    return render(request, "tenancy/platform/features.html", _feature_list_context(
+        request, edit_forms={feature.pk: form}, open_modal="edit", edit_feature_id=feature.pk,
+    ))
 
-
-@login_required
-@user_passes_test(lambda user: user.is_staff)
-def plan_list(request):
+def _plan_list_context(request, *, add_form=None, edit_forms=None, open_modal="", edit_plan_id=None):
+    edit_forms = edit_forms or {}
     all_plans = Plan.objects.order_by("sort_order", "monthly_price")
     search = request.GET.get("q", "").strip()
     plans = all_plans
     if search:
         plans = plans.filter(name__icontains=search)
     page_obj = paginate(plans.prefetch_related("features"), request, page_size=10)
-    return render(request, "tenancy/platform/plans.html", {
+    plan_rows = list(page_obj.object_list)
+    for plan in plan_rows:
+        plan.edit_form = edit_forms.get(plan.pk) or PlanForm(
+            instance=plan, auto_id=f"id_plan_{plan.pk}_%s",
+        )
+    return {
         "page_title": "Paket Langganan", "breadcrumbs": ["Platform", "Paket"],
-        "plans": page_obj.object_list, "page_obj": page_obj, "search_query": search,
+        "plans": plan_rows, "page_obj": page_obj, "search_query": search,
         "metrics": {"total": all_plans.count(), "active": all_plans.filter(is_active=True).count(), "features": Feature.objects.filter(is_active=True).count()},
-    })
+        "add_form": add_form or PlanForm(),
+        "open_modal": open_modal, "edit_plan_id": edit_plan_id,
+    }
 
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+def plan_list(request):
+    return render(request, "tenancy/platform/plans.html", _plan_list_context(request))
 
 @login_required
 @user_passes_test(lambda user: user.is_staff)
 def plan_create(request):
-    return save_form(
-        request, PlanForm(request.POST or None), page_title="Tambah Paket",
-        breadcrumbs=["Paket", "Tambah"], submit_label="Simpan paket",
-        redirect_name="plan-list", success_message=lambda plan: f"Paket {plan.name} berhasil dibuat.",
-    )
-
+    if request.method != "POST":
+        return redirect("plan-list")
+    form = PlanForm(request.POST)
+    if form.is_valid():
+        plan = form.save()
+        messages.success(request, f"Paket {plan.name} berhasil dibuat.")
+        return redirect("plan-list")
+    return render(request, "tenancy/platform/plans.html", _plan_list_context(
+        request, add_form=form, open_modal="create",
+    ))
 
 @login_required
 @user_passes_test(lambda user: user.is_staff)
 def plan_edit(request, plan_id):
     plan = get_object_or_404(Plan, pk=plan_id)
-    return save_form(
-        request, PlanForm(request.POST or None, instance=plan), page_title="Edit Paket",
-        breadcrumbs=["Paket", plan.name], submit_label="Simpan perubahan",
-        redirect_name="plan-list", success_message=lambda saved: f"Paket {saved.name} diperbarui.",
+    form = PlanForm(
+        request.POST or None, instance=plan, auto_id=f"id_plan_{plan.pk}_%s",
     )
-
+    if request.method == "GET":
+        return redirect("plan-list")
+    if form.is_valid():
+        saved = form.save()
+        messages.success(request, f"Paket {saved.name} diperbarui.")
+        return redirect("plan-list")
+    return render(request, "tenancy/platform/plans.html", _plan_list_context(
+        request, edit_forms={plan.pk: form}, open_modal="edit", edit_plan_id=plan.pk,
+    ))
 
 @login_required
 @user_passes_test(lambda user: user.is_staff)

@@ -297,6 +297,83 @@ class TenantRegressionTests(TestCase):
         self.client.force_login(self.platform)
         self.assertEqual(self.client.get("/platform/tenants/").status_code, 200)
 
+    def test_platform_admin_pages_render_forms_as_modals(self):
+        self.client.force_login(self.platform)
+        cases = [
+            ("/platform/features/", f'feature-edit-modal-{Feature.objects.get(code="dashboard").pk}'),
+            ("/platform/plans/", f'plan-edit-modal-{self.basic.pk}'),
+            ("/platform/tenants/", f'tenant-edit-modal-{self.tenant.pk}'),
+        ]
+        for url, dialog_id in cases:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, f'id="{dialog_id}"')
+                self.assertContains(response, f'data-modal-open="{dialog_id}"')
+
+    def test_plan_form_groups_features_by_module(self):
+        from ..forms import PlanForm
+
+        groups = PlanForm().grouped_features()
+        production = next(group for group in groups if group["module"].code == "production-baglog")
+        codes = [item["feature"].code for item in production["features"]]
+        self.assertEqual(codes[0], "production-baglog")
+        self.assertIn("mixing", codes)
+        self.assertIn("inoculation", codes)
+
+        self.client.force_login(self.platform)
+        response = self.client.get("/platform/plans/")
+        self.assertContains(response, "Modul dan subfitur")
+        self.assertContains(response, "Produksi Baglog")
+        self.assertContains(response, f'id="plan-edit-modal-{self.basic.pk}"')
+
+    def test_invalid_platform_feature_form_reopens_modal_with_tooltip(self):
+        self.client.force_login(self.platform)
+        response = self.client.post("/platform/features/new/", {
+            "code": "", "name": "", "sort_order": "0",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-open-on-load="true"')
+        self.assertContains(response, 'class="field-error-tooltip" role="alert"')
+
+    def test_platform_modal_forms_save_from_list_routes(self):
+        self.client.force_login(self.platform)
+        dashboard = Feature.objects.get(code="dashboard")
+        mixing = Feature.objects.get(code="mixing")
+
+        feature_response = self.client.post("/platform/features/new/", {
+            "code": "promo-feature", "name": "Fitur Promo", "description": "",
+            "sort_order": "95", "is_active": "on",
+        })
+        self.assertRedirects(feature_response, "/platform/features/")
+        self.assertTrue(Feature.objects.filter(code="promo-feature").exists())
+
+        plan_response = self.client.post("/platform/plans/new/", {
+            "code": "promo-plan", "name": "Promo Plan", "description": "Paket uji",
+            "monthly_price": "100000", "yearly_price": "1000000",
+            "max_users": "3", "sort_order": "99", "is_active": "on",
+            "features": [str(dashboard.pk), str(mixing.pk)],
+        })
+        self.assertRedirects(plan_response, "/platform/plans/")
+        plan = Plan.objects.get(code="promo-plan")
+        self.assertEqual(set(plan.features.values_list("code", flat=True)), {"dashboard", "mixing"})
+
+        tenant_response = self.client.post(f"/platform/tenants/{self.tenant.pk}/edit/", {
+            "name": "Kebun Satu Baru", "slug": self.tenant.slug,
+            "email": "kebun@example.test", "phone": "08123", "address": "Alamat baru",
+        })
+        self.assertRedirects(tenant_response, "/platform/tenants/")
+        self.tenant.refresh_from_db()
+        self.assertEqual(self.tenant.name, "Kebun Satu Baru")
+
+    def test_old_platform_form_pages_redirect_to_their_lists(self):
+        self.client.force_login(self.platform)
+        self.assertRedirects(self.client.get("/platform/features/new/"), "/platform/features/")
+        self.assertRedirects(self.client.get("/platform/plans/new/"), "/platform/plans/")
+        self.assertRedirects(
+            self.client.get(f"/platform/tenants/{self.tenant.pk}/edit/"), "/platform/tenants/",
+        )
+
     def test_platform_admin_can_open_review_modal_for_pending_tenant(self):
         pending = Tenant.objects.create(
             name="Menunggu Tinjauan", slug="menunggu-tinjauan", status=Tenant.Status.PENDING,
