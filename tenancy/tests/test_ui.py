@@ -227,6 +227,16 @@ class UiAndFormattingTests(_TenantApplicationTestCase):
         self.assertContains(response, '<dialog id="operational-form-modal"', html=False)
         self.assertContains(response, "showModal()", html=False)
 
+    def test_material_phase_checkboxes_are_grouped_and_modal_has_close_button(self):
+        self.client.force_login(self.owner)
+        response = self.client.get("/stock/materials/new/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Fase produksi", html=False)
+        self.assertContains(response, 'name="production_phases"', html=False)
+        self.assertContains(response, "sm:grid-cols-2", html=False)
+        self.assertContains(response, 'data-modal-close', html=False)
+        self.assertNotContains(response, "javascript:history.back()", html=False)
+
     def test_global_modal_uses_one_scroll_area_with_fixed_header_and_footer(self):
         from pathlib import Path
 

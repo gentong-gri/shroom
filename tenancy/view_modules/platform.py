@@ -24,8 +24,9 @@ def _active_addons(queryset):
     now = timezone.now()
     return queryset.filter(is_enabled=True, starts_at__lte=now).filter(models_q_addon_expiry(now))
 
-def _tenant_admin_context(request, *, edit_forms=None, open_modal="", edit_tenant_id=None):
+def _tenant_admin_context(request, *, edit_forms=None, review_forms=None, open_modal="", edit_tenant_id=None, review_tenant_id=None):
     edit_forms = edit_forms or {}
+    review_forms = review_forms or {}
     queryset = Tenant.objects.annotate(member_count=Count("memberships", distinct=True)).prefetch_related("subscriptions__plan", "feature_addons", "memberships__user")
     status = request.GET.get("status", "")
     search = request.GET.get("q", "").strip()
@@ -37,10 +38,21 @@ def _tenant_admin_context(request, *, edit_forms=None, open_modal="", edit_tenan
     page_obj = paginate(queryset, request)
     tenants = list(page_obj.object_list)
     for tenant in tenants:
-        tenant.current_plan = tenant.current_subscription.plan if tenant.current_subscription else None
+        subscription = tenant.current_subscription
+        tenant.active_subscription = subscription
+        tenant.current_plan = subscription.plan if subscription else None
         tenant.owner_membership = next((membership for membership in tenant.memberships.all() if membership.role == Membership.Role.OWNER), None)
         tenant.edit_form = edit_forms.get(tenant.pk) or TenantForm(
             instance=tenant, auto_id=f"id_tenant_{tenant.pk}_%s",
+        )
+        initial_status = tenant.status if tenant.status != Tenant.Status.PENDING else Tenant.Status.ACTIVE
+        tenant.review_form = review_forms.get(tenant.pk) or TenantReviewForm(
+            auto_id=f"id_review_{tenant.pk}_%s",
+            initial={
+                "status": initial_status,
+                "plan": tenant.current_plan.pk if tenant.current_plan else None,
+                "review_note": tenant.review_note,
+            },
         )
     return {
         "page_title": "Admin Tenant", "breadcrumbs": ["Platform", "Admin Tenant"],
@@ -53,8 +65,7 @@ def _tenant_admin_context(request, *, edit_forms=None, open_modal="", edit_tenan
         },
         "status_choices": Tenant.Status.choices, "selected_status": status, "search_query": search,
         "plans": Plan.objects.filter(is_active=True), "subscription_status_choices": Subscription.Status.choices,
-        "review_status_choices": [(Tenant.Status.ACTIVE, "Setujui dan aktifkan"), (Tenant.Status.SUSPENDED, "Tangguhkan"), (Tenant.Status.REJECTED, "Tolak"), (Tenant.Status.ARCHIVED, "Arsipkan")],
-        "open_modal": open_modal, "edit_tenant_id": edit_tenant_id,
+        "open_modal": open_modal, "edit_tenant_id": edit_tenant_id, "review_tenant_id": review_tenant_id,
     }
 
 @login_required
@@ -162,29 +173,36 @@ def registration_status(request):
 @require_POST
 def tenant_review(request, tenant_id):
     tenant = get_object_or_404(Tenant, pk=tenant_id)
-    form = TenantReviewForm(request.POST)
-    if form.is_valid():
-        decision = form.cleaned_data["status"]
-        if decision == Tenant.Status.ACTIVE and settings.REGISTRATION_EMAIL_VERIFICATION_REQUIRED and not tenant.email_verified_at:
-            messages.error(request, "Email pemilik belum diverifikasi. Tenant tidak dapat disetujui.")
-            return redirect("tenant-admin")
-        with transaction.atomic():
-            tenant.status = decision
-            tenant.review_note = form.cleaned_data["review_note"]
-            tenant.reviewed_at = timezone.now()
-            tenant.reviewed_by = request.user
-            tenant.save(update_fields=["status", "review_note", "reviewed_at", "reviewed_by", "updated_at"])
-            if decision == Tenant.Status.ACTIVE:
-                plan = form.cleaned_data["plan"]
-                subscription = Subscription.objects.filter(tenant=tenant).order_by("-started_at").first()
-                if subscription:
-                    subscription.plan = plan
-                    subscription.save(update_fields=["plan", "updated_at"])
-                else:
-                    Subscription.objects.create(tenant=tenant, plan=plan, status=Subscription.Status.TRIALING)
-        messages.success(request, f"Keputusan tenant {tenant.name} diperbarui: {tenant.get_status_display()}.")
-    else:
-        messages.error(request, "Keputusan tidak valid. Untuk persetujuan, pilih paket aktif.")
+    if request.method != "POST":
+        return redirect("tenant-admin")
+    form = TenantReviewForm(request.POST, auto_id=f"id_review_{tenant.pk}_%s")
+    if not form.is_valid():
+        messages.error(request, "Keputusan tidak valid. Periksa kembali status dan paket yang dipilih.")
+        return render(request, "tenancy/platform/tenants.html", _tenant_admin_context(
+            request, review_forms={tenant.pk: form}, open_modal="review", review_tenant_id=tenant.pk,
+        ))
+    decision = form.cleaned_data["status"]
+    if decision == Tenant.Status.ACTIVE and settings.REGISTRATION_EMAIL_VERIFICATION_REQUIRED and not tenant.email_verified_at:
+        form.add_error("status", "Email pemilik belum diverifikasi. Tenant tidak dapat disetujui.")
+        messages.error(request, "Email pemilik belum diverifikasi. Tenant tidak dapat disetujui.")
+        return render(request, "tenancy/platform/tenants.html", _tenant_admin_context(
+            request, review_forms={tenant.pk: form}, open_modal="review", review_tenant_id=tenant.pk,
+        ))
+    with transaction.atomic():
+        tenant.status = decision
+        tenant.review_note = form.cleaned_data["review_note"]
+        tenant.reviewed_at = timezone.now()
+        tenant.reviewed_by = request.user
+        tenant.save(update_fields=["status", "review_note", "reviewed_at", "reviewed_by", "updated_at"])
+        if decision == Tenant.Status.ACTIVE:
+            plan = form.cleaned_data["plan"]
+            subscription = tenant.current_subscription
+            if subscription:
+                subscription.plan = plan
+                subscription.save(update_fields=["plan", "updated_at"])
+            else:
+                Subscription.objects.create(tenant=tenant, plan=plan, status=Subscription.Status.TRIALING)
+    messages.success(request, f"Keputusan tenant {tenant.name} diperbarui: {tenant.get_status_display()}.")
     return redirect("tenant-admin")
 
 
