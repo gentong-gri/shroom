@@ -117,7 +117,7 @@ Formatter angka ada di `tenancy/static/tenancy/app.js` (`window.Angka`).
 
 ```bash
 python -m pytest                                # tes core (pytest.ini: testpaths=core)
-DJANGO_FAST_HASHER=1 python manage.py test      # 224 tes (termasuk 16 tes core), sekitar 57 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 232 tes (termasuk 16 tes core), sekitar 58 detik
 python manage.py test                           # tanpa hasher cepat, ~287 detik
 python manage.py makemigrations && python manage.py migrate
 python manage.py seed_catalog                   # katalog fitur & paket (idempoten)

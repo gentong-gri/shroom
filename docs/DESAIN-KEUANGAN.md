@@ -1,12 +1,13 @@
 # Desain Modul Keuangan — MP Mushroom / Shroomery
 
-> **Status: fondasi, UI inti, dan integrasi pembelian bahan sudah
-> diimplementasikan; integrasi dokumen sumber lain dan aset belum.** Dokumen
-> ini mengunci arah arsitektur keuangan. Kode dan tes tetap menjadi acuan.
+> **Status: fondasi, UI inti, integrasi pembelian bahan, dan pemakaian bahan
+> sudah diimplementasikan; integrasi dokumen sumber lain dan aset belum.**
+> Dokumen ini mengunci arah arsitektur keuangan. Kode dan tes tetap menjadi
+> acuan.
 
 Dibuat: **2026-12-02**
 Diperbarui: **2026-12-02**
-Status: **COA, jurnal, saldo awal, laporan inti, dan integrasi pembelian bahan tunai/kredit sudah ada; pemakaian bahan, penjualan, aset, dan bulan/tahun cutover per tenant belum**
+Status: **COA, jurnal, saldo awal, laporan inti, integrasi pembelian tunai/kredit, dan pemakaian bahan ke WIP sudah ada; penjualan, aset, dan bulan/tahun cutover per tenant belum**
 Dokumen acuan: `docs/CATATAN-INDUK.md`, `docs/DESAIN-BIAYA-PRODUKSI.md`
 
 Label yang dipakai:
@@ -92,7 +93,7 @@ implementasi; bulan/tahun cutover per tenant belum ditetapkan.
 | Area | Kondisi saat ini | Gap |
 |---|---|---|
 | Pembelian bahan | Purchase, penerimaan, stok rata-rata bergerak, serta pilihan tunai/kredit sudah ada | Jurnal persediaan dan kas/utang dibuat saat penerimaan; pembayaran utang belum |
-| Pemakaian bahan | Mutasi stok dan biaya per lot sudah ada | Belum ada jurnal WIP dan pengurangan persediaan |
+| Pemakaian bahan | Mutasi stok, biaya per lot, dan jurnal WIP/persediaan sudah ada | Pemakaian otomatis mengikuti biaya rata-rata; penyesuaian keluar bukan pemakaian produksi |
 | Overhead produksi | `ProductionOverheadPeriod` dan item masih diinput manual | Biaya tidak berasal dari transaksi keuangan; rawan input ganda |
 | Penjualan baglog | Invoice, pembayaran, dan snapshot HPP sedang disiapkan | Belum ada jurnal piutang, pendapatan, dan COGS |
 | HR/payroll | Belum ada model HR di kode saat ini | Sumber upah belum ada; integrasi menyusul |
@@ -107,8 +108,10 @@ Implementasi fondasi backend dimulai 2026-12-02 (migrasi
 `finance/0001_initial`): COA, mapping, jurnal double-entry, pembalik, kunci
 periode, nomor dokumen, dan audit append-only. Langkah berikutnya menambahkan
 `finance/0002` untuk saldo awal, laporan buku besar/neraca saldo/laba rugi/neraca,
-dan UI COA/jurnal/saldo awal/laporan di `/finance/`. Integrasi dokumen sumber,
-register aset, dan penyusutan masih terbuka.
+dan UI COA/jurnal/saldo awal/laporan di `/finance/`. Migrasi `tenancy/0048`
+menambah pilihan tunai/kredit pembelian dan `finance/0003` menambah tipe jurnal
+`material_usage`. Integrasi pembelian dan pemakaian bahan sudah jalan; penjualan,
+register aset, penyusutan, dan penagihan masih terbuka.
 
 ---
 
@@ -293,7 +296,7 @@ ada; payload yang berbeda untuk event key yang sama harus ditolak.
 | Event | Modul sumber | Dokumen sumber |
 |---|---|---|
 | Penerimaan bahan | Stok Material | `MaterialPurchase`, `MaterialPurchaseLine` |
-| Pemakaian bahan | Produksi | `MaterialMovement` / pemakaian produksi |
+| Pemakaian bahan | Produksi/Stok | `MaterialMovement` kind `consumption`; source key `material_usage:{id}` |
 | Beban overhead | Keuangan | `FinanceBill` dengan cost center produksi |
 | Alokasi overhead | Produksi | `ProductionOverheadPeriod` final |
 | Penjualan baglog | Manajemen Baglog | `BaglogInvoice`, `BaglogInvoiceLine` |
@@ -716,6 +719,28 @@ dengan total kredit;
   dibatalkan agar dokumen sumber dan jurnal tidak berbeda.
 
 Pembayaran utang usaha, retur pembelian, dan backfill pembelian lama belum
+termasuk.
+
+**Implementasi 2026-12-02 (pemakaian bahan).** Setiap mutasi stok
+`consumption` yang dibuat Mixing, Logging, Sterilisasi, Inokulasi, dan form
+pergerakan stok memanggil `finance.api.post_material_consumption`:
+
+- debit `1310 WIP Baglog`, kredit `1300 Persediaan Bahan`;
+- nilai = kuantitas × `MaterialMovement.unit_cost`, yaitu biaya rata-rata yang
+  sudah dibekukan saat mutasi, jadi bukan biaya berjalan saat jurnal dibuat;
+- `source_key` berformat `material_usage:{id}` sehingga retry tidak menggandakan
+  jurnal;
+- owner langsung posting, admin/manager menghasilkan draft;
+- `adjustment_out` tidak membuat jurnal WIP karena penyesuaian keluar bukan
+  pemakaian produksi. Koreksi nilai stok lewat penyesuaian belum punya akun
+  sendiri dan masih terbuka;
+- bila jurnal gagal (periode terkunci, mapping hilang), seluruh mutasi stok
+  dibatalkan;
+- `kosongkan_produksi` menghapus jurnal pemakaian `draft` milik mutasi yang
+  dihapus, dan berhenti dengan pesan jelas bila jurnalnya sudah `posted` supaya
+  angka buku besar tidak berubah diam-diam.
+
+Promosi WIP ke persediaan baglog/COGS (alokasi overhead dan penjualan) belum
 termasuk.
 
 ### 6.2 Beban overhead dan alokasi produksi
