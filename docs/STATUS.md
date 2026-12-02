@@ -7,7 +7,7 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 
 ```bash
 python -m pytest                                # 16 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test      # 215 tes (termasuk 16 tes core), sekitar 50 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 224 tes (termasuk 16 tes core), sekitar 57 detik
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -15,7 +15,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-02
 
-- Suite Django penuh: **215 tes, semua lulus** (sekitar 50 detik dengan hasher cepat pada mesin ini; termasuk 16 tes core, 5 di antaranya mesin).
+- Suite Django penuh: **224 tes, semua lulus** (sekitar 57 detik dengan hasher cepat pada mesin ini; termasuk 16 tes core, 5 di antaranya mesin).
 - Suite core via pytest: **16 tes, semua lulus**.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.
@@ -39,7 +39,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 | M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
 | M7 aplikasi Android native & QR | belum; API baru sebagian |
 | M5c kepegawaian, absensi, payroll | belum; desain & keputusan tercatat |
-| M5d fondasi keuangan | COA/jurnal/periode/mapping/audit, saldo awal terkunci, laporan inti, dan UI `/finance/` selesai; integrasi dokumen sumber dan aset belum |
+| M5d fondasi keuangan | COA/jurnal/periode/mapping/audit, saldo awal terkunci, laporan inti, dan UI `/finance/` selesai; integrasi pembelian bahan (tunai/kredit) selesai; pemakaian bahan, penjualan, overhead, upah, dan aset belum |
 | M8 IoT kumbung | belum; desain tercatat |
 | M9–M10 PostgreSQL, pilot | belum |
 
@@ -75,8 +75,9 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Langkah terdekat
 
-1. Keuangan lanjutan: integrasi dokumen sumber (pembelian, pemakaian bahan,
-   penjualan, overhead, upah), lalu register aset dan penyusutan.
+1. Keuangan lanjutan: integrasi dokumen sumber lanjutan (pemakaian bahan,
+   penjualan, overhead, upah) setelah pembelian bahan selesai, lalu register
+   aset dan penyusutan.
 2. Fase 3: selesaikan pembayaran pembelian dan ledger late cost/penyesuaian nilai stok (tutup bulan dan true-up HPP sudah ada).
 3. Fase 4: PostgreSQL, backup, dan monitoring.
 4. Fase 5: kepegawaian, absensi BYOD, dan payroll; uji protokol mesin lebih
@@ -84,6 +85,13 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 5. Fase 8: lengkapi REST API untuk aplikasi Android native (Kotlin).
 
 ## Riwayat singkat
+
+- 2026-12-02: **Integrasi pembelian bahan tunai/kredit**. Migrasi
+`tenancy/0048` menambahkan `MaterialPurchase.payment_type`. Penerimaan bahan
+membuat jurnal persediaan dan kas/utang secara atomik dengan `source_key`
+idempoten; owner langsung posting, admin/manager menghasilkan draft. Tenant
+yang belum menyiapkan keuangan tetap bisa menerima stok tanpa jurnal. Tes baru
+9; total 224 tes Django.
 
 - 2026-12-02: **Fondasi ledger keuangan**. App `finance/` berisi COA 38 akun,
   mapping akun, tahun fiskal dan 12 periode, nomor dokumen, jurnal

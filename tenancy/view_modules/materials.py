@@ -189,6 +189,7 @@ def material_purchase_create(request):
                 tenant=request.tenant, user=request.user,
                 purchase_date=header.cleaned_data["purchase_date"],
                 supplier=header.cleaned_data["supplier"],
+                payment_type=header.cleaned_data["payment_type"],
                 extra_cost=header.cleaned_data["extra_cost"],
                 note=header.cleaned_data["note"], line_data=rows,
             )
@@ -218,7 +219,13 @@ def material_purchase_receive(request, purchase_id):
     except ValueError as error:
         messages.error(request, str(error))
     else:
-        messages.success(request, f"Barang dari pembelian {purchase.reference or '#' + str(purchase.pk)} diterima dan stok diperbarui.")
+        journal = getattr(purchase, "finance_journal", None)
+        if journal is None:
+            messages.success(request, f"Barang dari pembelian {purchase.reference or '#' + str(purchase.pk)} diterima dan stok diperbarui.")
+        elif journal.status == "posted":
+            messages.success(request, f"Barang diterima, stok diperbarui, dan jurnal {journal.number} diposting.")
+        else:
+            messages.success(request, f"Barang diterima dan stok diperbarui. Jurnal {journal.number} menunggu posting owner.")
     return redirect("material-purchases")
 
 

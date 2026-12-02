@@ -33,9 +33,15 @@ def allocate_extra_cost(lines, extra_cost):
     return allocated
 
 
-def create_purchase_draft(*, tenant, user, purchase_date, supplier, extra_cost, note, line_data):
+def create_purchase_draft(
+    *, tenant, user, purchase_date, supplier, extra_cost, note, line_data,
+    payment_type="cash",
+):
     if not line_data:
         raise ValueError("Tambahkan minimal satu baris bahan.")
+    payment_type = str(payment_type or "")
+    if payment_type not in MaterialPurchase.PaymentType.values:
+        raise ValueError("Pilih jenis pembayaran tunai atau kredit.")
     for line in line_data:
         quantity = Decimal(line["quantity"])
         unit_cost = Decimal(line["unit_cost"])
@@ -60,6 +66,7 @@ def create_purchase_draft(*, tenant, user, purchase_date, supplier, extra_cost, 
             purchase = MaterialPurchase.objects.create(
                 tenant=tenant, created_by=user,
                 purchase_date=purchase_date, received_date=None, supplier=supplier,
+                payment_type=payment_type,
                 extra_cost=extra_cost, note=note,
             )
             purchase.reference = f"PB-{purchase_date:%Y%m%d}-{purchase.pk:06d}"
@@ -123,4 +130,19 @@ def receive_purchase(*, tenant, purchase_id, user):
     purchase.received_date = timezone.localdate(received_at)
     purchase.received_by = user
     purchase.received_at = received_at
+
+    from finance.api import post_material_receipt
+
+    supplier = purchase.supplier
+    purchase.finance_journal = post_material_receipt(
+        tenant=tenant,
+        purchase_id=purchase.pk,
+        reference=purchase.reference,
+        date_value=purchase.received_date,
+        total=sum((line.line_subtotal + line.allocated_extra_cost for line in lines), Decimal("0")),
+        payment_type=purchase.payment_type,
+        supplier_id=supplier.customer_id if supplier else "",
+        supplier_name=supplier.customer.name if supplier else "",
+        user=user,
+    )
     return purchase
