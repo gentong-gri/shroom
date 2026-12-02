@@ -26,7 +26,7 @@ def machine_cost_preview(*, tenant, machine, process_date, baglog_quantity, lock
     """Hitung rincian biaya mesin; None bila tarif atau data mesin belum lengkap."""
     if machine is None or machine.tenant_id != tenant.pk or machine.category == ProductionMachine.Category.STEAMER:
         return None
-    rates = MachineEnergyRate.objects.select_for_update() if lock else MachineEnergyRate.objects
+    rates = MachineEnergyRate.objects.select_for_update(of=("self",)) if lock else MachineEnergyRate.objects
     rate = rates.filter(
         tenant=tenant,
         energy_type=machine.energy_type,

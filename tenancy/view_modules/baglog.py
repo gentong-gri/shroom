@@ -57,7 +57,7 @@ def baglog_stock(request):
             if location_valid and racks_valid:
                 try:
                     with transaction.atomic():
-                        Tenant.objects.select_for_update().get(pk=tenant.pk)
+                        Tenant.objects.select_for_update(of=("self",)).get(pk=tenant.pk)
                         location = BaglogLocation.objects.create(tenant=tenant, **location_form.cleaned_data)
                         prefix = rack_code_prefix(location.kind, location.name)
                         next_number = next_rack_number(tenant.pk, prefix)

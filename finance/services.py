@@ -182,7 +182,7 @@ def initialize_tenant(tenant, *, user=None, year=None, start_date=None):
 @transaction.atomic
 def next_document_number(tenant, doc_type, year=None):
     year = year or timezone.localdate().year
-    sequence, _ = DocumentSequence.objects.select_for_update().get_or_create(
+    sequence, _ = DocumentSequence.objects.select_for_update(of=("self",)).get_or_create(
         tenant=tenant,
         doc_type=doc_type,
         year=year,
@@ -198,7 +198,7 @@ def get_open_period(tenant, on_date, *, lock=False):
     period_date = date(on_date.year, on_date.month, 1)
     queryset = AccountingPeriod.objects.select_related("fiscal_year").filter(tenant=tenant, period=period_date)
     if lock:
-        queryset = queryset.select_for_update()
+        queryset = queryset.select_for_update(of=("self",))
     period = queryset.first()
     if period is None:
         raise ValidationError(f"Periode {period_date:%m/%Y} belum dibuat.")
@@ -578,7 +578,7 @@ def create_opening_batch(tenant, *, cutover_date, lines, user=None, notes=""):
 @transaction.atomic
 def approve_opening_batch(batch, *, user=None):
     require_owner(batch.tenant, user)
-    batch = OpeningBalanceBatch.objects.select_for_update().get(pk=batch.pk)
+    batch = OpeningBalanceBatch.objects.select_for_update(of=("self",)).get(pk=batch.pk)
     if batch.status == OpeningBalanceBatch.Status.APPROVED:
         return batch
     if batch.status != OpeningBalanceBatch.Status.DRAFT:
@@ -596,7 +596,7 @@ def approve_opening_batch(batch, *, user=None):
 @transaction.atomic
 def post_opening_batch(batch, *, user=None):
     require_owner(batch.tenant, user)
-    batch = OpeningBalanceBatch.objects.select_for_update().get(pk=batch.pk)
+    batch = OpeningBalanceBatch.objects.select_for_update(of=("self",)).get(pk=batch.pk)
     if batch.status == OpeningBalanceBatch.Status.LOCKED:
         return batch
     if batch.status == OpeningBalanceBatch.Status.POSTED:
@@ -647,7 +647,7 @@ def post_opening_batch(batch, *, user=None):
 @transaction.atomic
 def delete_opening_batch(batch, *, user=None):
     require_owner(batch.tenant, user)
-    batch = OpeningBalanceBatch.objects.select_for_update().get(pk=batch.pk)
+    batch = OpeningBalanceBatch.objects.select_for_update(of=("self",)).get(pk=batch.pk)
     if batch.status != OpeningBalanceBatch.Status.DRAFT:
         raise ValidationError("Hanya saldo awal draft yang boleh dihapus.")
     _log(batch.tenant, user, FinanceAuditLog.Action.VOID, batch, before={"status": "draft"}, after={"status": "dihapus"})
@@ -657,7 +657,7 @@ def delete_opening_batch(batch, *, user=None):
 @transaction.atomic
 def lock_opening_batch(batch, *, user=None):
     require_owner(batch.tenant, user)
-    batch = OpeningBalanceBatch.objects.select_for_update().get(pk=batch.pk)
+    batch = OpeningBalanceBatch.objects.select_for_update(of=("self",)).get(pk=batch.pk)
     if batch.status == OpeningBalanceBatch.Status.LOCKED:
         return batch
     if batch.status != OpeningBalanceBatch.Status.POSTED:

@@ -28,7 +28,7 @@ def _money(value):
 @transaction.atomic
 def create_mixing_batch(*, tenant, user, process_date, recipe_version_id, material_lines, estimated_baglog_count, machine_ids=()):
     """Catat batch, konsumsi stok bahan, dan snapshot biaya dalam satu transaksi."""
-    Tenant.objects.select_for_update().get(pk=tenant.pk)
+    Tenant.objects.select_for_update(of=("self",)).get(pk=tenant.pk)
     version = None
     if recipe_version_id:
         version = MixingRecipeVersion.objects.select_for_update(of=("self",)).select_related("recipe").filter(
@@ -47,13 +47,13 @@ def create_mixing_batch(*, tenant, user, process_date, recipe_version_id, materi
     material_cost = Decimal("0")
     snapshots = []
     for material, quantity in lines:
-        locked_material = Material.objects.select_for_update().filter(
+        locked_material = Material.objects.select_for_update(of=("self",)).filter(
             pk=material.pk, tenant=tenant, is_active=True, kind=Material.Kind.RAW,
             production_phases__tenant=tenant, production_phases__code="mixing",
         ).first()
         if locked_material is None:
             raise ValueError("Bahan tidak tersedia untuk Mixing tenant ini.")
-        balance, _ = MaterialBalance.objects.select_for_update().get_or_create(material=locked_material)
+        balance, _ = MaterialBalance.objects.select_for_update(of=("self",)).get_or_create(material=locked_material)
         quantity = Decimal(quantity)
         if balance.on_hand < quantity:
             raise ValueError(f"Stok {locked_material.name} tidak mencukupi. Tersedia {balance.on_hand} {locked_material.unit.code}.")
@@ -68,7 +68,7 @@ def create_mixing_batch(*, tenant, user, process_date, recipe_version_id, materi
     except (TypeError, ValueError) as error:
         raise ValueError("Pilihan mesin tidak valid.") from error
     if selected_machine_ids:
-        machines = list(ProductionMachine.objects.select_for_update().filter(
+        machines = list(ProductionMachine.objects.select_for_update(of=("self",)).filter(
             tenant=tenant, is_active=True, category=ProductionMachine.Category.MIXER,
             pk__in=selected_machine_ids,
         ))

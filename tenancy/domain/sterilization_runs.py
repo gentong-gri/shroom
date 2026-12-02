@@ -33,7 +33,7 @@ def source_cost_per_baglog(logging):
 
 def _fifo_contributions(tenant, *, limit):
     records = list(
-        BaglogLogging.objects.select_for_update()
+        BaglogLogging.objects.select_for_update(of=("self",))
         .filter(tenant=tenant)
         .select_related("mixing_batch")
         .prefetch_related("sterilization_inputs")
@@ -57,7 +57,7 @@ def _fifo_contributions(tenant, *, limit):
 @transaction.atomic
 def create_sterilization_run(*, tenant, user, process_date, machine_id, reject_count, material_lines=()):
     """Buat run selesai dari antrean Logging FIFO dan lot Sterilisasi baru."""
-    machine = ProductionMachine.objects.select_for_update().filter(
+    machine = ProductionMachine.objects.select_for_update(of=("self",)).filter(
         tenant=tenant,
         pk=machine_id,
         category=ProductionMachine.Category.STEAMER,
@@ -67,7 +67,7 @@ def create_sterilization_run(*, tenant, user, process_date, machine_id, reject_c
     if machine is None:
         raise ValueError("Steamer tidak tersedia atau belum memiliki kapasitas untuk tenant ini.")
 
-    Tenant.objects.select_for_update().get(pk=tenant.pk)
+    Tenant.objects.select_for_update(of=("self",)).get(pk=tenant.pk)
     capacity = machine.steamer_capacity
     contributions = _fifo_contributions(tenant, limit=capacity)
     if not contributions:
@@ -86,7 +86,7 @@ def create_sterilization_run(*, tenant, user, process_date, machine_id, reject_c
     if len(material_ids) != len(set(material_ids)):
         raise ValueError("Setiap bahan Sterilisasi hanya boleh dipilih satu kali.")
     for material, quantity in lines:
-        locked_material = Material.objects.select_for_update().filter(
+        locked_material = Material.objects.select_for_update(of=("self",)).filter(
             pk=material.pk,
             tenant=tenant,
             is_active=True,
@@ -99,7 +99,7 @@ def create_sterilization_run(*, tenant, user, process_date, machine_id, reject_c
         ).first()
         if locked_material is None:
             raise ValueError("Bahan tidak tersedia untuk Sterilisasi tenant ini.")
-        balance, _ = MaterialBalance.objects.select_for_update().get_or_create(material=locked_material)
+        balance, _ = MaterialBalance.objects.select_for_update(of=("self",)).get_or_create(material=locked_material)
         quantity = Decimal(quantity)
         if quantity <= 0:
             raise ValueError("Jumlah bahan Sterilisasi harus lebih besar dari nol.")

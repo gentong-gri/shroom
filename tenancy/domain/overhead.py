@@ -55,7 +55,7 @@ def save_overhead_item(*, tenant, user, month_start, category, description, amou
             tenant=tenant, period=month_start,
             defaults={"created_by": user},
         )
-        overhead_period = ProductionOverheadPeriod.objects.select_for_update().get(
+        overhead_period = ProductionOverheadPeriod.objects.select_for_update(of=("self",)).get(
             pk=overhead_period.pk,
         )
         if overhead_period.status == ProductionOverheadPeriod.Status.FINAL:
@@ -212,8 +212,8 @@ def close_overhead_month(*, tenant, user, month_start):
     """Kunci pool dan snapshot alokasi ke seluruh Logging bulan itu."""
     month_start = month_start.replace(day=1)
     with transaction.atomic():
-        Tenant.objects.select_for_update().get(pk=tenant.pk)
-        period = ProductionOverheadPeriod.objects.select_for_update().filter(
+        Tenant.objects.select_for_update(of=("self",)).get(pk=tenant.pk)
+        period = ProductionOverheadPeriod.objects.select_for_update(of=("self",)).filter(
             tenant=tenant, period=month_start,
         ).first()
         if period is None:
@@ -226,7 +226,7 @@ def close_overhead_month(*, tenant, user, month_start):
         if total <= 0:
             raise ValueError("Belum ada biaya overhead yang bisa ditutup.")
         loggings = list(
-            BaglogLogging.objects.select_for_update().filter(
+            BaglogLogging.objects.select_for_update(of=("self",)).filter(
                 tenant=tenant,
                 process_date__gte=month_start,
                 process_date__lt=shift_month(month_start, 1),

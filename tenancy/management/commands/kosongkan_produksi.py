@@ -132,21 +132,21 @@ def _pulihkan_saldo_bahan(tenants, material_ids):
     if not material_ids:
         return
 
-    materials = Material.objects.select_for_update().filter(pk__in=material_ids)
+    materials = Material.objects.select_for_update(of=("self",)).filter(pk__in=material_ids)
     if tenants is not None:
         materials = materials.filter(tenant__in=tenants)
     materials = list(materials.order_by("id"))
 
     balances = {}
     for material in materials:
-        balance, _ = MaterialBalance.objects.select_for_update().get_or_create(material=material)
+        balance, _ = MaterialBalance.objects.select_for_update(of=("self",)).get_or_create(material=material)
         balance.on_hand = Decimal("0")
         balance.inventory_value = Decimal("0")
         balance.average_unit_cost = Decimal("0")
         balance.save(update_fields=["on_hand", "inventory_value", "average_unit_cost", "updated_at"])
         balances[material.pk] = balance
 
-    movements = MaterialMovement.objects.select_for_update().filter(material_id__in=material_ids)
+    movements = MaterialMovement.objects.select_for_update(of=("self",)).filter(material_id__in=material_ids)
     if tenants is not None:
         movements = movements.filter(tenant__in=tenants)
     movements = movements.order_by("recorded_at", "id")
@@ -222,7 +222,7 @@ class Command(BaseCommand):
             return
 
         with transaction.atomic():
-            tenant_rows = Tenant.objects.select_for_update()
+            tenant_rows = Tenant.objects.select_for_update(of=("self",))
             if tenants is not None:
                 tenant_rows = tenant_rows.filter(pk__in=tenants)
             list(tenant_rows.values_list("pk", flat=True))

@@ -93,7 +93,7 @@ def _next_daily_process_number(model, *, field_name, prefix, tenant_id, process_
     """Buat nomor urut harian per tenant dan jenis proses saat row tenant terkunci."""
     date_suffix = process_date.strftime("%d%m%y")
     stem = f"{prefix}-{date_suffix}-"
-    Tenant.objects.select_for_update().get(pk=tenant_id)
+    Tenant.objects.select_for_update(of=("self",)).get(pk=tenant_id)
     existing_numbers = model.objects.filter(
         tenant_id=tenant_id,
         process_date=process_date,
@@ -1116,7 +1116,7 @@ class BaglogRack(models.Model):
         if self.location.tenant_id != self.tenant_id:
             raise ValueError("Lokasi rak harus berasal dari tenant yang sama.")
         if not self.code:
-            Tenant.objects.select_for_update().get(pk=self.tenant_id)
+            Tenant.objects.select_for_update(of=("self",)).get(pk=self.tenant_id)
             prefix = rack_code_prefix(self.location.kind, self.location.name)
             next_number = next_rack_number(self.tenant_id, prefix, exclude_pk=self.pk)
             if next_number > 999:
@@ -1173,14 +1173,14 @@ class BaglogRackStockMovement(models.Model):
             raise ValueError("Jumlah mutasi stok baglog tidak boleh nol.")
         allocation = InoculationAllocation.objects.select_for_update(of=("self",)).select_related("run").get(pk=self.allocation_id)
         if self.rack_id:
-            rack = BaglogRack.objects.select_for_update().get(pk=self.rack_id)
+            rack = BaglogRack.objects.select_for_update(of=("self",)).get(pk=self.rack_id)
             if rack.tenant_id != allocation.run.tenant_id:
                 raise ValueError("Rak dan lot harus berasal dari tenant yang sama.")
             if self.location_id and self.location_id != rack.location_id:
                 raise ValueError("Lokasi mutasi harus sama dengan lokasi rak.")
             self.location_id = rack.location_id
         if self.location_id:
-            location = BaglogLocation.objects.select_for_update().get(pk=self.location_id)
+            location = BaglogLocation.objects.select_for_update(of=("self",)).get(pk=self.location_id)
             if location.tenant_id != allocation.run.tenant_id:
                 raise ValueError("Lokasi dan lot harus berasal dari tenant yang sama.")
             if location.kind != BaglogLocation.Kind.INCUBATION and location.kind != BaglogLocation.Kind.KUMBUNG:
@@ -1194,9 +1194,9 @@ class BaglogRackStockMovement(models.Model):
         if location_balance + self.quantity_delta < 0:
             raise ValueError("Stok lot pada lokasi sumber tidak mencukupi.")
         if self.rack_id and self.quantity_delta > 0:
-            rack = BaglogRack.objects.select_for_update().get(pk=self.rack_id)
+            rack = BaglogRack.objects.select_for_update(of=("self",)).get(pk=self.rack_id)
             rack_balance = sum(
-                type(self).objects.select_for_update().filter(rack_id=rack.pk).values_list("quantity_delta", flat=True)
+                type(self).objects.select_for_update(of=("self",)).filter(rack_id=rack.pk).values_list("quantity_delta", flat=True)
             )
             if rack.capacity is not None and rack_balance + self.quantity_delta > rack.capacity:
                 raise ValueError(f"Kapasitas rak {rack.code or rack.name} tidak mencukupi.")
@@ -1270,7 +1270,7 @@ class BaglogOrder(models.Model):
         if self.customer.tenant_id != self.tenant_id or not self.customer.is_buyer or not self.customer.is_active:
             raise ValueError("Pelanggan pembeli harus aktif dan berasal dari tenant yang sama.")
         if not self.order_number:
-            Tenant.objects.select_for_update().get(pk=self.tenant_id)
+            Tenant.objects.select_for_update(of=("self",)).get(pk=self.tenant_id)
             day = self.order_date
             count_today = type(self).objects.filter(tenant_id=self.tenant_id, order_date=day).count()
             self.order_number = f"PB-{self.tenant_id}-{day:%y%m%d}-{count_today + 1:04d}"
@@ -1322,7 +1322,7 @@ class BaglogReservation(models.Model):
         if self.pk:
             raise ValueError("Reservasi stok baglog tidak dapat diedit.")
         order = BaglogOrder.objects.select_related("tenant").get(pk=self.order_line.order_id)
-        Tenant.objects.select_for_update().get(pk=order.tenant_id)
+        Tenant.objects.select_for_update(of=("self",)).get(pk=order.tenant_id)
         allocation = InoculationAllocation.objects.select_for_update(of=("self",)).select_related("run", "variety").get(pk=self.allocation_id)
         rack = BaglogRack.objects.select_for_update(of=("self",)).select_related("location").get(pk=self.rack_id)
         if order.tenant_id != allocation.run.tenant_id or rack.tenant_id != order.tenant_id:
@@ -1371,7 +1371,7 @@ class BaglogReservationMovement(models.Model):
             raise ValueError("Jumlah reservasi yang dilepas melebihi saldo pesanan.")
         if balance + self.quantity_delta > reservation.quantity:
             raise ValueError("Saldo reservasi tidak boleh melebihi jumlah awal.")
-        line = BaglogOrderLine.objects.select_for_update().get(pk=reservation.order_line_id)
+        line = BaglogOrderLine.objects.select_for_update(of=("self",)).get(pk=reservation.order_line_id)
         order_reserved = sum(BaglogReservationMovement.objects.filter(
             reservation__order_line=line,
         ).values_list("quantity_delta", flat=True))
@@ -1401,7 +1401,7 @@ class BaglogInvoice(models.Model):
             raise ValueError("Pesanan invoice harus berasal dari tenant yang sama.")
         if self.pk:
             raise ValueError("Tagihan yang sudah dibuat tidak dapat diedit.")
-        Tenant.objects.select_for_update().get(pk=self.tenant_id)
+        Tenant.objects.select_for_update(of=("self",)).get(pk=self.tenant_id)
         if not self.invoice_number:
             self.invoice_number = f"INV-BG-{self.tenant_id}-{self.invoice_date:%y%m%d}-{(type(self).objects.filter(tenant_id=self.tenant_id, invoice_date=self.invoice_date).count() + 1):04d}"
         super().save(*args, **kwargs)

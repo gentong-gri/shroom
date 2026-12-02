@@ -33,11 +33,11 @@ def post_material_movement(*, tenant, material_id, kind, quantity, unit_cost=Non
     if amount <= 0:
         raise ValueError("Jumlah mutasi harus lebih besar dari nol.")
 
-    material = Material.objects.select_for_update().filter(pk=material_id, tenant=tenant).first()
+    material = Material.objects.select_for_update(of=("self",)).filter(pk=material_id, tenant=tenant).first()
     if material is None:
         raise ValueError("Material tidak ditemukan pada tenant aktif.")
 
-    balance, _ = MaterialBalance.objects.select_for_update().get_or_create(material=material)
+    balance, _ = MaterialBalance.objects.select_for_update(of=("self",)).get_or_create(material=material)
     signed_quantity = amount if kind in INBOUND_KINDS else -amount
     if kind in {MaterialMovement.Kind.OPENING, MaterialMovement.Kind.PURCHASE}:
         if unit_cost is None:

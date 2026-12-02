@@ -29,8 +29,8 @@ def _money(value):
 @transaction.atomic
 def create_baglog_logging(*, tenant, user, process_date, mixing_batch_id, baglog_count, material_lines, machine_ids=()):
     """Simpan Logging, snapshot biaya, dan konsumsi bahan dalam satu transaksi."""
-    Tenant.objects.select_for_update().get(pk=tenant.pk)
-    batch = MixingBatch.objects.select_for_update().filter(tenant=tenant, pk=mixing_batch_id).first()
+    Tenant.objects.select_for_update(of=("self",)).get(pk=tenant.pk)
+    batch = MixingBatch.objects.select_for_update(of=("self",)).filter(tenant=tenant, pk=mixing_batch_id).first()
     if batch is None:
         raise ValueError("Hasil Mixing tidak tersedia untuk tenant aktif.")
     if BaglogLogging.objects.filter(tenant=tenant, mixing_batch=batch).exists():
@@ -46,7 +46,7 @@ def create_baglog_logging(*, tenant, user, process_date, mixing_batch_id, baglog
     material_cost = Decimal("0")
     snapshots = []
     for material, quantity in lines:
-        locked_material = Material.objects.select_for_update().filter(
+        locked_material = Material.objects.select_for_update(of=("self",)).filter(
             pk=material.pk,
             tenant=tenant,
             is_active=True,
@@ -59,7 +59,7 @@ def create_baglog_logging(*, tenant, user, process_date, mixing_batch_id, baglog
         ).first()
         if locked_material is None:
             raise ValueError("Bahan tidak tersedia untuk Logging tenant ini.")
-        balance, _ = MaterialBalance.objects.select_for_update().get_or_create(material=locked_material)
+        balance, _ = MaterialBalance.objects.select_for_update(of=("self",)).get_or_create(material=locked_material)
         auto_quantity = baglog_quantity_for_material(locked_material, baglog_count)
         quantity = auto_quantity if auto_quantity is not None else Decimal(quantity)
         if quantity <= 0:
@@ -77,7 +77,7 @@ def create_baglog_logging(*, tenant, user, process_date, mixing_batch_id, baglog
     except (TypeError, ValueError) as error:
         raise ValueError("Pilihan mesin tidak valid.") from error
     if selected_machine_ids:
-        machines = list(ProductionMachine.objects.select_for_update().filter(
+        machines = list(ProductionMachine.objects.select_for_update(of=("self",)).filter(
             tenant=tenant, is_active=True, category=ProductionMachine.Category.BAGLOG_PRESS,
             pk__in=selected_machine_ids,
         ))
