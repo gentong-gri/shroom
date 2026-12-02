@@ -83,7 +83,7 @@ tenancy/           satu aplikasi Django berisi seluruh domain
                    logging, sterilization, inoculation}
   templates/tenancy/  semua template + partials
   static/tenancy/     app.css, app.js, input.css, vendor/
-  migrations/      35 migrasi, terakhir 0035
+  migrations/      49 migrasi, terakhir 0049
   management/commands/  seed_catalog, kosongkan_produksi
 db/                SQL kanonik PostgreSQL 16 (RLS) — TIDAK dieksekusi
                    oleh migrasi Django, hanya referensi
@@ -159,6 +159,17 @@ transaksi, lalu memanggil `core/`.
   RGB) dan dipetakan di `tailwind.config.js`. `fern` = `#4F7356` = `brand-600`.
   Halaman publik memakai palet ini; area setelah login tetap `brand` + `slate`.
 
+### 2026-12-02
+
+- **Sumber baglog siap jual adalah stok Inkubasi**, bukan Kumbung. Kumbung
+  menghasilkan jamur segar; baglog di Kumbung adalah WIP, bukan barang jadi.
+- Ambang siap jual adalah kebijakan tenant, dihitung dari tanggal selesai
+  inokulasi (`Tenant.baglog_sale_ready_days`, default 14 hari, rentang 1–365).
+  Ambang ini terpisah dari masa inkubasi varietas untuk siap buah.
+- HPP penjualan dibekukan saat tagihan terbit. True-up overhead setelahnya
+  dicatat sebagai **late cost bertanda** hanya untuk baglog yang sudah
+  terjual; stok yang belum terjual tetap persediaan/WIP.
+
 ## 5. Domain produksi dan prinsip biaya
 
 ```text
@@ -174,7 +185,7 @@ Bibit: F0 (media PDA) → F1 → F2 → inokulasi baglog
 | Mixing/Logging | Pencampuran bahan + overhead mesin menjadi N baglog. |
 | Sterilisasi | Per kapasitas sterilizer; lot bisa terpecah, run bisa memuat beberapa lot. |
 | Inokulasi | Memasukkan bibit; hasil dibagi per jenis jamur. |
-| Kumbung | Ruang budidaya (inkubasi dan fruiting). Jangan sebut "kebun". |
+| Kumbung | Ruang budidaya untuk fase fruiting. Stok Inkubasi berada di ruang Inkubasi terpisah; jangan sebut "kebun". |
 | HPP | Harga pokok produksi per unit. |
 | Reject / Kontaminasi | Baglog rusak / terserang jamur lain. |
 | Opname | Hitung fisik untuk mencocokkan saldo. |
@@ -226,7 +237,14 @@ Prinsip biaya **[KEPUTUSAN]**:
     terhadap provisional disimpan sebagai true-up per periode dan per
     Logging. HPP final memakai nominal aktual, bukan provisional ditambah
     true-up. Periode `final` mengunci item dan Logging bulan itu; tidak ada
-    reopen pada v1. Ledger late cost/penyesuaian nilai stok belum ada.
+    reopen pada v1.
+16. Penjualan baglog memakai stok Inkubasi yang memenuhi ambang siap jual
+    tenant. Saat pemenuhan, HPP per baglog dibekukan di baris tagihan dan
+    statusnya provisional atau final menurut finalitas Logging sumber. Saat
+    tutup overhead, selisih HPP tagihan provisional dicatat sebagai
+    `BaglogLateCost` bertanda pada periode tutup; snapshot tagihan tidak
+    ditimpa. Late cost hanya untuk baglog yang sudah terjual. Penilaian
+    persediaan/WIP kumbung belum dibuat.
 
 ### Contoh angka emas
 
@@ -273,9 +291,9 @@ menetapkan standar.
   rekonsiliasi tagihan energi bulanan.
 - Overhead umum diinput sebagai draft bulanan. Tutup bulan (owner) membagi
   pool ke qty Logging dan menyimpan snapshot `ProductionOverheadAllocation`;
-  laporan HPP menambahkan porsi overhead lewat Logging sumber. `hpp.true_up`
-  belum diimplementasikan. Keputusan: tidak ada reopen pada v1, koreksi
-  dilakukan bulan berikutnya.
+  laporan HPP menambahkan porsi overhead lewat Logging sumber. True-up
+  disimpan per periode dan per alokasi; HPP final memakai nominal aktual.
+  Keputusan: tidak ada reopen pada v1, koreksi dilakukan bulan berikutnya.
 
 ## 6. Format angka
 
@@ -351,7 +369,7 @@ overhead.
 | Overhead produksi | `/production/overhead/` | owner/admin, fitur `production-overhead` |
 | Tutup bulan overhead | `/production/overhead/close/` | owner, POST, fitur `production-overhead` |
 | Stok/inkubasi/kumbung | `/production/baglog/{stock,incubation,kumbung}/` | sesuai fitur |
-| Penjualan baglog | `/production/baglog/sales/` | sesuai fitur |
+| Penjualan baglog | `/production/baglog/sales/` | sesuai fitur; harga, pesanan, tagihan, kebijakan siap jual |
 | Laporan HPP | `/reports/hpp/`, `/reports/hpp/pdf/`, `/reports/hpp/excel/` | owner/admin/manager, fitur `hpp-report` |
 | API | `/api/` | token |
 
@@ -376,7 +394,7 @@ Superadmin tetap bisa membuka Django Admin lewat menu.
 | M1–M2 alur lot & layar produksi | selesai |
 | M3 bahan/resep/overhead | selesai, divalidasi dogfooding |
 | M4 bibit F0/F1/F2 | backend + UI selesai |
-| M5 panen/penjualan/laporan | sebagian; laporan HPP, input draft overhead, tutup bulan, tarif provisional, dan snapshot true-up HPP selesai; ledger late cost belum |
+| M5 panen/penjualan/laporan | sebagian; laporan HPP, input draft overhead, tutup bulan, tarif provisional, snapshot true-up HPP, dan COGS penjualan baglog selesai; panen jamur segar belum |
 | M5b portal & pesanan | sebagian |
 | M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
 | M5c kepegawaian, absensi, payroll | belum; desain & keputusan tercatat |

@@ -269,6 +269,8 @@ def close_overhead_month(*, tenant, user, month_start):
                 true_up_amount=row["true_up_amount"],
                 created_by=user,
             )
+        from .baglog_cogs import post_late_costs_for_overhead
+        post_late_costs_for_overhead(period=period, user=user)
     return period
 
 

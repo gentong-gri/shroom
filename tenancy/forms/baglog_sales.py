@@ -79,6 +79,20 @@ class BaglogPriceForm(forms.Form):
             field.widget.attrs.setdefault("class", "form-field")
 
 
+class BaglogSalePolicyForm(forms.Form):
+    baglog_sale_ready_days = AngkaIntegerField(
+        min_value=1, max_value=365,
+        label="Baglog siap jual setelah (hari)",
+        widget=AngkaInput(preset="int", attrs={"inputmode": "numeric", "placeholder": "Contoh: 14"}),
+        help_text="Dihitung dari tanggal selesai inokulasi. Kebijakan ini hanya untuk penjualan baglog, bukan siap buah.",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs.setdefault("class", "form-field")
+
+
 class BaglogPaymentForm(forms.Form):
     payment_date = forms.DateField(label="Tanggal pembayaran", widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date", "class": "form-field"}))
     amount = AngkaIntegerField(min_value=1, label="Jumlah pembayaran (Rp)", widget=AngkaInput(preset="rupiah", attrs={"placeholder": "Contoh: 100.000"}))

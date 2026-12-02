@@ -113,7 +113,7 @@ Formatter angka ada di `tenancy/static/tenancy/app.js` (`window.Angka`).
 
 ```bash
 python -m pytest                                # tes core (pytest.ini: testpaths=core)
-DJANGO_FAST_HASHER=1 python manage.py test      # 169 tes (termasuk 16 tes core), sekitar 25 detik
+DJANGO_FAST_HASHER=1 python manage.py test      # 173 tes (termasuk 16 tes core), sekitar 26 detik
 python manage.py test                           # tanpa hasher cepat, ~287 detik
 python manage.py makemigrations && python manage.py migrate
 python manage.py seed_catalog                   # katalog fitur & paket (idempoten)
@@ -121,8 +121,9 @@ python manage.py seed_catalog                   # katalog fitur & paket (idempot
 
 ## Keputusan yang masih terbuka
 
-- Overhead umum: tutup bulan final, tarif provisional, dan snapshot true-up
-  HPP sudah jalan; ledger late cost/penyesuaian nilai stok belum.
+- Overhead umum: tutup bulan final, tarif provisional, snapshot true-up HPP,
+  dan late cost penjualan baglog sudah jalan; penilaian persediaan/WIP kumbung
+  dan panen jamur segar belum.
 - Row-Level Security PostgreSQL sebagai lapisan kedua isolasi.
 - Login berbasis email (sekarang `username` diisi email).
 - Verifikasi email wajib atau cukup approval admin.

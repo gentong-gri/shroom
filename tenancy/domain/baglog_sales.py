@@ -1,10 +1,11 @@
 """Layanan transaksi pesanan, reservasi, pemenuhan, harga, dan tagihan baglog."""
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import connection, transaction
 from django.utils import timezone
 
-from .baglog_racks import baglog_readiness
+from .baglog_cogs import allocation_cost_snapshot
+from .baglog_racks import baglog_sale_readiness
 from ..models import (
     BaglogInvoice, BaglogInvoiceLine, BaglogOrder, BaglogOrderLine,
     BaglogPayment, BaglogRack, BaglogRackStockMovement, BaglogReservation,
@@ -28,20 +29,23 @@ def current_baglog_price(*, tenant, customer, variety, on_date=None):
 
 
 def _stock_rows(*, tenant, variety, on_date):
-    """Lot siap jual di rak Kumbung; kesiapan tanggal adalah perkiraan operasional."""
+    """Lot siap jual di rak Inkubasi sesuai kebijakan siap jual tenant."""
     allocations = InoculationAllocation.objects.filter(
         run__tenant=tenant, variety=variety,
     ).select_related("run", "variety").order_by("run__process_date", "id")
     eligible = {
         allocation.pk: allocation
         for allocation in allocations
-        if baglog_readiness(allocation, today=on_date)["readiness_status"] == "ready"
+        if baglog_sale_readiness(
+            allocation, sale_ready_days=tenant.baglog_sale_ready_days, today=on_date,
+        )["readiness_status"] == "ready"
     }
     if not eligible:
         return []
     movements_query = BaglogRackStockMovement.objects.filter(
         allocation_id__in=eligible, rack__tenant=tenant,
-        rack__is_active=True, rack__location__kind="kumbung", rack__location__is_active=True,
+        rack__is_active=True, rack__location__kind="incubation",
+        rack__location__is_active=True,
     ).select_related("rack", "allocation").order_by("allocation__run__process_date", "id")
     if connection.in_atomic_block:
         movements_query = movements_query.select_for_update()
@@ -54,7 +58,7 @@ def _stock_rows(*, tenant, variety, on_date):
     reservation_movements = BaglogReservationMovement.objects.filter(
         reservation__order_line__order__tenant=tenant,
         reservation__allocation_id__in=eligible,
-        reservation__rack__location__kind="kumbung",
+        reservation__rack__location__kind="incubation",
     ).select_related("reservation")
     if connection.in_atomic_block:
         reservation_movements = reservation_movements.select_for_update()
@@ -135,7 +139,7 @@ def _reserve_available(*, tenant, order, user, on_date):
 
 @transaction.atomic
 def confirm_baglog_order(*, tenant, order_id, user, on_date=None):
-    """Konfirmasi pesanan, reservasi stok Kumbung yang tersedia, dan biarkan kekurangan menunggu."""
+    """Konfirmasi pesanan, reservasi stok Inkubasi yang siap jual, dan biarkan kekurangan menunggu."""
     Tenant.objects.select_for_update().get(pk=tenant.pk)
     order = BaglogOrder.objects.select_for_update().filter(tenant=tenant, pk=order_id).first()
     if order is None or order.status != BaglogOrder.Status.SUBMITTED:
@@ -219,11 +223,18 @@ def fulfill_baglog_order(*, tenant, order_id, user, quantities, invoice_date=Non
         created_by=user, total=total,
     )
     invoice.save()
+    from .hpp_report import _overhead_rate_data
+    rates, final_months = _overhead_rate_data(tenant)
     for line in order_lines:
         remaining_request = requested.get(line.pk, 0)
         reservations = list(BaglogReservation.objects.select_for_update().filter(
             order_line=line,
-        ).select_related("allocation", "rack").order_by("created_at", "id"))
+        ).select_related(
+            "allocation__variety", "allocation__run__source_run", "rack__location",
+        ).prefetch_related(
+            "allocation__run__sources__sterilization_run__inputs__logging__overhead_allocation",
+            "allocation__run__source_run__inputs__logging__overhead_allocation",
+        ).order_by("created_at", "id"))
         for reservation in reservations:
             if not remaining_request:
                 break
@@ -231,6 +242,10 @@ def fulfill_baglog_order(*, tenant, order_id, user, quantities, invoice_date=Non
             amount = min(reserved, remaining_request)
             if not amount:
                 continue
+            if reservation.rack.location.kind != "incubation":
+                raise ValueError(
+                    "Reservasi lama memakai stok Kumbung. Lepaskan reservasi itu lalu pesan ulang dari Inkubasi."
+                )
             rack_rows = list(BaglogRackStockMovement.objects.select_for_update().filter(
                 allocation=reservation.allocation, rack=reservation.rack,
             ).order_by("id"))
@@ -246,10 +261,20 @@ def fulfill_baglog_order(*, tenant, order_id, user, quantities, invoice_date=Non
                 reservation=reservation, quantity_delta=-amount,
                 note=f"Pemenuhan pesanan {order.order_number}", created_by=user,
             )
+            unit_cost, cost_is_final = allocation_cost_snapshot(
+                reservation.allocation, rates=rates, final_months=final_months,
+            )
             BaglogInvoiceLine.objects.create(
                 invoice=invoice, order_line=line, allocation=reservation.allocation,
                 rack=reservation.rack, quantity=amount, unit_price=line.unit_price,
                 line_total=line.unit_price * amount,
+                unit_cost=unit_cost,
+                cost_total=(unit_cost * amount).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP),
+                cost_status=(
+                    BaglogInvoiceLine.CostStatus.FINAL if cost_is_final
+                    else BaglogInvoiceLine.CostStatus.PROVISIONAL
+                ),
+                cost_finalized_at=timezone.now() if cost_is_final else None,
             )
             remaining_request -= amount
         if remaining_request:

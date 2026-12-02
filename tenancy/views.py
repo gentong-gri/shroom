@@ -69,12 +69,16 @@ def dashboard(request):
     recent = _paginate(movements, request, page_size=8)
     baglog_alerts = []
     if feature_enabled(tenant, "baglog-stock"):
-        from .domain.baglog_racks import baglog_readiness, baglog_stock_rows
+        from .domain.baglog_racks import baglog_sale_readiness, baglog_stock_rows
+        from .models import BaglogLocation
 
         today = timezone.localdate()
         baglog_alerts = [
-            row | baglog_readiness(row["allocation"], today=today)
+            row | baglog_sale_readiness(
+                row["allocation"], sale_ready_days=tenant.baglog_sale_ready_days, today=today,
+            )
             for row in baglog_stock_rows(tenant)
+            if row["rack"] and row["location"].kind == BaglogLocation.Kind.INCUBATION
         ]
         baglog_alerts = [
             row for row in baglog_alerts

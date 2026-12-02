@@ -40,7 +40,7 @@ class BaglogTests(_TenantApplicationTestCase):
         self.assertNotContains(kumbung_page, "Inkubasi — belum ditempatkan")
         self.assertNotContains(stock_page, "---------")
         self.assertContains(stock_page, "Stok fisik")
-        self.assertContains(stock_page, "Siap jual · perkiraan")
+        self.assertContains(stock_page, "Siap jual · 14 hari")
         self.assertNotContains(stock_page, "Pesanan dan tagihan belum tersedia")
         self.assertNotContains(stock_page, "Inkubasi — belum ditempatkan")
         self.assertContains(stock_page, 'href="/production/baglog/incubation/"', html=False)
@@ -52,35 +52,58 @@ class BaglogTests(_TenantApplicationTestCase):
         self.assertFalse(feature_enabled(self.tenant, "baglog-stock"))
         self.assertEqual(self.client.get("/production/baglog/stock/").status_code, 403)
 
-    def test_baglog_readiness_uses_variety_incubation_days_and_exposes_unconfigured(self):
+    def test_baglog_fruiting_readiness_uses_variety_incubation_days_and_exposes_unconfigured(self):
         from datetime import date
         from types import SimpleNamespace
-        from ..domain.baglog_racks import baglog_readiness
+        from ..domain.baglog_racks import baglog_fruiting_readiness
 
         today = date(2026, 11, 28)
         allocation = SimpleNamespace(
             variety=SimpleNamespace(incubation_days=30),
             run=SimpleNamespace(process_date=date(2026, 11, 25)),
         )
-        soon = baglog_readiness(allocation, today=today)
+        soon = baglog_fruiting_readiness(allocation, today=today)
         self.assertEqual(soon["ready_date"], date(2026, 12, 25))
         self.assertEqual(soon["days_until_ready"], 27)
         self.assertEqual(soon["readiness_status"], "incubating")
 
         allocation.run.process_date = date(2026, 11, 1)
-        soon = baglog_readiness(allocation, today=today)
+        soon = baglog_fruiting_readiness(allocation, today=today)
         self.assertEqual(soon["days_until_ready"], 3)
         self.assertEqual(soon["readiness_status"], "soon")
 
         allocation.run.process_date = date(2026, 10, 1)
-        ready = baglog_readiness(allocation, today=today)
+        ready = baglog_fruiting_readiness(allocation, today=today)
         self.assertEqual(ready["days_until_ready"], -28)
         self.assertEqual(ready["readiness_status"], "ready")
 
         allocation.variety.incubation_days = None
-        unconfigured = baglog_readiness(allocation, today=today)
+        unconfigured = baglog_fruiting_readiness(allocation, today=today)
         self.assertIsNone(unconfigured["ready_date"])
         self.assertEqual(unconfigured["readiness_status"], "unconfigured")
+
+    def test_baglog_sale_readiness_uses_tenant_policy_not_variety_fruiting_days(self):
+        from datetime import date
+        from types import SimpleNamespace
+        from ..domain.baglog_racks import baglog_sale_readiness
+
+        today = date(2026, 12, 1)
+        allocation = SimpleNamespace(
+            variety=SimpleNamespace(incubation_days=30),
+            run=SimpleNamespace(process_date=date(2026, 11, 21)),
+        )
+        self.assertEqual(
+            baglog_sale_readiness(allocation, sale_ready_days=10, today=today)["readiness_status"],
+            "ready",
+        )
+        self.assertEqual(
+            baglog_sale_readiness(allocation, sale_ready_days=14, today=today)["readiness_status"],
+            "soon",
+        )
+        self.assertEqual(
+            baglog_sale_readiness(allocation, sale_ready_days=20, today=today)["readiness_status"],
+            "incubating",
+        )
 
     def test_production_baglog_feature_has_mixing_child_and_is_seeded_into_plans(self):
         production = Feature.objects.get(code="production-baglog")
@@ -148,8 +171,9 @@ class BaglogTests(_TenantApplicationTestCase):
         self.assertEqual(allocation.cost_per_baglog, Decimal("990.0000"))
         self.assertEqual(allocation.reject_memo, Decimal("19404.0000"))
 
-    def test_baglog_sales_order_reserves_kumbung_stock_fulfills_and_calculates_partial_payment(self):
+    def test_baglog_sales_order_reserves_incubation_stock_fulfills_and_snapshots_cogs(self):
         from datetime import timedelta
+        from ..domain.baglog_cogs import invoice_totals
         from ..domain.baglog_sales import (
             confirm_baglog_order, create_baglog_order, fulfill_baglog_order,
             invoice_balance, record_baglog_payment,
@@ -177,6 +201,18 @@ class BaglogTests(_TenantApplicationTestCase):
         self.assertEqual(reservation.quantity, 100)
         self.assertEqual(sum(BaglogReservationMovement.objects.filter(reservation=reservation).values_list("quantity_delta", flat=True)), 100)
         self.assertEqual(sum(BaglogRackStockMovement.objects.filter(allocation=allocation, rack=rack).values_list("quantity_delta", flat=True)), 100)
+        from ..domain.baglog_racks import move_baglog_to_rack
+        kumbung = BaglogLocation.objects.create(
+            tenant=self.tenant, name="Kumbung Tujuan", kind=BaglogLocation.Kind.KUMBUNG,
+        )
+        kumbung_rack = BaglogRack.objects.create(
+            tenant=self.tenant, location=kumbung, name="Rak Kumbung", capacity=100,
+        )
+        with self.assertRaisesMessage(ValueError, "setelah reservasi penjualan"):
+            move_baglog_to_rack(
+                tenant=self.tenant, user=self.owner, allocation_id=allocation.pk,
+                quantity=40, source_rack_id=rack.pk, target_rack_id=kumbung_rack.pk,
+            )
         with self.assertRaisesMessage(ValueError, "melebihi stok pesanan yang sudah dicadangkan"):
             fulfill_baglog_order(
                 tenant=self.tenant, order_id=order.pk, user=self.owner,
@@ -192,6 +228,12 @@ class BaglogTests(_TenantApplicationTestCase):
         invoice_line = invoice.lines.get()
         self.assertEqual(invoice_line.quantity, 60)
         self.assertEqual(invoice_line.line_total, Decimal("138000"))
+        self.assertEqual(invoice_line.unit_cost, Decimal("1000"))
+        self.assertEqual(invoice_line.cost_total, Decimal("60000.0000"))
+        self.assertEqual(invoice_line.cost_status, "final")
+        self.assertIsNotNone(invoice_line.cost_finalized_at)
+        self.assertEqual(invoice_totals(invoice)["cogs"], Decimal("60000.0000"))
+        self.assertEqual(invoice_totals(invoice)["margin"], Decimal("78000.0000"))
         order.refresh_from_db()
         self.assertEqual(order.status, BaglogOrder.Status.PARTIAL)
         record_baglog_payment(
@@ -209,6 +251,29 @@ class BaglogTests(_TenantApplicationTestCase):
                 payment_date=timezone.localdate(), amount=Decimal("74000"),
             )
         self.assertEqual(BaglogPayment.objects.filter(invoice=invoice).count(), 2)
+
+    def test_baglog_sales_excludes_kumbung_stock_and_saves_tenant_sale_policy(self):
+        from ..domain.baglog_sales import baglog_sales_metrics
+
+        self._make_ready_baglog_stock(
+            count=10, location_kind=BaglogLocation.Kind.KUMBUNG,
+            location_name="Kumbung Bukan Jual",
+        )
+        metrics = baglog_sales_metrics(self.tenant, on_date=timezone.localdate())
+        self.assertEqual(metrics["ready_stock"], 0)
+        self.assertEqual(metrics["available_stock"], 0)
+
+        self.client.force_login(self.owner)
+        stock_page = self.client.get("/production/baglog/kumbung/")
+        self.assertEqual(stock_page.context["stock_total"], 10)
+        self.assertEqual(stock_page.context["ready_stock_total"], 0)
+        response = self.client.post("/production/baglog/sales/", {
+            "action": "save_sale_policy",
+            "policy-baglog_sale_ready_days": "7",
+        })
+        self.assertRedirects(response, "/production/baglog/sales/")
+        self.tenant.refresh_from_db()
+        self.assertEqual(self.tenant.baglog_sale_ready_days, 7)
 
     def test_baglog_sales_cancellation_releases_reservations_and_cross_tenant_reads_are_blocked(self):
         from ..domain.baglog_sales import confirm_baglog_order, create_baglog_order, reject_or_cancel_baglog_order
@@ -229,6 +294,9 @@ class BaglogTests(_TenantApplicationTestCase):
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, "Penjualan Baglog")
         self.assertContains(page, "Buat Pesanan Baglog")
+        self.assertContains(page, "Atur Siap Jual")
+        self.assertContains(page, "Late cost periode")
+        self.assertContains(page, 'id="baglog-policy-modal"', html=False)
         self.assertContains(page, "data-angka=\"rupiah\"", html=False)
         self.assertContains(page, 'id="baglog-order-modal"', html=False)
         self.assertContains(page, 'id="baglog-payment-modal"', html=False)
@@ -241,6 +309,14 @@ class BaglogTests(_TenantApplicationTestCase):
         self.assertEqual(cross_tenant_post.status_code, 302)
         order.refresh_from_db()
         self.assertEqual(order.status, BaglogOrder.Status.CANCELLED)
+        cross_policy_post = self.client.post("/production/baglog/sales/", {
+            "action": "save_sale_policy", "policy-baglog_sale_ready_days": "3",
+        })
+        self.assertRedirects(cross_policy_post, "/production/baglog/sales/")
+        self.tenant.refresh_from_db()
+        self.assertEqual(self.tenant.baglog_sale_ready_days, 14)
+        self.other_tenant.refresh_from_db()
+        self.assertEqual(self.other_tenant.baglog_sale_ready_days, 3)
 
     def test_baglog_sales_rejects_tenant_customer_and_variety_crossing(self):
         from ..domain.baglog_sales import create_baglog_order

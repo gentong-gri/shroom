@@ -49,8 +49,9 @@ dibatasi; perubahan status tenant tercatat.
   snapshot alokasi, kunci periode/Logging, dan kolom overhead di laporan HPP.
 - [x] Tarif provisional dari tarif final terakhir, snapshot true-up saat
   tutup bulan, dan HPP final memakai nominal aktual.
-- [ ] Ledger late cost/penyesuaian nilai stok untuk baglog yang sudah
-  dipindahkan ke kumbung atau terjual.
+- [x] COGS penjualan baglog: snapshot HPP saat tagihan, late cost bertanda
+  saat tutup overhead, dan metrik margin di halaman penjualan.
+- [ ] Penilaian persediaan/WIP kumbung dan pipeline panen jamur segar.
 
 **Kriteria keluar:** pemilik bisa menutup satu bulan dan mencetak HPP tanpa
 hitung manual; tes memakai angka hitung tangan.

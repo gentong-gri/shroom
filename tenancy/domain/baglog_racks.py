@@ -4,7 +4,10 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from ..models import BaglogLocation, BaglogRack, BaglogRackStockMovement, InoculationAllocation, Tenant
+from ..models import (
+    BaglogLocation, BaglogRack, BaglogRackStockMovement, BaglogReservationMovement,
+    InoculationAllocation, Tenant,
+)
 
 
 def baglog_stock_rows(tenant):
@@ -25,18 +28,7 @@ def baglog_stock_rows(tenant):
     return [row for row in totals.values() if row["quantity"] > 0]
 
 
-def baglog_readiness(allocation, *, today=None):
-    """Perkirakan kesiapan jual dari tanggal Inokulasi dan masa varietas."""
-    today = today or timezone.localdate()
-    incubation_days = allocation.variety.incubation_days
-    if incubation_days is None:
-        return {
-            "ready_date": None,
-            "days_until_ready": None,
-            "readiness_status": "unconfigured",
-        }
-
-    ready_date = allocation.run.process_date + timedelta(days=incubation_days)
+def _readiness(ready_date, today):
     days_until_ready = (ready_date - today).days
     if days_until_ready <= 0:
         status = "ready"
@@ -49,6 +41,34 @@ def baglog_readiness(allocation, *, today=None):
         "days_until_ready": days_until_ready,
         "readiness_status": status,
     }
+
+
+def baglog_sale_readiness(allocation, *, sale_ready_days=None, today=None):
+    """Perkirakan siap jual dari kebijakan tenant, bukan masa varietas."""
+    today = today or timezone.localdate()
+    if sale_ready_days is None:
+        sale_ready_days = allocation.run.tenant.baglog_sale_ready_days
+    ready_date = allocation.run.process_date + timedelta(days=sale_ready_days)
+    return _readiness(ready_date, today)
+
+
+def baglog_fruiting_readiness(allocation, *, today=None):
+    """Perkirakan siap dibuahkan dari masa inkubasi varietas."""
+    today = today or timezone.localdate()
+    incubation_days = allocation.variety.incubation_days
+    if incubation_days is None:
+        return {
+            "ready_date": None,
+            "days_until_ready": None,
+            "readiness_status": "unconfigured",
+        }
+    ready_date = allocation.run.process_date + timedelta(days=incubation_days)
+    return _readiness(ready_date, today)
+
+
+def baglog_readiness(allocation, *, today=None):
+    """Nama lama; dipertahankan untuk pembaca kesiapan buah."""
+    return baglog_fruiting_readiness(allocation, today=today)
 
 
 def _balance_for(allocation, location, rack):
@@ -115,8 +135,16 @@ def move_baglog_to_rack(
     list(BaglogRackStockMovement.objects.select_for_update().filter(
         allocation=allocation,
     ).order_by("id").values_list("id", flat=True))
-    if _balance_for(allocation, source_location, source_rack) < amount:
-        raise ValueError(f"Stok lot {allocation.lot_number} di lokasi sumber tidak mencukupi.")
+    source_balance = _balance_for(allocation, source_location, source_rack)
+    reserved = sum(
+        BaglogReservationMovement.objects.filter(
+            reservation__allocation=allocation, reservation__rack=source_rack,
+        ).values_list("quantity_delta", flat=True)
+    )
+    if source_balance - max(reserved, 0) < amount:
+        raise ValueError(
+            f"Stok lot {allocation.lot_number} di lokasi sumber tidak mencukupi setelah reservasi penjualan."
+        )
 
     source_label = source_rack.name if source_rack else source_location.name if source_location else "belum ditempatkan"
     target_label = target_rack.name if target_rack else target_location.name if target_location else "belum ditempatkan"
@@ -168,8 +196,15 @@ def transfer_baglog_to_kumbung(*, tenant, user, allocation_id, source_rack_id, t
         allocation=allocation,
     ).order_by("id").values_list("id", flat=True))
     source_balance = _balance_for(allocation, source_rack.location, source_rack)
-    if source_balance < good + reject:
-        raise ValueError(f"Stok lot {allocation.lot_number} di rak asal tidak mencukupi.")
+    reserved = sum(
+        BaglogReservationMovement.objects.filter(
+            reservation__allocation=allocation, reservation__rack=source_rack,
+        ).values_list("quantity_delta", flat=True)
+    )
+    if source_balance - max(reserved, 0) < good + reject:
+        raise ValueError(
+            f"Stok lot {allocation.lot_number} di rak asal tidak mencukupi setelah reservasi penjualan."
+        )
     BaglogRackStockMovement.objects.create(
         allocation=allocation, location=source_rack.location, rack=source_rack,
         quantity_delta=-good, note=f"Transfer ke Kumbung {target_rack.code or target_rack.name}", created_by=user,

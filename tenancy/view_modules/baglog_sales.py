@@ -8,6 +8,7 @@ from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
+from ..domain.baglog_cogs import invoice_totals, sales_month_metrics
 from ..domain.baglog_sales import (
     baglog_sales_metrics, confirm_baglog_order, create_baglog_order,
     current_baglog_price, fulfill_baglog_order, invoice_balance,
@@ -17,6 +18,7 @@ from ..domain.baglog_sales import (
 from ..forms.baglog_sales import (
     BaglogFulfillmentForm, BaglogOrderForm, BaglogOrderLineFormSet,
     BaglogInvoiceChoiceForm, BaglogPaymentForm, BaglogPriceForm,
+    BaglogSalePolicyForm,
 )
 from ..models import (
     BaglogInvoice, BaglogOrder, BaglogPayment, BaglogReservationMovement,
@@ -45,6 +47,9 @@ def baglog_sales(request):
     order_form = BaglogOrderForm(tenant=tenant, prefix="order", initial={"order_date": timezone.localdate()})
     line_formset = BaglogOrderLineFormSet(prefix="lines", form_kwargs={"tenant": tenant})
     price_form = BaglogPriceForm(tenant=tenant, prefix="price", initial={"effective_from": timezone.localdate()})
+    policy_form = BaglogSalePolicyForm(
+        prefix="policy", initial={"baglog_sale_ready_days": tenant.baglog_sale_ready_days},
+    )
     payment_form = BaglogPaymentForm(prefix="payment", initial={"payment_date": timezone.localdate()})
     invoice_choice_form = BaglogInvoiceChoiceForm(tenant=tenant, prefix="payment")
     modal_open = ""
@@ -83,6 +88,16 @@ def baglog_sales(request):
                 messages.success(request, "Harga baglog berhasil ditambahkan.")
                 return redirect("baglog-sales")
             modal_open = "price"
+        elif action == "save_sale_policy":
+            if not can_set_prices:
+                return HttpResponseForbidden("Peran Anda tidak dapat mengatur kebijakan siap jual.")
+            policy_form = BaglogSalePolicyForm(request.POST, prefix="policy")
+            if policy_form.is_valid():
+                tenant.baglog_sale_ready_days = policy_form.cleaned_data["baglog_sale_ready_days"]
+                tenant.save(update_fields=["baglog_sale_ready_days"])
+                messages.success(request, "Kebijakan siap jual baglog berhasil diperbarui.")
+                return redirect("baglog-sales")
+            modal_open = "policy"
         elif action == "confirm_order":
             if not (request.user.is_superuser or membership and membership.role in {Membership.Role.OWNER, Membership.Role.ADMIN, Membership.Role.MANAGER}):
                 return HttpResponseForbidden("Peran Anda tidak dapat menyetujui pesanan.")
@@ -179,17 +194,28 @@ def baglog_sales(request):
         order.total = sum((line.total for line in order.lines.all()), Decimal("0"))
     invoices = list(BaglogInvoice.objects.filter(tenant=tenant).select_related(
         "order__customer__customer",
-    ).prefetch_related("lines__order_line__variety", "lines__allocation__variety", "payments").order_by("-invoice_date", "-id")[:100])
+    ).prefetch_related(
+        "lines__order_line__variety", "lines__allocation__variety",
+        "lines__late_costs", "payments",
+    ).order_by("-invoice_date", "-id")[:100])
     for invoice in invoices:
         invoice.paid_total = sum((payment.amount for payment in invoice.payments.all()), Decimal("0"))
         invoice.balance = invoice.total - invoice.paid_total
         invoice.payment_status = "Lunas" if invoice.balance == 0 else "Sebagian" if invoice.paid_total else "Belum dibayar"
+        totals = invoice_totals(invoice)
+        invoice.cogs_base = totals["cogs"] - totals["late_cost"]
+        invoice.late_cost_total = totals["late_cost"]
+        invoice.gross_margin = totals["margin"]
+        invoice.cost_status = totals["cost_status"]
+        invoice.cost_status_label = totals["cost_status_label"]
     prices = list(BaglogSalePrice.objects.filter(tenant=tenant).select_related("variety", "customer__customer").order_by("variety__name", "customer__customer__name", "-effective_from", "-id")[:200])
+    monthly_metrics = sales_month_metrics(tenant, on_date.replace(day=1))
     return render(request, "tenancy/baglog/sales.html", {
         "page_title": "Penjualan Baglog", "breadcrumbs": ["Produksi", "Manajemen Baglog", "Penjualan Baglog"],
-        "metrics": metrics, "orders": orders, "invoices": invoices, "prices": prices,
+        "metrics": metrics, "monthly_metrics": monthly_metrics,
+        "orders": orders, "invoices": invoices, "prices": prices,
         "order_form": order_form, "line_formset": line_formset,
-        "price_form": price_form, "payment_form": payment_form,
+        "price_form": price_form, "policy_form": policy_form, "payment_form": payment_form,
         "invoice_choice_form": invoice_choice_form,
         "fulfillment_forms": {
             order.pk: (failed_fulfillment_form if order.pk == modal_open_fulfillment_id else BaglogFulfillmentForm(order=order))
