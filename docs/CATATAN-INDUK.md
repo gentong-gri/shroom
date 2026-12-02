@@ -248,6 +248,12 @@ Prinsip biaya **[KEPUTUSAN]**:
     overhead dibagi proporsional menurut baglog yang diproses, bukan baglog
     baik. Tanpa mesin terpilih, overhead 0. Bahan pendukung tetap dibagi
     menurut baglog baik.
+16. Satuan awal tenant mengikuti `DEFAULT_UNITS` di
+    `tenancy/view_modules/common.py`: `Kg`, `liter`, `pcs`, `Pack`, `Karung`,
+    `Paket`, `Botol`, dan `Tabung`. Daftar ini sengaja sama dengan data
+    produksi lama; gram, mililiter, dan baglog tidak didaftarkan otomatis
+    karena bukan satuan beli yang dipakai pembudidaya pada data acuan.
+
 15. Overhead produksi diinput sebagai item draft per bulan. Kategori yang
     tersedia: sewa, listrik/air/internet, penyusutan, tenaga kerja produksi,
     administrasi, dan lain-lain. Listrik mesin tidak boleh dimasukkan lagi
