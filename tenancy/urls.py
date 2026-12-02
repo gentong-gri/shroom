@@ -48,6 +48,7 @@ urlpatterns = [
     path("stock/materials/purchases/", material_views.material_purchases, name="material-purchases"),
     path("stock/materials/purchases/new/", material_views.material_purchase_create, name="material-purchase-create"),
     path("stock/materials/purchases/<int:purchase_id>/receive/", material_views.material_purchase_receive, name="material-purchase-receive"),
+    path("stock/materials/purchases/pay/", material_views.material_purchase_pay, name="material-purchase-pay"),
     path("stock/materials/import/template/", material_views.material_import_template, name="material-import-template"),
     path("stock/materials/import/", material_views.material_import_preview, name="material-import-preview"),
     path("stock/materials/import/confirm/", material_views.material_import_confirm, name="material-import-confirm"),

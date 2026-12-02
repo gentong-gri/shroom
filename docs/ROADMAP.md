@@ -37,7 +37,8 @@ dibatasi; perubahan status tenant tercatat.
 
 ## Fase 3 — Fitur inti: pembelian dan laporan HPP (minggu 2–3)
 
-- Selesaikan alur pembelian: faktur → penerimaan → stok → pembayaran.
+- [x] Alur pembelian: faktur → penerimaan → stok → pembayaran utang bahan
+  (sebagian/penuh, jurnal 2100/1100).
 - [x] Laporan HPP per lot dan per bulan: halaman cetak, PDF server-side
   (WeasyPrint dengan CSS khusus, bukan Tailwind), dan Excel. Cakupan saat ini
   snapshot biaya Inokulasi ditambah porsi overhead produksi final atau

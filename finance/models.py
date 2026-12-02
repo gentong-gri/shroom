@@ -231,6 +231,7 @@ class JournalEntry(models.Model):
         OPENING = "opening", "Saldo awal"
         SALES = "sales", "Penjualan"
         PURCHASE = "purchase", "Pembelian"
+        PURCHASE_PAYMENT = "purchase_payment", "Pembayaran pembelian"
         MATERIAL_USAGE = "material_usage", "Pemakaian bahan"
         WIP_TRANSFER = "wip_transfer", "Transfer baglog siap jual"
         EXPENSE = "expense", "Beban"

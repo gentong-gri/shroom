@@ -77,3 +77,40 @@ class MaterialPurchaseLineForm(forms.Form):
         if any(values) and not all(value is not None for value in values):
             raise forms.ValidationError("Lengkapi material, jumlah, dan harga pada baris ini.")
         return cleaned
+
+class MaterialPurchasePaymentForm(forms.Form):
+    purchase = forms.ModelChoiceField(
+        label="Pembelian kredit", queryset=MaterialPurchase.objects.none(),
+        error_messages={"required": "Pilih pembelian kredit yang akan dibayar."},
+    )
+    payment_date = forms.DateField(
+        label="Tanggal bayar", initial=timezone.localdate,
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    amount = AngkaDecimalField(
+        label="Jumlah dibayar", min_value=Decimal("0.01"), max_digits=19,
+        decimal_places=2,
+        widget=AngkaInput(attrs={"placeholder": "0"}, preset="rupiah"),
+    )
+    reference = forms.CharField(
+        label="Referensi pembayaran", required=False, max_length=80,
+        widget=forms.TextInput(attrs={"placeholder": "Nomor bukti / transfer"}),
+    )
+    note = forms.CharField(label="Catatan", required=False, max_length=240)
+
+    def __init__(self, *args, tenant=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "form-field"
+        self.tenant = tenant
+        self.fields["purchase"].queryset = MaterialPurchase.objects.filter(
+            tenant=tenant,
+            status=MaterialPurchase.Status.RECEIVED,
+            payment_type=MaterialPurchase.PaymentType.CREDIT,
+        ).select_related("supplier__customer") if tenant else MaterialPurchase.objects.none()
+
+    def clean_amount(self):
+        amount = self.cleaned_data["amount"]
+        if amount <= 0:
+            raise forms.ValidationError("Jumlah pembayaran harus lebih dari nol.")
+        return amount

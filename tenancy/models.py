@@ -1634,6 +1634,40 @@ class MaterialPurchaseLine(models.Model):
         return super().delete(*args, **kwargs)
 
 
+class MaterialPurchasePayment(models.Model):
+    """Pelunasan utang pembelian bahan secara tunai.
+
+    Hanya berlaku untuk pembelian ``kredit`` yang sudah diterima. Pembayaran
+    sebagian diperbolehkan; baris ini append-only agar jejak audit utang utuh
+    dan nilai total pembayaran selalu dapat direkonstruksi.
+    """
+
+    purchase = models.ForeignKey(MaterialPurchase, on_delete=models.PROTECT, related_name="payments")
+    payment_date = models.DateField(default=timezone.localdate)
+    amount = models.DecimalField(max_digits=19, decimal_places=2, validators=[MinValueValidator(0)])
+    reference = models.CharField(max_length=80, blank=True)
+    note = models.CharField(max_length=240, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="material_purchase_payments_created")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["payment_date", "id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="purchase_payment_amount_positive"),
+        ]
+
+    def __str__(self):
+        return f"Pembayaran {self.purchase_id} · {self.amount}"
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError("Pembayaran pembelian yang sudah dicatat tidak dapat diedit.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Pembayaran pembelian tidak dapat dihapus; koreksi pembayaran belum tersedia.")
+
+
 class ProductionOverheadPeriod(models.Model):
     """Wadah biaya overhead produksi untuk satu bulan.
 

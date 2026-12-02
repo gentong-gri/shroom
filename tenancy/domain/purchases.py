@@ -4,10 +4,14 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from .material_stock import post_material_movement
-from ..models import Material, MaterialPurchase, MaterialPurchaseLine, TenantCustomer
+from ..models import (
+    Material, MaterialPurchase, MaterialPurchaseLine, MaterialPurchasePayment,
+    TenantCustomer,
+)
 
 
 COST_SCALE = Decimal("0.00000001")
+MONEY = Decimal("0.01")
 
 
 def allocate_extra_cost(lines, extra_cost):
@@ -146,3 +150,70 @@ def receive_purchase(*, tenant, purchase_id, user):
         user=user,
     )
     return purchase
+
+
+def purchase_total(purchase):
+    """Nilai pembelian yang sudah diterima, termasuk biaya tambahan."""
+    return sum(
+        (line.line_subtotal + line.allocated_extra_cost for line in purchase.lines.all()),
+        Decimal("0"),
+    )
+
+
+def purchase_paid(purchase):
+    return sum(
+        (payment.amount for payment in purchase.payments.all()), Decimal("0"),
+    )
+
+
+def purchase_remaining(purchase):
+    total = purchase_total(purchase).quantize(MONEY, rounding=ROUND_HALF_UP)
+    paid = purchase_paid(purchase).quantize(MONEY, rounding=ROUND_HALF_UP)
+    return max(total - paid, Decimal("0.00"))
+
+
+@transaction.atomic
+def pay_purchase(
+    *, tenant, purchase_id, user, payment_date, amount, reference="", note="",
+):
+    """Bayar utang pembelian bahan, sebagian atau penuh."""
+    purchase = MaterialPurchase.objects.select_for_update().filter(
+        pk=purchase_id, tenant=tenant,
+    ).select_related("supplier__customer").first()
+    if not purchase:
+        raise ValueError("Pembelian tidak ditemukan pada tenant aktif.")
+    if purchase.status != MaterialPurchase.Status.RECEIVED:
+        raise ValueError("Pembayaran hanya dapat dicatat untuk pembelian yang sudah diterima.")
+    if purchase.payment_type != MaterialPurchase.PaymentType.CREDIT:
+        raise ValueError("Pembelian tunai tidak memiliki utang yang perlu dibayar.")
+    if payment_date < purchase.received_date:
+        raise ValueError("Tanggal pembayaran tidak boleh sebelum tanggal penerimaan barang.")
+
+    amount = Decimal(amount or 0).quantize(MONEY, rounding=ROUND_HALF_UP)
+    remaining = purchase_remaining(purchase)
+    if amount <= 0:
+        raise ValueError("Jumlah pembayaran harus lebih dari nol.")
+    if amount > remaining:
+        raise ValueError(
+            f"Pembayaran melebihi sisa utang pembelian (sisa {remaining:.2f})."
+        )
+
+    payment = MaterialPurchasePayment.objects.create(
+        purchase=purchase, payment_date=payment_date, amount=amount,
+        reference=reference, note=note, created_by=user,
+    )
+    from finance.api import post_purchase_payment
+
+    supplier = purchase.supplier
+    payment.finance_journal = post_purchase_payment(
+        tenant=tenant,
+        payment_id=payment.pk,
+        purchase_id=purchase.pk,
+        reference=purchase.reference,
+        date_value=payment.payment_date,
+        amount=payment.amount,
+        supplier_id=supplier.customer_id if supplier else "",
+        supplier_name=supplier.customer.name if supplier else "",
+        user=user,
+    )
+    return payment
