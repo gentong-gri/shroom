@@ -88,14 +88,14 @@ def create_purchase_draft(
 
 @transaction.atomic
 def receive_purchase(*, tenant, purchase_id, user):
-    purchase = MaterialPurchase.objects.select_for_update().filter(
+    purchase = MaterialPurchase.objects.select_for_update(of=("self",)).filter(
         pk=purchase_id, tenant=tenant,
     ).first()
     if not purchase:
         raise ValueError("Pembelian tidak ditemukan pada tenant aktif.")
     if purchase.status != MaterialPurchase.Status.DRAFT:
         raise ValueError("Pembelian ini sudah diterima atau tidak lagi berstatus draft.")
-    lines = list(purchase.lines.select_for_update().select_related("material").order_by("material_id", "id"))
+    lines = list(purchase.lines.select_for_update(of=("self",)).select_related("material").order_by("material_id", "id"))
     if not lines:
         raise ValueError("Pembelian tidak memiliki baris bahan.")
     if purchase.supplier_id and (
@@ -108,7 +108,7 @@ def receive_purchase(*, tenant, purchase_id, user):
         purchase.extra_cost,
     )
     for line, allocation in zip(lines, allocations):
-        material = Material.objects.select_for_update().filter(
+        material = Material.objects.select_for_update(of=("self",)).filter(
             pk=line.material_id, tenant=tenant, is_active=True,
         ).first()
         if material is None:
@@ -177,7 +177,7 @@ def pay_purchase(
     *, tenant, purchase_id, user, payment_date, amount, reference="", note="",
 ):
     """Bayar utang pembelian bahan, sebagian atau penuh."""
-    purchase = MaterialPurchase.objects.select_for_update().filter(
+    purchase = MaterialPurchase.objects.select_for_update(of=("self",)).filter(
         pk=purchase_id, tenant=tenant,
     ).select_related("supplier__customer").first()
     if not purchase:

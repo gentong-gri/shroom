@@ -45,7 +45,9 @@ def _stock_rows(*, tenant, variety, on_date):
         rack__is_active=True, rack__location__kind="kumbung", rack__location__is_active=True,
     ).select_related("rack", "allocation").order_by("allocation__run__process_date", "id")
     if connection.in_atomic_block:
-        movements_query = movements_query.select_for_update()
+        # rack boleh NULL; kunci hanya baris pergerakan agar FOR UPDATE tidak
+        # mengenai sisi luar join di PostgreSQL.
+        movements_query = movements_query.select_for_update(of=("self",))
     movements = list(movements_query)
     physical = {}
     for movement in movements:
@@ -58,7 +60,7 @@ def _stock_rows(*, tenant, variety, on_date):
         reservation__rack__location__kind="kumbung",
     ).select_related("reservation")
     if connection.in_atomic_block:
-        reservation_movements = reservation_movements.select_for_update()
+        reservation_movements = reservation_movements.select_for_update(of=("self",))
     for movement in reservation_movements:
         key = movement.reservation_id
         reserved[key] = reserved.get(key, 0) + movement.quantity_delta
@@ -87,8 +89,8 @@ def _line_fulfilled(line):
 @transaction.atomic
 def create_baglog_order(*, tenant, customer_id, user, order_date, note, lines):
     """Buat pesanan tenant-scoped dan snapshot harga yang sedang berlaku."""
-    Tenant.objects.select_for_update().get(pk=tenant.pk)
-    customer = TenantCustomer.objects.select_for_update().filter(
+    Tenant.objects.select_for_update(of=("self",)).get(pk=tenant.pk)
+    customer = TenantCustomer.objects.select_for_update(of=("self",)).filter(
         pk=customer_id, tenant=tenant, is_active=True, is_buyer=True,
     ).first()
     if customer is None:
@@ -137,8 +139,8 @@ def _reserve_available(*, tenant, order, user, on_date):
 @transaction.atomic
 def confirm_baglog_order(*, tenant, order_id, user, on_date=None):
     """Konfirmasi pesanan, reservasi stok Kumbung yang tersedia, dan biarkan kekurangan menunggu."""
-    Tenant.objects.select_for_update().get(pk=tenant.pk)
-    order = BaglogOrder.objects.select_for_update().filter(tenant=tenant, pk=order_id).first()
+    Tenant.objects.select_for_update(of=("self",)).get(pk=tenant.pk)
+    order = BaglogOrder.objects.select_for_update(of=("self",)).filter(tenant=tenant, pk=order_id).first()
     if order is None or order.status != BaglogOrder.Status.SUBMITTED:
         raise ValueError("Pesanan tidak ditemukan atau statusnya bukan Diajukan.")
     _reserve_available(tenant=tenant, order=order, user=user, on_date=on_date or timezone.localdate())
@@ -151,8 +153,8 @@ def confirm_baglog_order(*, tenant, order_id, user, on_date=None):
 @transaction.atomic
 def reserve_new_baglog_stock(*, tenant, order_id, user, on_date=None):
     """Cadangkan stok yang baru tersedia untuk kekurangan pada pesanan aktif."""
-    Tenant.objects.select_for_update().get(pk=tenant.pk)
-    order = BaglogOrder.objects.select_for_update().filter(tenant=tenant, pk=order_id).first()
+    Tenant.objects.select_for_update(of=("self",)).get(pk=tenant.pk)
+    order = BaglogOrder.objects.select_for_update(of=("self",)).filter(tenant=tenant, pk=order_id).first()
     if order is None or order.status not in {BaglogOrder.Status.APPROVED, BaglogOrder.Status.PARTIAL}:
         raise ValueError("Pesanan tidak ditemukan atau tidak lagi menunggu stok.")
     _reserve_available(tenant=tenant, order=order, user=user, on_date=on_date or timezone.localdate())
@@ -162,8 +164,8 @@ def reserve_new_baglog_stock(*, tenant, order_id, user, on_date=None):
 @transaction.atomic
 def reject_or_cancel_baglog_order(*, tenant, order_id, user, cancel=False):
     """Tolak pesanan diajukan atau batalkan pesanan tenant yang sudah dikonfirmasi."""
-    Tenant.objects.select_for_update().get(pk=tenant.pk)
-    order = BaglogOrder.objects.select_for_update().filter(tenant=tenant, pk=order_id).first()
+    Tenant.objects.select_for_update(of=("self",)).get(pk=tenant.pk)
+    order = BaglogOrder.objects.select_for_update(of=("self",)).filter(tenant=tenant, pk=order_id).first()
     if order is None:
         raise ValueError("Pesanan tidak ditemukan pada tenant ini.")
     allowed = {BaglogOrder.Status.SUBMITTED, BaglogOrder.Status.APPROVED, BaglogOrder.Status.PARTIAL}
@@ -192,8 +194,8 @@ def reject_or_cancel_baglog_order(*, tenant, order_id, user, cancel=False):
 @transaction.atomic
 def fulfill_baglog_order(*, tenant, order_id, user, quantities, invoice_date=None):
     """Penuhi jumlah yang dicadangkan; stok rak keluar dan invoice dibuat dalam satu transaksi."""
-    Tenant.objects.select_for_update().get(pk=tenant.pk)
-    order = BaglogOrder.objects.select_for_update().filter(tenant=tenant, pk=order_id).first()
+    Tenant.objects.select_for_update(of=("self",)).get(pk=tenant.pk)
+    order = BaglogOrder.objects.select_for_update(of=("self",)).filter(tenant=tenant, pk=order_id).first()
     if order is None or order.status not in {BaglogOrder.Status.APPROVED, BaglogOrder.Status.PARTIAL}:
         raise ValueError("Pesanan tidak ditemukan atau belum disetujui.")
     invoice_date = invoice_date or timezone.localdate()
@@ -224,7 +226,7 @@ def fulfill_baglog_order(*, tenant, order_id, user, quantities, invoice_date=Non
     rates, final_months = _overhead_rate_data(tenant)
     for line in order_lines:
         remaining_request = requested.get(line.pk, 0)
-        reservations = list(BaglogReservation.objects.select_for_update().filter(
+        reservations = list(BaglogReservation.objects.select_for_update(of=("self",)).filter(
             order_line=line,
         ).select_related(
             "allocation__variety", "allocation__run__source_run", "rack__location",
@@ -239,7 +241,7 @@ def fulfill_baglog_order(*, tenant, order_id, user, quantities, invoice_date=Non
             amount = min(reserved, remaining_request)
             if not amount:
                 continue
-            rack_rows = list(BaglogRackStockMovement.objects.select_for_update().filter(
+            rack_rows = list(BaglogRackStockMovement.objects.select_for_update(of=("self",)).filter(
                 allocation=reservation.allocation, rack=reservation.rack,
             ).order_by("id"))
             physical = sum(row.quantity_delta for row in rack_rows)
@@ -299,8 +301,8 @@ def fulfill_baglog_order(*, tenant, order_id, user, quantities, invoice_date=Non
 @transaction.atomic
 def record_baglog_payment(*, tenant, invoice_id, user, payment_date, amount, reference="", note=""):
     """Catat pembayaran sebagian/lunas dengan saldo dihitung dari ledger pembayaran."""
-    Tenant.objects.select_for_update().get(pk=tenant.pk)
-    invoice = BaglogInvoice.objects.select_for_update().filter(tenant=tenant, pk=invoice_id).first()
+    Tenant.objects.select_for_update(of=("self",)).get(pk=tenant.pk)
+    invoice = BaglogInvoice.objects.select_for_update(of=("self",)).filter(tenant=tenant, pk=invoice_id).first()
     if invoice is None:
         raise ValueError("Tagihan tidak ditemukan pada tenant ini.")
     amount = Decimal(amount)

@@ -59,12 +59,13 @@ aplikasi Android native Fase 8, dan IoT kumbung Fase 9.
 
 ## 2. Stack dan struktur
 
-- **Backend:** Django 5.2.x (`requirements.txt`: `>=5.2,<6.0`), Django REST
+- **Backend:** Django 6.1.x (`requirements.txt`: `>=6.1,<6.2`), Django REST
   Framework untuk API aplikasi Android native (Kotlin).
 - **Frontend:** Django Templates, AlpineJS, TailwindCSS, HTMX, cleave-zen.
   Formatter angka ada di `tenancy/static/tenancy/app.js` (`window.Angka`).
-- **Database:** SQLite default; MariaDB/MySQL opsional lewat `DB_ENGINE`.
-  PostgreSQL belum dipakai.
+- **Database:** PostgreSQL (pengembangan dan produksi; lokal lewat
+  `compose.yaml`). SQLite hanya jalur cadangan eksplisit `DB_ENGINE=sqlite`;
+  MariaDB/MySQL bukan target baru. CI menjalankan seluruh suite di PostgreSQL.
 - **Berkas tambahan:** `openpyxl` (impor/ekspor Excel), `qrcode` (QR rak),
   `weasyprint` (PDF server-side; butuh Pango di sistem).
 
@@ -429,14 +430,14 @@ Superadmin tetap bisa membuka Django Admin lewat menu.
 | M5c kepegawaian, absensi, payroll | belum; desain & keputusan tercatat |
 | M7 aplikasi Android native & QR | belum; API baru sebagian |
 | M8 IoT kumbung | belum; desain tercatat |
-| M9–M10 PostgreSQL, pilot | belum |
+| M9–M10 PostgreSQL, pilot | PostgreSQL untuk pengembangan/produksi selesai; pilot belum |
 
 Rincian dan bukti ada di STATUS.md; urutan langkah ada di ROADMAP.md.
 
 ## 11. Pekerjaan berikutnya dan keputusan terbuka
 
-Urutan yang disarankan: selesaikan HPP/laporan → PostgreSQL + backup +
-monitoring → kepegawaian/absensi/payroll → portal → bibit → Android native →
+Urutan yang disarankan: selesaikan HPP/laporan → backup + monitoring →
+kepegawaian/absensi/payroll → portal → bibit → Android native →
 IoT → peluncuran. Push + PR + branch protection tetap langkah rilis.
 
 Keamanan yang sudah aktif (2026-12-01):
@@ -451,8 +452,6 @@ Keamanan yang sudah aktif (2026-12-01):
 
 Belum diputuskan:
 
-- PostgreSQL sebelum pilot? (saran: ya, setelah suite hijau dan celah M6 inti
-  ditutup).
 - Row-Level Security PostgreSQL sebagai lapisan kedua isolasi.
 - Login berbasis email (sekarang `username` diisi email).
 - Platform iOS: menyusul atau Android saja.

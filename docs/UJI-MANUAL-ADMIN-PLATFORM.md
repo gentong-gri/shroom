@@ -5,8 +5,8 @@ Dokumen ini adalah checklist uji fungsionalitas untuk halaman:
 - **Dasbor Platform** → `/platform/tenants/`
 - **Konsol Langganan** → `/platform/plans/`
 
-Semua langkah memakai database terpisah. **Jangan memakai `db.sqlite3`** agar
-data pengembangan tidak berubah.
+Semua langkah memakai database terpisah. **Jangan memakai database `shroom`**
+agar data pengembangan tidak berubah.
 
 ---
 
@@ -15,8 +15,10 @@ data pengembangan tidak berubah.
 Jalankan dari akar repo:
 
 ```bash
-export DATABASE_PATH=/tmp/opencode/manual-platform.sqlite3
-rm -f "$DATABASE_PATH"
+docker compose up -d db
+export DB_NAME=shroom_manual
+docker compose exec -T db sh -c 'dropdb --if-exists -U "$POSTGRES_USER" shroom_manual'
+docker compose exec -T db sh -c 'createdb -U "$POSTGRES_USER" shroom_manual'
 
 .venv/bin/python manage.py migrate
 .venv/bin/python manage.py createsuperuser
@@ -218,7 +220,7 @@ Isi tabel ini saat pengujian:
 Setelah selesai, hentikan server dan hapus database uji:
 
 ```bash
-rm -f /tmp/opencode/manual-platform.sqlite3
+docker compose exec -T db sh -c 'dropdb --if-exists -U "$POSTGRES_USER" shroom_manual'
 ```
 
 ---

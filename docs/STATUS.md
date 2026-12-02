@@ -6,8 +6,9 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 ## Cara memeriksa
 
 ```bash
+docker compose up -d db # PostgreSQL lokal, tunggu healthy
 python -m pytest                                # 16 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test      # 260 tes (termasuk 16 tes core), sekitar 63 detik
+DJANGO_FAST_HASHER=1 python manage.py test # 260 tes di PostgreSQL
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -15,14 +16,14 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-02
 
-- Suite Django penuh: **260 tes, semua lulus** (sekitar 63 detik dengan hasher cepat pada mesin ini; termasuk 16 tes core, 5 di antaranya mesin).
+- Suite Django penuh di PostgreSQL 18 (CI): **260 tes, semua lulus** (sekitar 93 detik; termasuk 16 tes core, 5 di antaranya mesin). Jalur cadangan SQLite juga lulus 260 tes secara lokal.
 - Suite core via pytest: **16 tes, semua lulus**.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.
 - Git: repo diinisialisasi 2026-12-01, commit baseline `09b8a41`.
   `cookies.txt`, `.env`, `*.sqlite3`, `.venv`, dan `node_modules` ter-ignore.
 - CI: `.github/workflows/ci.yml` menjalankan pytest, cek migrasi, dan suite
-  Django pada push ke `master` dan pull request.
+  Django di PostgreSQL 18 pada push ke `master` dan pull request.
 - Remote: `origin` → `github.com/gentong-gri/shroom`. Status push cabang kerja
   dilihat dengan `git status -sb`.
 
@@ -41,7 +42,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 | M5c kepegawaian, absensi, payroll | belum; desain & keputusan tercatat |
 | M5d fondasi keuangan | COA/jurnal/periode/mapping/audit, saldo awal terkunci, laporan inti, dan UI `/finance/` selesai; integrasi pembelian bahan (tunai/kredit), pelunasan utang pembelian, pemakaian bahan ke WIP, transfer baglog ke persediaan siap jual, serta jurnal penjualan dan pembayaran baglog selesai; jurnal late cost, overhead, upah, dan aset belum |
 | M8 IoT kumbung | belum; desain tercatat |
-| M9–M10 PostgreSQL, pilot | belum |
+| M9–M10 PostgreSQL, pilot | PostgreSQL untuk pengembangan/produksi dan CI selesai; pilot belum |
 
 ## Audit isolasi tenant (2026-12-01)
 
@@ -57,13 +58,13 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 - 42 tes menyebut isolasi lintas tenant; belum ada tes generik per view.
 - Celah yang ditutup 2026-12-01: throttle login (5 kegagalan / 15 menit per IP
   dan per IP+username) dan token API kedaluwarsa 30 hari.
-- Sisa celah: `select_for_update()` tidak efektif di SQLite; penghitung throttle
+- Sisa celah: belum ada tes konkurensi dan penghitung throttle
   memakai cache per proses sampai ada cache bersama (Redis).
 
 ## Risiko terbuka
 
-- SQLite belum mendukung `select_for_update()` secara efektif; tes konkurensi
-  dilewati dan penulisan bersamaan belum aman.
+- PostgreSQL sudah mendukung `select_for_update()` nyata, tetapi belum ada
+  tes konkurensi untuk pembayaran, invoice, atau reservasi stok.
 - Belum ada backup terjadwal, staging, atau monitoring.
 - Isolasi tenant masih eksplisit per query; belum ada audit menyeluruh.
 - API baru mencakup tenant dan material; aplikasi Android native di Fase 8
@@ -79,7 +80,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
    overhead dan upah, register aset, dan penyusutan.
 2. Fase 3: penilaian persediaan/WIP dan pipeline panen jamur segar. Alur
    pembelian sudah selesai sampai pelunasan utang.
-3. Fase 4: PostgreSQL, backup, dan monitoring.
+3. Fase 4: tes konkurensi, backup, dan monitoring.
 4. Fase 5: kepegawaian, absensi BYOD, dan payroll; uji protokol mesin lebih
    awal agar lead time tidak menahan fase ini.
 5. Fase 8: lengkapi REST API untuk aplikasi Android native (Kotlin).

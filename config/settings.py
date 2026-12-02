@@ -1,11 +1,16 @@
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
+
 BASE_DIR = Path(__file__).resolve().parent.parent
+# Muat .env untuk pengembangan lokal. Di produksi, environment dari proses
+# tetap menang karena load_dotenv tidak menimpa variabel yang sudah ada.
+load_dotenv(BASE_DIR / ".env")
 DEBUG = os.getenv("DJANGO_DEBUG", "1") == "1"
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "development-only-key-change-before-production-0123456789")
 if not DEBUG and "DJANGO_SECRET_KEY" not in os.environ:
-    from django.core.exceptions import ImproperlyConfigured
     raise ImproperlyConfigured("DJANGO_SECRET_KEY wajib diatur saat DJANGO_DEBUG=0.")
 ALLOWED_HOSTS = [host for host in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if host]
 
@@ -60,19 +65,32 @@ TEMPLATES = [{
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
-DATABASE_URL_ENGINE = os.getenv("DB_ENGINE", "sqlite").lower()
-if DATABASE_URL_ENGINE in {"mysql", "mariadb"}:
+# PostgreSQL adalah database pengembangan dan produksi. SQLite hanya jalur
+# cadangan lewat DB_ENGINE=sqlite. Set DB_ENGINE lewat environment/.env.
+DB_ENGINE = os.getenv("DB_ENGINE", "postgresql").lower()
+if DB_ENGINE in {"postgres", "postgresql"}:
     DATABASES = {"default": {
-        "ENGINE": "django.db.backends.mysql",
+        "ENGINE": "django.db.backends.postgresql",
         "NAME": os.getenv("DB_NAME", "shroom"),
         "USER": os.getenv("DB_USER", "shroom"),
         "PASSWORD": os.getenv("DB_PASSWORD", ""),
         "HOST": os.getenv("DB_HOST", "127.0.0.1"),
-        "PORT": os.getenv("DB_PORT", "3306"),
-        "OPTIONS": {"charset": "utf8mb4"},
+        "PORT": os.getenv("DB_PORT", "5432"),
+        # Koneksi dipertahankan antar request agar tidak membuka koneksi baru
+        # di setiap request; pemeriksaan kesehatan menjaga koneksi mati tidak dipakai.
+        "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+        "CONN_HEALTH_CHECKS": True,
+        "OPTIONS": {"connect_timeout": int(os.getenv("DB_CONNECT_TIMEOUT", "5"))},
+    }}
+elif DB_ENGINE in {"sqlite", "sqlite3"}:
+    DATABASES = {"default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": BASE_DIR / "db.sqlite3",
     }}
 else:
-    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
+    raise ImproperlyConfigured(
+        f"DB_ENGINE tidak dikenal: {DB_ENGINE!r}. Pakai postgresql atau sqlite."
+    )
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},

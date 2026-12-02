@@ -20,7 +20,7 @@ MONEY_PLACES = Decimal("0.0001")
 @transaction.atomic
 def create_inoculation_run(*, tenant, user, process_date, allocations, source_runs=None, source_run_id=None, material_lines=(), machine_id=None):
     """Catat run dan alokasi varietas dari campuran lot sumber secara atomik."""
-    Tenant.objects.select_for_update().get(pk=tenant.pk)
+    Tenant.objects.select_for_update(of=("self",)).get(pk=tenant.pk)
     if source_runs is None and source_run_id is not None:
         source_runs = [{
             "source_run_id": source_run_id,
@@ -41,7 +41,7 @@ def create_inoculation_run(*, tenant, user, process_date, allocations, source_ru
         source_quantities[source_id] = quantity
 
     sources = list(
-        SterilizationRun.objects.select_for_update().filter(
+        SterilizationRun.objects.select_for_update(of=("self",)).filter(
             tenant=tenant, pk__in=source_quantities,
         ).order_by("id")
     )
@@ -52,11 +52,11 @@ def create_inoculation_run(*, tenant, user, process_date, allocations, source_ru
     weighted_sources = []
     source_snapshots = []
     for source in sources:
-        used = sum(InoculationRunSource.objects.select_for_update().filter(
+        used = sum(InoculationRunSource.objects.select_for_update(of=("self",)).filter(
             sterilization_run=source,
         ).values_list("baglog_count", flat=True))
         # Kompatibilitas: run historis sebelum multi-lot memakai FK tunggal.
-        used += sum(InoculationRun.objects.select_for_update().filter(
+        used += sum(InoculationRun.objects.select_for_update(of=("self",)).filter(
             source_run=source,
         ).exclude(sources__isnull=False).values_list("baglog_count", flat=True))
         available = source.good_count - used
@@ -75,7 +75,7 @@ def create_inoculation_run(*, tenant, user, process_date, allocations, source_ru
     normalized = []
     seen_varieties = set()
     for item in allocations:
-        variety = Variety.objects.select_for_update().filter(
+        variety = Variety.objects.select_for_update(of=("self",)).filter(
             tenant=tenant, pk=item["variety_id"], is_active=True,
         ).first()
         if variety is None:
@@ -87,7 +87,7 @@ def create_inoculation_run(*, tenant, user, process_date, allocations, source_ru
         rejected = int(item["reject_count"])
         if count <= 0 or rejected < 0 or rejected >= count:
             raise ValueError(f"Alokasi {variety.name} harus memiliki baglog baik dan reject lebih kecil dari jumlah alokasi.")
-        seed = Material.objects.select_for_update().filter(
+        seed = Material.objects.select_for_update(of=("self",)).filter(
             pk=item["seed_material_id"], tenant=tenant, is_active=True,
             kind=Material.Kind.RAW,
             material_use__tenant=tenant,
@@ -103,7 +103,7 @@ def create_inoculation_run(*, tenant, user, process_date, allocations, source_ru
         quantity = Decimal(item["seed_quantity"])
         if quantity <= 0:
             raise ValueError("Jumlah pemakaian bibit harus lebih besar dari nol.")
-        balance, _ = MaterialBalance.objects.select_for_update().get_or_create(material=seed)
+        balance, _ = MaterialBalance.objects.select_for_update(of=("self",)).get_or_create(material=seed)
         unit_cost = balance.average_unit_cost if balance.on_hand > 0 else seed.unit_price
         seed_cost = (quantity * unit_cost).quantize(MONEY_PLACES, rounding=ROUND_HALF_UP)
         normalized.append({
@@ -123,7 +123,7 @@ def create_inoculation_run(*, tenant, user, process_date, allocations, source_ru
     shared_cost = Decimal("0")
     seen_materials = set()
     for material, quantity in material_lines:
-        locked = Material.objects.select_for_update().filter(
+        locked = Material.objects.select_for_update(of=("self",)).filter(
             pk=material.pk, tenant=tenant, is_active=True,
             kind=Material.Kind.SUPPORT,
             material_use__tenant=tenant, material_use__code__in=["baglog", "both"],
@@ -138,7 +138,7 @@ def create_inoculation_run(*, tenant, user, process_date, allocations, source_ru
         quantity = Decimal(quantity)
         if quantity <= 0:
             raise ValueError("Jumlah bahan pendukung harus lebih besar dari nol.")
-        balance, _ = MaterialBalance.objects.select_for_update().get_or_create(material=locked)
+        balance, _ = MaterialBalance.objects.select_for_update(of=("self",)).get_or_create(material=locked)
         if balance.on_hand < quantity:
             raise ValueError(f"Stok {locked.name} tidak mencukupi. Tersedia {balance.on_hand} {locked.unit.code}.")
         unit_cost = balance.average_unit_cost if balance.on_hand > 0 else locked.unit_price
@@ -153,7 +153,7 @@ def create_inoculation_run(*, tenant, user, process_date, allocations, source_ru
             machine_pk = int(machine_id)
         except (TypeError, ValueError) as error:
             raise ValueError("Pilihan mesin Inokulasi tidak valid.") from error
-        machine = ProductionMachine.objects.select_for_update().filter(
+        machine = ProductionMachine.objects.select_for_update(of=("self",)).filter(
             pk=machine_pk, tenant=tenant, is_active=True,
             category=ProductionMachine.Category.INOCULATION,
         ).first()
@@ -168,7 +168,7 @@ def create_inoculation_run(*, tenant, user, process_date, allocations, source_ru
     for item in normalized:
         seed_totals[item["seed"].pk] = seed_totals.get(item["seed"].pk, Decimal("0")) + item["seed_quantity"]
     for item in normalized:
-        balance = MaterialBalance.objects.select_for_update().get(material=item["seed"])
+        balance = MaterialBalance.objects.select_for_update(of=("self",)).get(material=item["seed"])
         if balance.on_hand < seed_totals[item["seed"].pk]:
             raise ValueError(f"Stok bibit {item['seed'].name} tidak mencukupi. Tersedia {balance.on_hand} {item['seed'].unit.code}.")
 

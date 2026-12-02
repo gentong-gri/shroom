@@ -69,8 +69,8 @@ def move_baglog_to_rack(
     source_kind=None, target_kind=None, reject_count=0, transfer_date=None,
 ):
     """Pindahkan saldo satu lot antar lokasi/rak dalam satu tenant."""
-    Tenant.objects.select_for_update().get(pk=tenant.pk)
-    allocation = InoculationAllocation.objects.select_for_update().select_related("run", "variety").filter(
+    Tenant.objects.select_for_update(of=("self",)).get(pk=tenant.pk)
+    allocation = InoculationAllocation.objects.select_for_update(of=("self",)).select_related("run", "variety").filter(
         pk=allocation_id, run__tenant=tenant,
     ).first()
     if allocation is None:
@@ -78,7 +78,7 @@ def move_baglog_to_rack(
 
     source_location = _locked_location(source_location_id, tenant, allow_inactive=True)
     if source_location_id is None and source_rack_id is None:
-        source_location = BaglogLocation.objects.select_for_update().filter(
+        source_location = BaglogLocation.objects.select_for_update(of=("self",)).filter(
             tenant=tenant, name="Inkubasi — belum ditempatkan",
         ).first()
     target_location = _locked_location(target_location_id, tenant)
@@ -116,7 +116,7 @@ def move_baglog_to_rack(
     if good <= 0:
         raise ValueError("Jumlah baglog baik yang dipindahkan harus lebih besar dari nol.")
 
-    list(BaglogRackStockMovement.objects.select_for_update().filter(
+    list(BaglogRackStockMovement.objects.select_for_update(of=("self",)).filter(
         allocation=allocation,
     ).order_by("id").values_list("id", flat=True))
     source_balance = _balance_for(allocation, source_location, source_rack)
@@ -157,8 +157,8 @@ def rack_stock_rows(tenant, rack):
 @transaction.atomic
 def transfer_baglog_to_kumbung(*, tenant, user, allocation_id, source_rack_id, target_rack_id, good_count, reject_count=0):
     """Pindahkan baglog baik ke rak Kumbung dan afkir reject secara atomik."""
-    Tenant.objects.select_for_update().get(pk=tenant.pk)
-    allocation = InoculationAllocation.objects.select_for_update().select_related("run").filter(
+    Tenant.objects.select_for_update(of=("self",)).get(pk=tenant.pk)
+    allocation = InoculationAllocation.objects.select_for_update(of=("self",)).select_related("run").filter(
         pk=allocation_id, run__tenant=tenant,
     ).first()
     if allocation is None:
@@ -176,7 +176,7 @@ def transfer_baglog_to_kumbung(*, tenant, user, allocation_id, source_rack_id, t
         raise ValueError("Jumlah baglog baik dan reject harus berupa bilangan bulat.") from error
     if good <= 0 or reject < 0:
         raise ValueError("Jumlah baglog baik harus lebih dari nol dan reject tidak boleh negatif.")
-    list(BaglogRackStockMovement.objects.select_for_update().filter(
+    list(BaglogRackStockMovement.objects.select_for_update(of=("self",)).filter(
         allocation=allocation,
     ).order_by("id").values_list("id", flat=True))
     source_balance = _balance_for(allocation, source_rack.location, source_rack)
@@ -263,7 +263,7 @@ def _post_transfer_journal(*, tenant, user, allocation, movement, quantity, rema
 def _locked_location(location_id, tenant, allow_inactive=False):
     if location_id is None:
         return None
-    locations = BaglogLocation.objects.select_for_update().filter(pk=location_id, tenant=tenant)
+    locations = BaglogLocation.objects.select_for_update(of=("self",)).filter(pk=location_id, tenant=tenant)
     if not allow_inactive:
         locations = locations.filter(is_active=True)
     location = locations.first()
@@ -275,7 +275,9 @@ def _locked_location(location_id, tenant, allow_inactive=False):
 def _locked_rack(rack_id, tenant, allow_inactive=False):
     if rack_id is None:
         return None
-    racks = BaglogRack.objects.select_for_update().select_related("location").filter(pk=rack_id, tenant=tenant)
+    # location boleh NULL; kunci hanya baris rak agar PostgreSQL tidak menolak
+    # FOR UPDATE pada sisi luar join.
+    racks = BaglogRack.objects.select_for_update(of=("self",)).select_related("location").filter(pk=rack_id, tenant=tenant)
     if not allow_inactive:
         racks = racks.filter(is_active=True)
     rack = racks.first()
