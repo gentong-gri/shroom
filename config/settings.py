@@ -39,6 +39,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "tenancy.security.AdminPolicyMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "tenancy.middleware.TenantContextMiddleware",
@@ -92,6 +93,25 @@ else:
         f"DB_ENGINE tidak dikenal: {DB_ENGINE!r}. Pakai postgresql atau sqlite."
     )
 
+# Throttle autentikasi harus memakai cache bersama di produksi. Isi
+# DJANGO_CACHE_URL (mis. redis://127.0.0.1:6379/1) agar penghitung atomik
+# berlaku lintas worker. Tanpa itu, cache lokal hanya cocok untuk pengembangan.
+CACHE_URL = os.getenv("DJANGO_CACHE_URL", "").strip()
+if CACHE_URL:
+    CACHES = {"default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": CACHE_URL,
+        "KEY_PREFIX": "shroom",
+        "TIMEOUT": 300,
+    }}
+else:
+    CACHES = {"default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "shroom-locmem",
+    }}
+if not DEBUG and not CACHE_URL:
+    raise ImproperlyConfigured("DJANGO_CACHE_URL wajib diatur saat DJANGO_DEBUG=0 agar throttle autentikasi memakai cache bersama.")
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
@@ -117,8 +137,11 @@ if os.getenv("DJANGO_SECURE_PROXY_SSL_HEADER", "0") == "1":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
-REGISTRATION_EMAIL_VERIFICATION_REQUIRED = os.getenv("REGISTRATION_EMAIL_VERIFICATION_REQUIRED", "0") == "1"
+REGISTRATION_EMAIL_VERIFICATION_REQUIRED = os.getenv(
+    "REGISTRATION_EMAIL_VERIFICATION_REQUIRED", "0" if DEBUG else "1"
+) == "1"
 REGISTRATION_EMAIL_VERIFICATION_MAX_AGE = int(os.getenv("REGISTRATION_EMAIL_VERIFICATION_MAX_AGE", "86400"))
+PASSWORD_RESET_TIMEOUT = int(os.getenv("PASSWORD_RESET_TIMEOUT", "3600"))
 EMAIL_BACKEND = os.getenv("DJANGO_EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend" if DEBUG else "django.core.mail.backends.smtp.EmailBackend")
 EMAIL_HOST = os.getenv("DJANGO_EMAIL_HOST", "")
 EMAIL_PORT = int(os.getenv("DJANGO_EMAIL_PORT", "587"))
@@ -128,8 +151,26 @@ EMAIL_USE_TLS = os.getenv("DJANGO_EMAIL_USE_TLS", "1") == "1"
 DEFAULT_FROM_EMAIL = os.getenv("DJANGO_DEFAULT_FROM_EMAIL", "noreply@shroomflow.local")
 
 LOGIN_MAX_ATTEMPTS = int(os.getenv("LOGIN_MAX_ATTEMPTS", "5"))
+LOGIN_USER_MAX_ATTEMPTS = int(os.getenv("LOGIN_USER_MAX_ATTEMPTS", "20"))
+LOGIN_IP_MAX_ATTEMPTS = int(os.getenv("LOGIN_IP_MAX_ATTEMPTS", "50"))
 LOGIN_LOCKOUT_SECONDS = int(os.getenv("LOGIN_LOCKOUT_SECONDS", "900"))
+AUTH_THROTTLE_WINDOW_SECONDS = int(os.getenv("AUTH_THROTTLE_WINDOW_SECONDS", str(LOGIN_LOCKOUT_SECONDS)))
+TRUSTED_PROXY_COUNT = int(os.getenv("TRUSTED_PROXY_COUNT", "0"))
+REGISTRATION_RATE_MAX_ATTEMPTS = int(os.getenv("REGISTRATION_RATE_MAX_ATTEMPTS", "10"))
+REGISTRATION_RATE_WINDOW_SECONDS = int(os.getenv("REGISTRATION_RATE_WINDOW_SECONDS", "3600"))
+VERIFICATION_RESEND_MAX_ATTEMPTS = int(os.getenv("VERIFICATION_RESEND_MAX_ATTEMPTS", "3"))
+VERIFICATION_RESEND_WINDOW_SECONDS = int(os.getenv("VERIFICATION_RESEND_WINDOW_SECONDS", "900"))
+PASSWORD_RESET_RATE_MAX_ATTEMPTS = int(os.getenv("PASSWORD_RESET_RATE_MAX_ATTEMPTS", "3"))
+PASSWORD_RESET_RATE_WINDOW_SECONDS = int(os.getenv("PASSWORD_RESET_RATE_WINDOW_SECONDS", "900"))
 API_TOKEN_MAX_AGE_DAYS = int(os.getenv("API_TOKEN_MAX_AGE_DAYS", "30"))
+
+# Django Admin dimatikan secara default di produksi. Aktifkan hanya bila
+# diperlukan dan batasi ke superuser atau daftar staf yang eksplisit.
+DJANGO_ADMIN_ENABLED = os.getenv("DJANGO_ADMIN_ENABLED", "1" if DEBUG else "0") == "1"
+DJANGO_ADMIN_REQUIRE_SUPERUSER = os.getenv("DJANGO_ADMIN_REQUIRE_SUPERUSER", "1") == "1"
+DJANGO_ADMIN_ALLOWED_USERS = tuple(
+    item.strip() for item in os.getenv("DJANGO_ADMIN_ALLOWED_USERS", "").split(",") if item.strip()
+)
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [

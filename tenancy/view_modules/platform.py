@@ -20,6 +20,7 @@ from django.views.decorators.http import require_POST
 from ..domain.tenant_purge import TenantPurgeBlocked, purge_tenant_graph, tenant_cascade_counts, tenant_export_payload
 from ..forms import FeatureForm, PlanForm, RegistrationForm, TenantForm, TenantPurgeForm, TenantReviewForm
 from ..models import Feature, Membership, Plan, Subscription, Tenant, TenantFeatureAddon, TenantPurgeLog
+from ..security import hit_rate_limit, rate_limit_entries
 from ..services import models_q_addon_expiry
 from .common import initialize_material_phases, initialize_material_uses, initialize_tenant_units, paginate
 
@@ -90,7 +91,7 @@ def _send_registration_verification(request, tenant, owner):
     })
     verify_url = request.build_absolute_uri(f"/register/verify/?{urlencode({'token': token})}")
     send_mail(
-        subject="Verifikasi email akun ShroomFlow",
+        subject="Verifikasi email akun Miselium",
         message=f"Halo {owner.username}, buka tautan ini untuk memverifikasi email Anda. Tautan berlaku selama {settings.REGISTRATION_EMAIL_VERIFICATION_MAX_AGE // 3600} jam:\n\n{verify_url}\n\nJika Anda tidak mendaftar, abaikan pesan ini.",
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[owner.email],
@@ -101,6 +102,20 @@ def _send_registration_verification(request, tenant, owner):
 def register_tenant(request):
     if request.user.is_authenticated:
         return redirect("dashboard")
+    if request.method == "POST":
+        entries = rate_limit_entries(
+            request,
+            scope="registration",
+            identifier="register",
+            limit=settings.REGISTRATION_RATE_MAX_ATTEMPTS,
+            window=settings.REGISTRATION_RATE_WINDOW_SECONDS,
+        )
+        if not hit_rate_limit(entries):
+            return render(request, "tenancy/auth/register.html", {
+                "form": RegistrationForm(request.POST),
+                "page_title": "Daftar Tenant",
+                "registration_throttled": True,
+            }, status=429)
     form = RegistrationForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
@@ -135,12 +150,18 @@ def verify_registration_email(request):
         payload = signing.TimestampSigner(salt="tenancy.email-verification").unsign_object(
             token, max_age=settings.REGISTRATION_EMAIL_VERIFICATION_MAX_AGE,
         )
-        tenant = Tenant.objects.get(pk=payload["tenant_id"], status=Tenant.Status.PENDING)
+        tenant = Tenant.objects.get(
+            pk=payload["tenant_id"], status=Tenant.Status.PENDING, email_verified_at__isnull=True,
+        )
         owner = get_user_model().objects.get(pk=payload["user_id"], email__iexact=payload["email"])
         if not Membership.objects.filter(user=owner, tenant=tenant, role=Membership.Role.OWNER, is_active=True).exists():
             raise signing.BadSignature("Membership pemilik tidak aktif.")
-        tenant.email_verified_at = timezone.now()
-        tenant.save(update_fields=["email_verified_at", "updated_at"])
+        # Klaim verifikasi secara atomik agar tautan yang sama tidak bisa dipakai dua kali.
+        claimed = Tenant.objects.filter(pk=tenant.pk, email_verified_at__isnull=True).update(
+            email_verified_at=timezone.now(), updated_at=timezone.now(),
+        )
+        if not claimed:
+            raise signing.BadSignature("Email sudah diverifikasi.")
         messages.success(request, "Email berhasil diverifikasi. Registrasi menunggu tinjauan Admin Platform.")
         if request.user.is_authenticated and request.user.pk == owner.pk:
             return redirect("registration-status")
@@ -160,6 +181,16 @@ def resend_registration_verification(request):
     if membership.tenant.email_verified_at:
         messages.info(request, "Email pemilik sudah diverifikasi.")
     else:
+        entries = rate_limit_entries(
+            request,
+            scope="verification-resend",
+            identifier=request.user.pk,
+            limit=settings.VERIFICATION_RESEND_MAX_ATTEMPTS,
+            window=settings.VERIFICATION_RESEND_WINDOW_SECONDS,
+        )
+        if not hit_rate_limit(entries):
+            messages.error(request, "Terlalu banyak permintaan verifikasi. Coba lagi beberapa menit lagi.")
+            return redirect("registration-status")
         try:
             _send_registration_verification(request, membership.tenant, request.user)
             messages.success(request, "Tautan verifikasi dikirim ulang. Periksa email Anda.")

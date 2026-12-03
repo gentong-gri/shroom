@@ -1,16 +1,14 @@
-import hashlib
 from decimal import Decimal
 
 from django import forms
-from django.core.cache import cache
 from django.db import transaction
 from django.forms import BaseFormSet, formset_factory
 from django.utils.text import slugify
-from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, PasswordResetForm, SetPasswordForm, UserCreationForm
 from django.utils.text import slugify
 from ..models import Customer, Feature, Material, MaterialMovement, MaterialPhase, MaterialUse, Membership, Plan, Tenant, TenantCustomer, UnitOfMeasure, Variety
+from ..security import LoginThrottleMixin, has_pending_email_verification
 from .angka import AngkaDecimalField, AngkaInput, AngkaIntegerField
 
 
@@ -31,44 +29,33 @@ class TenantForm(forms.ModelForm):
         style_fields(self)
 
 
-def login_throttle_keys(request, username):
-    """Kunci cache per IP dan per kombinasi IP+username."""
-    ip = ((request.META.get("REMOTE_ADDR", "") if request else "") or "unknown").strip()
-    digest = lambda value: hashlib.sha256(value.encode()).hexdigest()
-    return [
-        f"login-fail:ip:{digest(ip)}",
-        f"login-fail:user:{digest(ip + '|' + username.strip().lower())}",
-    ]
+class TenantLoginForm(LoginThrottleMixin, AuthenticationForm):
+    throttle_scope = "login"
 
-
-class TenantLoginForm(AuthenticationForm):
     def clean(self):
-        username = str(self.data.get("username", "")).strip()
-        keys = login_throttle_keys(self.request, username)
-        max_attempts = settings.LOGIN_MAX_ATTEMPTS
-        if any(cache.get(key, 0) >= max_attempts for key in keys):
-            minutes = max(1, settings.LOGIN_LOCKOUT_SECONDS // 60)
-            raise forms.ValidationError(
-                f"Terlalu banyak percobaan masuk. Coba lagi dalam {minutes} menit.",
-                code="login-throttled",
-            )
-        try:
-            cleaned = super().clean()
-        except forms.ValidationError:
-            for key in keys:
-                try:
-                    cache.incr(key)
-                except ValueError:
-                    cache.set(key, 1, settings.LOGIN_LOCKOUT_SECONDS)
-            raise
-        for key in keys:
-            cache.delete(key)
+        cleaned = super().clean()
         user = getattr(self, "user_cache", None)
-        if user and settings.REGISTRATION_EMAIL_VERIFICATION_REQUIRED:
-            pending = Tenant.objects.filter(memberships__user=user, status=Tenant.Status.PENDING, email_verified_at__isnull=True).exists()
-            if pending:
-                raise forms.ValidationError("Verifikasi email pemilik terlebih dahulu sebelum masuk ke workspace.")
+        if user and has_pending_email_verification(user):
+            raise forms.ValidationError("Verifikasi email pemilik terlebih dahulu sebelum masuk ke workspace.")
         return cleaned
+
+
+class TenantPasswordChangeForm(PasswordChangeForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        style_fields(self)
+
+
+class TenantSetPasswordForm(SetPasswordForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        style_fields(self)
+
+
+class TenantPasswordResetForm(PasswordResetForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        style_fields(self)
 
 
 class RegistrationForm(UserCreationForm):

@@ -375,11 +375,13 @@ overhead.
 | Registrasi | `/register/` | tamu |
 | Status registrasi | `/registration/status/` | calon tenant |
 | Login / logout | `/accounts/login/`, `/accounts/logout/` | publik |
+| Reset kata sandi | `/accounts/password-reset/` | publik |
+| Ubah kata sandi | `/accounts/password-change/` | pengguna masuk |
 | Dasbor tenant | `/workspace/` | anggota tenant |
 | Dasbor Platform | `/platform/tenants/` | superadmin |
 | Katalog paket | `/platform/plans/` | superadmin |
 | Katalog fitur | `/platform/features/` | superadmin |
-| Django Admin | `/django-admin/` | staff/superuser |
+| Django Admin | `/django-admin/` | staf/superuser; mati default di produksi |
 | Pengaturan produksi | `/settings/production-setup/` | admin tenant (wizard 4 langkah) |
 | Varietas | `/settings/varieties/` | admin tenant |
 | Produksi bibit | `/settings/seed-production/` | admin tenant |
@@ -395,6 +397,7 @@ overhead.
 | Penjualan baglog | `/production/baglog/sales/` | sesuai fitur |
 | Laporan HPP | `/reports/hpp/`, `/reports/hpp/pdf/`, `/reports/hpp/excel/` | owner/admin/manager, fitur `hpp-report` |
 | API | `/api/` | token |
+| Cabut token API | `/api/auth/token/revoke/` | token/sesi pengguna |
 | Keuangan | `/finance/` | anggota tenant, fitur `finance` |
 | COA | `/finance/coa/`, `/finance/coa/{id}/edit/` | lihat anggota; ubah owner |
 | Jurnal | `/finance/jurnal/`, `/finance/jurnal/baru/`, `/finance/jurnal/{id}/` | lihat anggota; draft admin/manager; posting/pembalik owner |
@@ -421,7 +424,7 @@ jamur aktif. Halaman `/settings/varieties/` tetap berdiri sendiri untuk
 mengelola jenis jamur.
 
 Superadmin yang login tanpa tenant diarahkan ke `/platform/tenants/`.
-Superadmin tetap bisa membuka Django Admin lewat menu.
+Superadmin hanya bisa membuka Django Admin lewat menu bila `DJANGO_ADMIN_ENABLED=1` dan kebijakan staf terpenuhi.
 
 ### Tinjau tenant, pemblokiran akses, dan penghapusan
 
@@ -493,15 +496,30 @@ Urutan yang disarankan: selesaikan HPP/laporan → backup + monitoring →
 kepegawaian/absensi/payroll → portal → bibit → Android native →
 IoT → peluncuran. Push + PR + branch protection tetap langkah rilis.
 
-Keamanan yang sudah aktif (2026-12-01):
+Keamanan yang sudah aktif:
 
-- Login dibatasi `LOGIN_MAX_ATTEMPTS=5` kegagalan per IP dan per IP+username
-  dalam `LOGIN_LOCKOUT_SECONDS=900` detik; setelah itu muncul pesan "Terlalu
-  banyak percobaan masuk".
+- Login dibatasi `LOGIN_MAX_ATTEMPTS=5` kegagalan per IP+username, 20 per
+  username, dan 50 per IP-wide dalam `LOGIN_LOCKOUT_SECONDS=900` detik. Batas
+  IP-wide sengaja jauh lebih longgar agar satu NAT tidak memblokir semua
+  pengguna; setelah batas tercapai muncul pesan "Terlalu banyak percobaan
+  masuk".
+- Django Admin dan `/api/auth/token/` memakai throttle yang sama. Django Admin
+  mati secara default di produksi; bila diaktifkan hanya staf aktif yang lolos,
+  dan staf non-superuser harus masuk `DJANGO_ADMIN_ALLOWED_USERS`.
+- Throttle memakai cache bersama lewat `DJANGO_CACHE_URL` dan operasi
+  `cache.add`/`cache.incr` yang atomik. Produksi menolak start tanpa cache
+  bersama.
+- IP klien di belakang proxy mengikuti `TRUSTED_PROXY_COUNT`; header
+  `X-Forwarded-For` diabaikan bila tidak ada proxy tepercaya.
 - Token API kedaluwarsa setelah `API_TOKEN_MAX_AGE_DAYS=30` hari; login ulang
-  menerbitkan token baru dan token lama tidak berlaku.
-- Penghitung login memakai cache Django. Dengan beberapa worker, pasang cache
-  bersama (Redis) agar batas tidak terpisah per proses.
+  menerbitkan token baru. Token dicabut lewat `POST /api/auth/token/revoke/`
+  dan otomatis dihapus saat kata sandi berubah atau direset.
+- Reset kata sandi memakai tautan email satu kali (berlaku 1 jam); ubah kata
+  sandi tersedia di `/accounts/password-change/`.
+- Verifikasi email registrant diwajibkan default di produksi, tautannya satu
+  kali, dan penerbitan token API menolak pemilik tenant pending yang belum
+  terverifikasi. Registrasi, kirim ulang verifikasi, dan reset kata sandi punya
+  rate limit terpisah.
 
 Belum diputuskan:
 
@@ -514,6 +532,5 @@ Belum diputuskan:
   batas kasbon (rincian di INTEGRASI-PERANGKAT.md).
 - Kanal alert IoT, batas durasi penyiraman, dan siapa yang berwenang
   mengubah jadwal.
-- Verifikasi email wajib atau cukup approval admin (saran: approval dulu).
 - Konkurensi/antrean tugas (Celery/Redis) dan hosting server bersama.
 - IoT kumbung (ESP32 → MQTT → TimescaleDB) sebagai layanan terpisah.
