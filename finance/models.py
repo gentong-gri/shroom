@@ -284,6 +284,14 @@ class JournalEntry(models.Model):
     def __str__(self):
         return f"{self.number} — {self.description}"
 
+    @property
+    def total_debit(self):
+        return sum((line.debit for line in self.lines.all()), Decimal("0"))
+
+    @property
+    def total_credit(self):
+        return sum((line.credit for line in self.lines.all()), Decimal("0"))
+
     def clean(self):
         errors = {}
         if self.reversal_of_id and self.reversal_of_id == self.pk:

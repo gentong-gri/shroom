@@ -223,7 +223,7 @@ def account_edit(request, account_id):
 
 @finance_required
 def journal_list(request):
-    rows = JournalEntry.objects.filter(tenant=request.tenant).select_related("period").order_by("-date", "-number")
+    rows = JournalEntry.objects.filter(tenant=request.tenant).select_related("period").prefetch_related("lines").order_by("-date", "-number")
     status = request.GET.get("status", "")
     if status in JournalEntry.Status.values:
         rows = rows.filter(status=status)
