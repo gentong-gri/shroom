@@ -36,19 +36,39 @@ def machine_costing(request):
             machine_form = ProductionMachineForm(request.POST, tenant=tenant)
             open_modal = "machine-modal"
             if machine_form.is_valid():
-                with transaction.atomic():
-                    if machine_form.cleaned_data.get("rate_per_unit") is not None:
-                        MachineEnergyRate.objects.create(
+                try:
+                    with transaction.atomic():
+                        if machine_form.cleaned_data.get("rate_per_unit") is not None:
+                            MachineEnergyRate.objects.create(
+                                tenant=tenant,
+                                energy_type=machine_form.cleaned_data["energy_type"],
+                                rate_per_unit=machine_form.cleaned_data["rate_per_unit"],
+                                effective_from=machine_form.cleaned_data["effective_from"],
+                            )
+                        machine = machine_form.save(commit=False)
+                        machine.tenant = tenant
+                        machine.save()
+                        from finance.api import post_machine_acquisition
+
+                        journal = post_machine_acquisition(
                             tenant=tenant,
-                            energy_type=machine_form.cleaned_data["energy_type"],
-                            rate_per_unit=machine_form.cleaned_data["rate_per_unit"],
-                            effective_from=machine_form.cleaned_data["effective_from"],
+                            machine_id=machine.pk,
+                            machine_name=machine.name,
+                            date_value=machine.acquisition_date,
+                            total=machine.acquisition_cost,
+                            payment_type=machine.payment_type,
+                            user=request.user,
                         )
-                    machine = machine_form.save(commit=False)
-                    machine.tenant = tenant
-                    machine.save()
-                messages.success(request, f"Mesin {machine.name} berhasil disimpan.")
-                return redirect("machine-costing")
+                except ValueError as error:
+                    machine_form.add_error(None, str(error))
+                else:
+                    if journal is None:
+                        messages.success(request, f"Mesin {machine.name} berhasil disimpan.")
+                    elif journal.status == "posted":
+                        messages.success(request, f"Mesin {machine.name} disimpan dan jurnal {journal.number} diposting.")
+                    else:
+                        messages.success(request, f"Mesin {machine.name} disimpan. Jurnal {journal.number} menunggu posting owner.")
+                    return redirect("machine-costing")
         elif action == "save_rate":
             rate_form = MachineEnergyRateForm(request.POST, tenant=tenant)
             open_modal = "rate-modal"

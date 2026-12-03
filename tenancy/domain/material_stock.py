@@ -78,21 +78,31 @@ def post_material_movement(*, tenant, material_id, kind, quantity, unit_cost=Non
     if kind in {MaterialMovement.Kind.OPENING, MaterialMovement.Kind.PURCHASE}:
         material.unit_price = cost_snapshot
         material.save(update_fields=["unit_price", "updated_at"])
-    movement.finance_journal = _post_consumption_journal(movement, user)
+    movement.finance_journal = _post_movement_journal(movement, user)
     return movement
 
 
-def _post_consumption_journal(movement, user):
-    """Turunkan pemakaian bahan ke WIP baglog bila buku besar sudah siap."""
-    if movement.kind != MaterialMovement.Kind.CONSUMPTION:
-        return None
-    from finance.api import post_material_consumption
+def _post_movement_journal(movement, user):
+    """Turunkan mutasi bahan ke jurnal bila buku besar sudah siap."""
+    from finance.api import post_material_consumption, post_material_opening
 
-    return post_material_consumption(
-        tenant=movement.tenant,
-        movement_id=movement.pk,
-        date_value=timezone.localdate(movement.recorded_at),
-        total=abs(Decimal(movement.quantity_delta)) * movement.unit_cost,
-        note=movement.note,
-        user=user,
-    )
+    if movement.kind == MaterialMovement.Kind.OPENING:
+        return post_material_opening(
+            tenant=movement.tenant,
+            movement_id=movement.pk,
+            material_name=movement.material.name,
+            date_value=timezone.localdate(movement.recorded_at),
+            total=abs(Decimal(movement.quantity_delta)) * movement.unit_cost,
+            note=movement.note,
+            user=user,
+        )
+    if movement.kind == MaterialMovement.Kind.CONSUMPTION:
+        return post_material_consumption(
+            tenant=movement.tenant,
+            movement_id=movement.pk,
+            date_value=timezone.localdate(movement.recorded_at),
+            total=abs(Decimal(movement.quantity_delta)) * movement.unit_cost,
+            note=movement.note,
+            user=user,
+        )
+    return None

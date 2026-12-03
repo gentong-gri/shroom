@@ -810,6 +810,10 @@ class ProductionMachine(models.Model):
         AUTOCLAVE = "autoclave", "Autoclave"
         SPRAYER = "sprayer", "Sprayer"
 
+    class PaymentType(models.TextChoices):
+        CASH = "cash", "Tunai"
+        CREDIT = "credit", "Kredit"
+
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="production_machines")
     name = models.CharField(max_length=120)
     category = models.CharField(max_length=20, choices=Category.choices)
@@ -837,6 +841,7 @@ class ProductionMachine(models.Model):
     basis_baglogs = models.PositiveIntegerField(default=100, null=True, blank=True, validators=[MinValueValidator(1)])
     steamer_capacity = models.PositiveIntegerField(null=True, blank=True, validators=[MinValueValidator(1)])
     acquisition_date = models.DateField(null=True, blank=True)
+    payment_type = models.CharField(max_length=10, choices=PaymentType.choices, default=PaymentType.CASH)
     acquisition_cost = models.DecimalField(max_digits=19, decimal_places=4, default=0, validators=[MinValueValidator(0)])
     useful_life_years = models.PositiveSmallIntegerField(null=True, blank=True)
     residual_value = models.DecimalField(max_digits=19, decimal_places=4, default=0, validators=[MinValueValidator(0)])

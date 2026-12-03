@@ -127,7 +127,7 @@ class MaterialConsumptionFinanceTests(TestCase):
         self.assertEqual(self.material.balance.on_hand, Decimal("10"))
         self.assertEqual(self.material.balance.inventory_value, Decimal("10000.00000000"))
         self.assertFalse(MaterialMovement.objects.filter(kind=MaterialMovement.Kind.CONSUMPTION).exists())
-        self.assertFalse(JournalEntry.objects.filter(tenant=self.tenant).exists())
+        self.assertFalse(JournalEntry.objects.filter(tenant=self.tenant, source_type="material_consumption").exists())
 
     def test_posting_same_consumption_twice_reuses_journal(self):
         movement = self._consume()
@@ -144,7 +144,7 @@ class MaterialConsumptionFinanceTests(TestCase):
     def test_adjustment_out_does_not_create_wip_journal(self):
         movement = self._consume(quantity="1", kind=MaterialMovement.Kind.ADJUSTMENT_OUT)
 
-        self.assertFalse(JournalEntry.objects.filter(tenant=self.tenant).exists())
+        self.assertFalse(JournalEntry.objects.filter(tenant=self.tenant, source_type="material_consumption").exists())
         self.material.balance.refresh_from_db()
         self.assertEqual(self.material.balance.on_hand, Decimal("9"))
 
@@ -163,6 +163,6 @@ class MaterialConsumptionFinanceTests(TestCase):
         call_command("kosongkan_produksi", yes=True, stdout=StringIO())
 
         self.assertFalse(MaterialMovement.objects.filter(kind=MaterialMovement.Kind.CONSUMPTION).exists())
-        self.assertFalse(JournalEntry.objects.filter(tenant=self.tenant).exists())
+        self.assertFalse(JournalEntry.objects.filter(tenant=self.tenant, source_type="material_consumption").exists())
         self.material.balance.refresh_from_db()
         self.assertEqual(self.material.balance.on_hand, Decimal("10"))

@@ -94,11 +94,12 @@ class ProductionMachineForm(forms.ModelForm):
         fields = [
             "name", "category", "energy_type", "motor_power_hp", "motor_efficiency_percent",
             "throughput_baglogs_per_hour", "fuel_rate_liters_per_hour", "steamer_capacity",
-            "acquisition_date", "acquisition_cost", "useful_life_years", "residual_value",
+            "acquisition_date", "payment_type", "acquisition_cost", "useful_life_years", "residual_value",
         ]
         labels = {
             "name": "Nama mesin", "category": "Kategori mesin", "energy_type": "Tenaga penggerak",
-            "acquisition_date": "Tanggal perolehan", "useful_life_years": "Umur ekonomis (tahun)",
+            "acquisition_date": "Tanggal perolehan", "payment_type": "Pembayaran perolehan",
+            "useful_life_years": "Umur ekonomis (tahun)",
         }
 
     def __init__(self, *args, tenant=None, **kwargs):
@@ -117,6 +118,7 @@ class ProductionMachineForm(forms.ModelForm):
         self.fields["rate_per_unit"].help_text = "Listrik: total tagihan ÷ total kWh. BBM: harga per liter. Kosongkan bila tarif aktif sudah ada."
         self.fields["effective_from"].help_text = "Isi bila menambahkan tarif baru bersama mesin ini."
         self.fields["acquisition_date"].help_text = "Menjadi dasar awal perhitungan penyusutan mesin."
+        self.fields["payment_type"].help_text = "Tunai mengurangi kas; kredit menambah utang usaha."
         for field_name in (
             "energy_type", "motor_power_hp", "motor_efficiency_percent",
             "throughput_baglogs_per_hour", "fuel_rate_liters_per_hour",

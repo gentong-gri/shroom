@@ -1,15 +1,16 @@
 # Desain Modul Keuangan — Miselium / Shroomery
 
-> **Status: fondasi, UI inti, integrasi pembelian bahan, pemakaian bahan,
-> transfer baglog ke persediaan siap jual, jurnal penjualan dan pembayaran
-> baglog, serta pelunasan utang pembelian bahan sudah diimplementasikan;
-> dokumen sumber lain dan aset belum.**
+> **Status: fondasi, UI inti, integrasi pembelian bahan, saldo awal bahan,
+> pemakaian bahan, transfer baglog ke persediaan siap jual, jurnal penjualan
+> dan pembayaran baglog, pelunasan utang pembelian bahan, serta perolehan
+> mesin sebagai aset tetap sudah diimplementasikan; register/kartu aset,
+> penyusutan otomatis, dan dokumen sumber lain belum.**
 > Dokumen ini mengunci arah arsitektur keuangan. Kode dan tes tetap menjadi
 > acuan.
 
 Dibuat: **2026-12-02**
-Diperbarui: **2026-12-02**
-Status: **COA, jurnal, saldo awal, laporan inti, integrasi pembelian tunai/kredit, pelunasan utang pembelian, pemakaian bahan ke WIP, transfer baglog ke persediaan siap jual, serta jurnal penjualan dan pembayaran baglog sudah ada; late cost, overhead, upah, aset, dan bulan/tahun cutover per tenant belum**
+Diperbarui: **2026-12-03**
+Status: **COA, jurnal, saldo awal, laporan inti, integrasi pembelian tunai/kredit, saldo awal bahan, pelunasan utang pembelian, pemakaian bahan ke WIP, transfer baglog ke persediaan siap jual, jurnal penjualan dan pembayaran baglog, serta perolehan mesin sebagai aset tetap sudah ada; register/kartu aset, penyusutan otomatis, late cost, overhead, upah, dan bulan/tahun cutover per tenant belum**
 Dokumen acuan: `docs/CATATAN-INDUK.md`, `docs/DESAIN-BIAYA-PRODUKSI.md`
 
 Label yang dipakai:
@@ -95,14 +96,15 @@ implementasi; bulan/tahun cutover per tenant belum ditetapkan.
 | Area | Kondisi saat ini | Gap |
 |---|---|---|
 | Pembelian bahan | Purchase, penerimaan, stok rata-rata bergerak, pilihan tunai/kredit, dan pelunasan utang sudah ada | Retur dan backfill pembelian lama belum |
+| Saldo awal bahan | Input material manual, impor Excel, dan formulir mutasi `opening` membuat jurnal persediaan lawan ekuitas saldo awal bila keuangan sudah siap | Backfill stok lama yang dibuat sebelum `FinanceSetting` belum otomatis |
 | Pemakaian bahan | Mutasi stok, biaya per lot, dan jurnal WIP/persediaan sudah ada | Pemakaian otomatis mengikuti biaya rata-rata; penyesuaian keluar bukan pemakaian produksi |
 | Transfer baglog | WIP lot dipindah ke persediaan siap jual saat transfer ke Kumbung; jurnal `1320`/`1310` sudah ada | Baru biaya bahan; mesin, tenaga kerja, dan overhead umum belum masuk WIP |
 | Overhead produksi | `ProductionOverheadPeriod` dan item masih diinput manual | Biaya tidak berasal dari transaksi keuangan; rawan input ganda |
 | Penjualan baglog | Invoice, pembayaran, snapshot HPP, serta jurnal piutang/pendapatan/COGS dan kas sudah ada | Jurnal late cost dan alokasi pembayaran ke beberapa tagihan belum |
 | HR/payroll | Belum ada model HR di kode saat ini | Sumber upah belum ada; integrasi menyusul |
-| Aset | Master mesin punya harga perolehan dan umur ekonomis | Belum ada register aset dan jurnal penyusutan |
+| Aset | Master mesin punya tanggal/harga perolehan, umur ekonomis, dan pilihan tunai/kredit; perolehan mesin otomatis menjadi jurnal aset tetap lawan kas/utang usaha | Belum ada register/kartu aset dan jurnal penyusutan otomatis |
 | Laporan | Laporan HPP per lot sudah ada; buku besar, neraca saldo, laba rugi, dan neraca finance sudah ada | Arus kas, aging, dan kartu aset belum |
-| COA | 38 akun, mapping, tahun fiskal, periode, jurnal, saldo awal, dan laporan inti sudah ada di `finance/` | Integrasi dokumen sumber, register aset, dan penyusutan belum |
+| COA | 38 akun, mapping, tahun fiskal, periode, jurnal, saldo awal, dan laporan inti sudah ada di `finance/` | Integrasi dokumen sumber lain, register aset, dan penyusutan belum |
 
 Catatan: snapshot HPP penjualan (PR #7) sudah masuk `master`, menyusul jurnal
 piutang/pendapatan/COGS yang dibuat saat tagihan terbit.
@@ -113,9 +115,11 @@ periode, nomor dokumen, dan audit append-only. Langkah berikutnya menambahkan
 `finance/0002` untuk saldo awal, laporan buku besar/neraca saldo/laba rugi/neraca,
 dan UI COA/jurnal/saldo awal/laporan di `/finance/`. Migrasi `tenancy/0048`
 menambah pilihan tunai/kredit pembelian dan `finance/0003` menambah tipe jurnal
-`material_usage`. Integrasi pembelian, pemakaian bahan, transfer baglog, dan
-jurnal penjualan/pembayaran baglog sudah jalan; register aset, penyusutan, dan
-jurnal late cost masih terbuka.
+`material_usage`. Migrasi `tenancy/0055` dan `finance/0006` menambah pilihan
+pembayaran perolehan mesin serta mapping aset tetap dan ekuitas saldo awal.
+Integrasi pembelian, saldo awal bahan, pemakaian bahan, transfer baglog,
+jurnal penjualan/pembayaran baglog, dan perolehan mesin sudah jalan; register
+aset, penyusutan otomatis, dan jurnal late cost masih terbuka.
 
 ---
 
