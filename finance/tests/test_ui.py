@@ -31,6 +31,10 @@ class FinanceUiTests(FinanceFoundationTestCase):
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 200)
 
+    def test_ledger_account_selector_reloads_on_change(self):
+        response = self.client.get(reverse("finance-report-ledger"), {"account": self.cash.pk})
+        self.assertContains(response, 'id="account" name="account" class="form-field" onchange="this.form.submit()"')
+
     def test_owner_can_create_and_post_journal(self):
         response = self.client.post(reverse("finance-journal-create"), {
             "date": "2026-01-15",
