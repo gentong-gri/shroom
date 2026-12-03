@@ -123,8 +123,8 @@ class FinancePostingTests(FinanceFoundationTestCase):
         self.assertEqual(entry.status, JournalEntry.Status.POSTED)
         self.assertEqual(entry.lines.count(), 2)
         self.assertTrue(FinanceAuditLog.objects.filter(tenant=self.tenant, action=FinanceAuditLog.Action.POST).exists())
-        self.assertEqual(sum(line.debit for line in entry.lines.all()), Decimal("1000.00"))
-        self.assertEqual(sum(line.credit for line in entry.lines.all()), Decimal("1000.00"))
+        self.assertEqual(entry.total_debit, Decimal("1000.00"))
+        self.assertEqual(entry.total_credit, Decimal("1000.00"))
 
     def test_unbalanced_journal_is_rejected(self):
         with self.assertRaises(ValidationError):
