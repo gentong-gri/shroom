@@ -8,7 +8,7 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 ```bash
 docker compose up -d db # PostgreSQL lokal, tunggu healthy
 python -m pytest                                # 20 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test # 332 tes (termasuk 20 tes core)
+DJANGO_FAST_HASHER=1 python manage.py test # 333 tes (termasuk 20 tes core)
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -16,7 +16,8 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-03
 
-- Suite Django penuh 2026-12-03: **332 tes, semua lulus** di SQLite (termasuk 20 tes core, tes emas wrapper `window.Angka`, dan tes ketik/hapus input angka berbasis Node.js). Pemeriksaan migrasi tertinggal dan `manage.py check` juga bersih.
+- Buku besar 2026-12-03: pilihan akun kini langsung memuat ulang laporan saat diubah. Sebelumnya pengguna harus menekan Tampilkan; bila terlewat, rincian akun Kas tetap tampil untuk semua pilihan akun. 1 tes UI baru.
+- Suite Django penuh 2026-12-03: **333 tes, semua lulus** di SQLite (termasuk 20 tes core, tes emas wrapper `window.Angka`, dan tes ketik/hapus input angka berbasis Node.js). Pemeriksaan migrasi tertinggal dan `manage.py check` juga bersih.
 - Pengerasan autentikasi Prioritas 1–2: throttle Django Admin dan `/api/auth/token/` memakai penghitung atomik pada cache bersama; token API dapat dicabut dan otomatis dihapus saat kata sandi berubah/reset; Django Admin dimatikan default di produksi dengan allowlist staf; reset/ubah kata sandi berbasis email; verifikasi email produksi dan penerbitan token API; tautan verifikasi satu kali; rate limit registrasi/kirim ulang/reset; IP klien di belakang proxy memakai `TRUSTED_PROXY_COUNT`; batas IP-wide dipisahkan dari batas IP+username agar NAT tidak terkunci. 19 tes keamanan baru.
 - Pengerasan Prioritas 3: sesi web berakhir setelah 30 menit idle, sesi admin 15 menit, dan cookie sesi admin berakhir saat browser ditutup di produksi; peristiwa login/logout/idle/token/reset/verifikasi/registrasi dicatat ke `AuthEvent` tanpa kredensial (gagal catat tidak memblokir autentikasi); konfigurasi produksi gagal tertutup bila `DJANGO_DEBUG`, `DJANGO_SECRET_KEY`, host, atau cache bersama tidak eksplisit; balapan email/username/slug registrasi ditangani lewat `IntegrityError` dan indeks unik email case-insensitive; merek UI menjadi **Miselium**. 16 tes baru.
 - Form mesin 2026-12-03: `acquisition_year` diganti `acquisition_date` (tanggal perolehan) sebagai dasar awal penyusutan; migrasi `0054` mengisi tanggal 1 Januari dari tahun lama, tanggal wajib di form, dan tanggal masa depan/sebelum 1900 ditolak. Suite SQLite **323 tes lulus**.
