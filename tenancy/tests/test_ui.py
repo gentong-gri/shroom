@@ -141,6 +141,91 @@ assert.strictEqual(A.formatInteger('1234.5'), '1.234');
 assert.strictEqual(A.parse('1.234'), '1234');
 assert.strictEqual(A.parse('1,5'), '1.5');
 assert.strictEqual(A.parse('1234.5'), '1234.5');
+assert.strictEqual(A.sanitizeInput('2.0000', 'rupiah'), '20000');
+assert.strictEqual(A.sanitizeInput('25.00', 'rupiah'), '2500');
+assert.strictEqual(A.sanitizeInput('1.234.567', 'int'), '1234567');
+assert.strictEqual(A.sanitizeInput('1.234,5', 'uang'), '1234,5');
+assert.strictEqual(A.sanitizeInput('-15000', 'selisih'), '-15000');
+assert.strictEqual(A.sanitizeInput('', 'rupiah'), '');
+"""
+        result = subprocess.run(
+            [shutil.which("node"), "-e", script],
+            input=app_js, text=True, capture_output=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @skipUnless(shutil.which("node"), "Node.js tidak tersedia untuk tes wrapper angka.")
+    def test_javascript_angka_input_wrapper_formats_typed_digits(self):
+        """Regresi: mengetik digit kelima tidak boleh menyisakan digit pertama saja."""
+        from pathlib import Path
+
+        app_js = (Path(__file__).resolve().parent.parent / "static/tenancy/app.js").read_text()
+        script = """
+const assert = require('assert');
+const vm = require('vm');
+let src = require('fs').readFileSync(0, 'utf8');
+src = src.replace(
+  "import('https://cdn.jsdelivr.net/npm/cleave-zen/+esm')",
+  "Promise.resolve({formatNumeral: null})",
+);
+const makeInput = (preset, value = '') => {
+  const listeners = {};
+  return {
+    dataset: {angka: preset},
+    value,
+    selectionEnd: value.length,
+    addEventListener(type, handler) {
+      (listeners[type] || (listeners[type] = [])).push(handler);
+    },
+    setSelectionRange(start, end) {
+      this.selectionEnd = end ?? this.value.length;
+    },
+    dispatchEvent() { return true; },
+    fire(type) { (listeners[type] || []).forEach(handler => handler({target: this})); },
+  };
+};
+const boot = input => {
+  const document = {
+    documentElement: {},
+    activeElement: input,
+    addEventListener() {},
+    matches() { return false; },
+    querySelectorAll: selector => selector === '[data-angka]' ? [input] : [],
+    querySelector: () => null,
+    getElementById: () => null,
+  };
+  const sandbox = {
+    window: {}, document,
+    MutationObserver: class { observe() {} },
+    CustomEvent: class { constructor(type) { this.type = type; } },
+    console, Intl, BigInt, String, Number, RegExp, Math, Promise, setTimeout,
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(src, sandbox);
+  return input;
+};
+const typeInto = (input, keys) => {
+  for (const key of keys) {
+    if (key === 'BS') input.value = input.value.slice(0, -1);
+    else input.value += key;
+    input.selectionEnd = input.value.length;
+    input.fire('input');
+  }
+  input.fire('blur');
+  return input.value;
+};
+const currency = boot(makeInput('rupiah'));
+assert.strictEqual(typeInto(currency, '20000'.split('')), '20.000');
+const long = boot(makeInput('rupiah'));
+assert.strictEqual(typeInto(long, '1234567'.split('')), '1.234.567');
+const back = boot(makeInput('rupiah'));
+typeInto(back, '20000'.split(''));
+assert.strictEqual(typeInto(back, ['BS', 'BS']), '200');
+assert.strictEqual(boot(makeInput('rupiah', '15000.0000')).value, '15.000');
+assert.strictEqual(boot(makeInput('uang', '1234.50')).value, '1.234,5');
+assert.strictEqual(boot(makeInput('qty', '1.5000')).value, '1,5');
+const money = boot(makeInput('uang'));
+assert.strictEqual(typeInto(money, '2000,50'.split('')), '2.000,5');
 """
         result = subprocess.run(
             [shutil.which("node"), "-e", script],
