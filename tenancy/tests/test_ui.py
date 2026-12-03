@@ -358,7 +358,7 @@ assert.strictEqual(typeInto(money, '2000,50'.split('')), '2.000,5');
         self.assertIn('value="1,23"', str(machine_form["motor_power_hp"]))
         self.assertIn('value="85"', str(machine_form["motor_efficiency_percent"]))
         self.assertIn('data-angka="takaran"', str(machine_form["throughput_baglogs_per_hour"]))
-        self.assertIn('data-angka="int"', str(machine_form["acquisition_year"]))
+        self.assertIn('type="date"', str(machine_form["acquisition_date"]))
 
         from ..forms.machine import MachineCostCalculatorForm
         calculator_form = MachineCostCalculatorForm(tenant=self.tenant)

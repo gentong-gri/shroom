@@ -836,7 +836,7 @@ class ProductionMachine(models.Model):
     standard_consumption = models.DecimalField(max_digits=15, decimal_places=6, null=True, blank=True, validators=[MinValueValidator(0)])
     basis_baglogs = models.PositiveIntegerField(default=100, null=True, blank=True, validators=[MinValueValidator(1)])
     steamer_capacity = models.PositiveIntegerField(null=True, blank=True, validators=[MinValueValidator(1)])
-    acquisition_year = models.PositiveSmallIntegerField(null=True, blank=True)
+    acquisition_date = models.DateField(null=True, blank=True)
     acquisition_cost = models.DecimalField(max_digits=19, decimal_places=4, default=0, validators=[MinValueValidator(0)])
     useful_life_years = models.PositiveSmallIntegerField(null=True, blank=True)
     residual_value = models.DecimalField(max_digits=19, decimal_places=4, default=0, validators=[MinValueValidator(0)])
@@ -856,8 +856,10 @@ class ProductionMachine(models.Model):
             raise ValidationError("Harga perolehan dan nilai residu tidak boleh negatif.")
         if self.residual_value > self.acquisition_cost:
             raise ValidationError({"residual_value": "Nilai residu tidak boleh melebihi harga perolehan."})
-        if self.acquisition_year and self.acquisition_year > timezone.localdate().year:
-            raise ValidationError({"acquisition_year": "Tahun perolehan tidak boleh di masa depan."})
+        if self.acquisition_date and self.acquisition_date > timezone.localdate():
+            raise ValidationError({"acquisition_date": "Tanggal perolehan tidak boleh di masa depan."})
+        if self.acquisition_date and self.acquisition_date.year < 1900:
+            raise ValidationError({"acquisition_date": "Tanggal perolehan tidak boleh sebelum tahun 1900."})
         if self.motor_power_hp is not None and self.motor_power_hp < 0:
             raise ValidationError({"motor_power_hp": "Daya motor tidak boleh negatif."})
         if self.motor_efficiency_percent is not None and not (Decimal("0") < self.motor_efficiency_percent <= Decimal("100")):

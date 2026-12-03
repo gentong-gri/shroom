@@ -19,7 +19,7 @@ class MachineTests(_TenantApplicationTestCase):
             "name": "Mixer Uji", "category": ProductionMachine.Category.MIXER,
             "energy_type": MachineEnergyRate.EnergyType.ELECTRICITY, "motor_power_hp": "1,5",
             "motor_efficiency_percent": "85", "throughput_baglogs_per_hour": "500",
-            "steamer_capacity": "", "acquisition_year": "2024", "acquisition_cost": "12.000.000",
+            "steamer_capacity": "", "acquisition_date": "2024-01-15", "acquisition_cost": "12.000.000",
             "useful_life_years": "8", "residual_value": "1.000.000",
         }, tenant=self.tenant)
         self.assertTrue(form.is_valid(), form.errors)
@@ -27,6 +27,7 @@ class MachineTests(_TenantApplicationTestCase):
         machine.tenant = self.tenant
         machine.save()
         self.assertEqual(machine.energy_unit, "kWh")
+        self.assertEqual(machine.acquisition_date.isoformat(), "2024-01-15")
         self.assertIsNone(machine.steamer_capacity)
         result = estimate_electric_machine_cost(
             motor_power_hp=machine.motor_power_hp,
@@ -45,6 +46,32 @@ class MachineTests(_TenantApplicationTestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(MachineEnergyRate.objects.filter(tenant=self.tenant).count(), 2)
 
+    def test_machine_acquisition_date_is_required_not_future_and_not_before_1900(self):
+        from datetime import timedelta
+        from ..forms.machine import ProductionMachineForm
+
+        base = {
+            "name": "Mixer Tanggal", "category": ProductionMachine.Category.MIXER,
+            "energy_type": MachineEnergyRate.EnergyType.ELECTRICITY,
+            "motor_power_hp": "1", "motor_efficiency_percent": "85",
+            "throughput_baglogs_per_hour": "500", "steamer_capacity": "",
+            "acquisition_cost": "12.000.000", "useful_life_years": "8",
+            "residual_value": "1.000.000",
+        }
+        form = ProductionMachineForm(data=base, tenant=self.tenant)
+        self.assertFalse(form.is_valid())
+        self.assertIn("acquisition_date", form.errors)
+
+        base["acquisition_date"] = (timezone.localdate() + timedelta(days=1)).isoformat()
+        form = ProductionMachineForm(data=base, tenant=self.tenant)
+        self.assertFalse(form.is_valid())
+        self.assertIn("masa depan", " ".join(form.errors["acquisition_date"]))
+
+        base["acquisition_date"] = "1899-12-31"
+        form = ProductionMachineForm(data=base, tenant=self.tenant)
+        self.assertFalse(form.is_valid())
+        self.assertIn("1900", " ".join(form.errors["acquisition_date"]))
+
     def test_machine_form_creates_inline_electric_rate_and_calculates_new_formula(self):
         self.client.force_login(self.owner)
         response = self.client.post("/settings/machines/", {
@@ -52,13 +79,14 @@ class MachineTests(_TenantApplicationTestCase):
             "category": ProductionMachine.Category.MIXER,
             "energy_type": MachineEnergyRate.EnergyType.ELECTRICITY,
             "motor_power_hp": "1", "throughput_baglogs_per_hour": "500",
-            "steamer_capacity": "", "acquisition_year": "2024",
+            "steamer_capacity": "", "acquisition_date": "2024-01-15",
             "acquisition_cost": "12.000.000", "useful_life_years": "8",
             "residual_value": "1.000.000", "rate_per_unit": "1.500",
             "effective_from": timezone.localdate().isoformat(),
         })
         self.assertEqual(response.status_code, 302)
         machine = ProductionMachine.objects.get(tenant=self.tenant, name="Mixer Inline")
+        self.assertEqual(machine.acquisition_date.isoformat(), "2024-01-15")
         self.assertEqual(machine.motor_efficiency_percent, Decimal("85"))
         self.assertIsNone(machine.fuel_rate_liters_per_hour)
         self.assertEqual(MachineEnergyRate.objects.filter(tenant=self.tenant).count(), 1)
@@ -84,7 +112,7 @@ class MachineTests(_TenantApplicationTestCase):
             "energy_type": MachineEnergyRate.EnergyType.DIESEL,
             "motor_power_hp": "", "motor_efficiency_percent": "",
             "throughput_baglogs_per_hour": "500", "fuel_rate_liters_per_hour": "1,2",
-            "steamer_capacity": "", "acquisition_year": "2024",
+            "steamer_capacity": "", "acquisition_date": "2024-01-15",
             "acquisition_cost": "8.000.000", "useful_life_years": "8",
             "residual_value": "500.000", "rate_per_unit": "6.800",
             "effective_from": timezone.localdate().isoformat(),
@@ -174,7 +202,7 @@ class MachineTests(_TenantApplicationTestCase):
         )
         base = {
             "name": "Steamer Form", "category": ProductionMachine.Category.STEAMER,
-            "steamer_capacity": "", "acquisition_year": "2020",
+            "steamer_capacity": "", "acquisition_date": "2020-01-15",
             "acquisition_cost": "12.000.000", "useful_life_years": "10", "residual_value": "1.000.000",
         }
         form = ProductionMachineForm(data=base, tenant=self.tenant)
@@ -212,11 +240,12 @@ class MachineTests(_TenantApplicationTestCase):
         self.client.force_login(self.owner)
         response = self.client.post("/settings/machines/", {
             "action": "save_machine", "name": "Steamer UI", "category": ProductionMachine.Category.STEAMER,
-            "steamer_capacity": "400", "acquisition_year": "2020",
+            "steamer_capacity": "400", "acquisition_date": "2020-01-15",
             "acquisition_cost": "12.000.000", "useful_life_years": "10", "residual_value": "1.000.000",
         })
         self.assertEqual(response.status_code, 302)
         page = self.client.get("/settings/machines/")
         self.assertContains(page, "Kapasitas Steamer")
         self.assertContains(page, "Data penyusutan mesin")
+        self.assertContains(page, "15 Jan 2020")
         self.assertContains(page, 'id="machine-energy-fields"')
