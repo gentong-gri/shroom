@@ -20,7 +20,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 - Suite core via pytest: **16 tes, semua lulus**.
 - Regresi UI: modal tinjauan kini tersedia untuk tenant berstatus pending, dan error validasi registrasi tampil sebagai tooltip dekat field; 1 tes baru.
 - Admin Tenant: status Arsip kini benar-benar dapat disimpan lewat form Tinjau, status nonaktif tidak lagi memunculkan toast error palsu, form tidak valid membuka kembali modal dengan tooltip, dan aktivasi ulang memperbaiki langganan yang sudah dibatalkan. Dashboard tenant tanpa langganan tidak lagi memicu `VariableDoesNotExist`; 4 tes regresi baru.
-- Hapus permanen tenant (migrasi `0052_tenantpurgelog`): hanya status arsip, hanya superuser, konfirmasi ketik nama, ekspor JSON seluruh objek tenant, penghapusan berurutan yang menghormati `PROTECT`, dan `TenantPurgeLog` di luar relasi tenant. 3 tes regresi baru.
+- Hapus permanen tenant (migrasi `0052_tenantpurgelog`): hanya status arsip, hanya superuser, konfirmasi ketik nama, ekspor JSON seluruh objek tenant, penghapusan berurutan yang menghormati `PROTECT`, dan `TenantPurgeLog` di luar relasi tenant. Akun anggota tanpa tenant lain ikut dibersihkan agar username/email dapat dipakai lagi saat registrasi, sedangkan akun staf dan anggota yang masih punya tenant lain dipertahankan. 5 tes regresi baru.
 - Admin Platform: tambah/ubah fitur, paket, dan tenant kini berupa modal 900 px di halaman daftar; fitur paket dikelompokkan per modul induk. Form tidak valid membuka kembali modal dengan tooltip; 5 tes baru.
 - `python -m pytest` sebelumnya gagal di tahap collection karena ikut
   memungut `tenancy/test_*.py`; `pytest.ini` sekarang membatasi ke `core`.
