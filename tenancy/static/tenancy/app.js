@@ -302,6 +302,23 @@ document.querySelectorAll('#toast-host [role="status"],#toast-host [role="alert"
 });
 
 window.Angka={
+  scales:{rupiah:0,uang:2,qty:4,takaran:6,tarif:4,int:0,selisih:0},
+  // Saat pengguna mengetik, titik SELALU pemisah ribuan yang disisipkan
+  // wrapper. Buang titik itu sebelum cleave-zen memformat ulang, agar digit
+  // baru pada grup terakhir tidak dibaca sebagai desimal lalu terpotong.
+  // Contoh: "2.000" + "0" menjadi "2.0000"; tanpa pembersihan ini nilai
+  // tampil "2" (hanya digit pertama) alih-alih "20.000".
+  sanitizeInput(value,preset='rupiah'){
+    let text=String(value??'').replace(/[^0-9,.-]/g,'');
+    const negative=preset==='selisih'&&text.startsWith('-');
+    text=text.replace(/-/g,'');
+    const comma=text.indexOf(',');
+    const integer=(comma>=0?text.slice(0,comma):text).replace(/\./g,'').replace(/^0+(?=\d)/,'');
+    const fraction=comma>=0?text.slice(comma+1).replace(/\./g,''):'';
+    const hasDecimal=preset!=='int'&&comma>=0;
+    if(!integer&&!hasDecimal)return negative?'-':'';
+    return `${negative?'-':''}${integer||'0'}${hasDecimal?','+fraction:''}`;
+  },
   parse(value){
     const text=String(value??'').trim();
     if(!text)return null;
@@ -434,11 +451,14 @@ window.MPConfirm={
   import('https://cdn.jsdelivr.net/npm/cleave-zen/+esm')
     .then(module=>{formatNumeral=module.formatNumeral})
     .catch(error=>console.warn('Cleave-Zen tidak dapat dimuat; memakai formatter angka lokal.',error));
-  const scales={rupiah:0,uang:2,qty:4,takaran:6,tarif:4,int:0,selisih:0};
-  const normalizeDecimalDot=(value,preset)=>{
-    const text=String(value??'');
+  const scales=window.Angka.scales;
+  // Nilai awal dari server sudah berformat Indonesia. Nilai desimal bertitik
+  // (mis. "1.5000" dari data JSON/Python) hanya diubah sekali saat inisialisasi;
+  // nilai yang sudah bertitik ribuan seperti "1.500" dibiarkan.
+  const fromCanonical=value=>{
+    const text=String(value??'').trim();
     const dots=(text.match(/\./g)||[]).length;
-    if(preset==='int'||text.includes(',')||dots!==1||!/\.\d+$/.test(text))return text;
+    if(text.includes(',')||dots!==1||!/^-?\.?\d+\.\d+$/.test(text))return text;
     const dot=text.lastIndexOf('.');
     const integer=text.slice(0,dot).replace(/^-/, '');
     const fraction=text.slice(dot+1);
@@ -456,8 +476,22 @@ window.MPConfirm={
     integer=integer.replace(/^0+(?=\d)/,'').replace(/\B(?=(\d{3})+(?!\d))/g,'.');
     return `${negative?'-':''}${integer}${hasDecimal?','+fraction:''}`;
   };
-  const formatValue=(value,preset,options)=>formatNumeral?formatNumeral(normalizeDecimalDot(value,preset),options):formatLocal(normalizeDecimalDot(value,preset),preset);
-  const trimDecimalZeros=value=>String(value??'').replace(/,([0-9]*?[1-9])0+$/,'$1').replace(/,0+$/,'').replace(/,$/,'');
+  const formatValue=(value,preset,options)=>formatNumeral?formatNumeral(value,options):formatLocal(value,preset);
+  const trimDecimalZeros=value=>{
+    const text=String(value??'');
+    const comma=text.indexOf(',');
+    if(comma<0)return text;
+    const fraction=text.slice(comma+1).replace(/0+$/,'');
+    return fraction?`${text.slice(0,comma)},${fraction}`:text.slice(0,comma);
+  };
+  const caretFromEnd=(text,digits)=>{
+    let index=text.length;
+    while(digits>0&&index>0){
+      index--;
+      if(/[0-9]/.test(text[index]))digits--;
+    }
+    return index;
+  };
   const initialize=input=>{
     if(input.dataset.angkaReady==='true')return;
     input.dataset.angkaReady='true';
@@ -465,13 +499,19 @@ window.MPConfirm={
     const options={numeral:true,numeralThousandsGroupStyle:'thousand',numeralDecimalMark:',',delimiter:'.',numeralDecimalScale:scales[preset]??4,numeralPositiveOnly:!['selisih'].includes(preset)};
     input.addEventListener('input',()=>{
       const raw=input.value;
+      const tail=Math.max(0,raw.length-(input.selectionEnd??raw.length));
       const endsWithDecimal=preset!=='int'&&/[.,]$/.test(raw);
-      input.value=formatValue(raw,preset,options);
-      if(endsWithDecimal&&!/[,.]$/.test(input.value))input.value+=',';
+      let formatted=formatValue(window.Angka.sanitizeInput(raw,preset),preset,options);
+      if(endsWithDecimal&&!/[,.]$/.test(formatted))formatted+=',';
+      input.value=formatted;
+      if(document.activeElement===input){
+        const position=tail>0?caretFromEnd(formatted,tail):formatted.length;
+        input.setSelectionRange(position,position);
+      }
       input.dispatchEvent(new CustomEvent('angka:input',{bubbles:true}));
     });
     input.addEventListener('blur',()=>{input.value=trimDecimalZeros(input.value)});
-    if(input.value)input.value=trimDecimalZeros(formatValue(input.value,preset,options));
+    if(input.value)input.value=trimDecimalZeros(formatValue(window.Angka.sanitizeInput(fromCanonical(input.value),preset),preset,options));
   };
   const scan=root=>{
     if(root.matches?.('[data-angka]'))initialize(root);

@@ -331,7 +331,11 @@ menetapkan standar.
 - `window.Angka.format`/`formatInteger` adalah formatter tampilan untuk nilai
   kanonik (titik desimal); jangan memakai `Intl.NumberFormat` langsung di
   halaman atau membuat formatter lokal.
-- Tes emas format angka ada di `tenancy/tests/test_ui.py`.
+- Saat pengguna mengetik, wrapper memanggil `window.Angka.sanitizeInput` untuk
+  membuang titik ribuan sebelum cleave-zen memformat ulang. Jangan menafsirkan
+  titik hasil ketikan sebagai desimal; desimal diketik dengan koma.
+- Tes emas format angka dan tes ketik/hapus input ada di
+  `tenancy/tests/test_ui.py`.
 
 ## 7. UI global
 
