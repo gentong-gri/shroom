@@ -14,8 +14,11 @@ from .base import (
     StockMovementForm,
     TenantForm,
     TenantLoginForm,
+    TenantPasswordChangeForm,
+    TenantPasswordResetForm,
     TenantPurgeForm,
     TenantReviewForm,
+    TenantSetPasswordForm,
     VarietyForm,
 )
 from .overhead import ProductionOverheadItemForm

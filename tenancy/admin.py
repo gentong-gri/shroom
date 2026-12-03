@@ -1,6 +1,17 @@
 from django.contrib import admin
+from django.contrib.admin.forms import AdminAuthenticationForm
 from .forms import FeatureForm
+from .security import LoginThrottleMixin
 from .models import BaglogInvoice, BaglogInvoiceLine, BaglogLogging, BaglogLoggingMaterial, BaglogOrder, BaglogOrderLine, BaglogPayment, BaglogReservation, BaglogReservationMovement, BaglogSalePrice, Customer, Feature, InoculationAllocation, InoculationPreset, InoculationPresetLine, InoculationPresetVersion, InoculationRun, InoculationRunMaterial, MachineEnergyRate, Material, MaterialBalance, MaterialMovement, MaterialPhase, MaterialPurchase, MaterialPurchaseLine, MaterialUse, Membership, MixingRecipe, MixingRecipeLine, MixingRecipeVersion, Plan, PlanFeature, ProductionMachine, Subscription, Tenant, TenantCustomer, TenantFeatureAddon, TenantPurgeLog, UnitOfMeasure, Variety
+
+
+class ThrottledAdminAuthenticationForm(LoginThrottleMixin, AdminAuthenticationForm):
+    """Form login Django Admin dengan pembatas percobaan bersama."""
+
+    throttle_scope = "admin"
+
+
+admin.site.login_form = ThrottledAdminAuthenticationForm
 
 
 class PlanFeatureInline(admin.TabularInline):

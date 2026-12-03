@@ -1,6 +1,6 @@
 # Status Proyek — MP Mushroom / Shroomery
 
-Diperbarui: 2026-12-02. Rencana langkah ada di [ROADMAP.md](ROADMAP.md);
+Diperbarui: 2026-12-03. Rencana langkah ada di [ROADMAP.md](ROADMAP.md);
 aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 
 ## Cara memeriksa
@@ -8,7 +8,7 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 ```bash
 docker compose up -d db # PostgreSQL lokal, tunggu healthy
 python -m pytest                                # 16 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test # 276 tes di PostgreSQL
+DJANGO_FAST_HASHER=1 python manage.py test # 299 tes di PostgreSQL
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -16,9 +16,11 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-02
 
-- Suite Django penuh di PostgreSQL 18 (CI): **276 tes, semua lulus** (sekitar 95 detik; termasuk 16 tes core, 5 di antaranya mesin). Jalur cadangan SQLite juga lulus 276 tes secara lokal.
+- Suite Django penuh di PostgreSQL 18 (CI): **300 tes, semua lulus** (sekitar 95 detik; termasuk 16 tes core, 5 di antaranya mesin). Jalur cadangan SQLite juga lulus suite yang sama secara lokal.
+- Pengerasan autentikasi Prioritas 1–2: throttle Django Admin dan `/api/auth/token/` memakai penghitung atomik pada cache bersama; token API dapat dicabut dan otomatis dihapus saat kata sandi berubah/reset; Django Admin dimatikan default di produksi dengan allowlist staf; reset/ubah kata sandi berbasis email; verifikasi email produksi dan penerbitan token API; tautan verifikasi satu kali; rate limit registrasi/kirim ulang/reset; IP klien di belakang proxy memakai `TRUSTED_PROXY_COUNT`; batas IP-wide dipisahkan dari batas IP+username agar NAT tidak terkunci. 19 tes keamanan baru.
 - Suite core via pytest: **16 tes, semua lulus**.
 - Format angka: preset `rupiah` kembali ke 0 desimal di form server dan `window.Angka`. Harga per unit material tampil `20.000`, bukan `20.000,0000`; 1 tes UI diperbarui dan suite penuh lulus.
+- Konsistensi format angka 2026-12-03: filter `angka_ringkas`/`rupiah` kini mendelegasikan ke `core.angka.format_angka`; input jurnal dan saldo awal memakai preset `uang` 2 desimal agar nilai sen tidak hilang; hitungan dinamis memakai `window.Angka.formatInteger`/`format`; tampilan angka mentah (batas pengguna, hari inkubasi, umur mesin, jumlah baris impor, pagination, dan hitungan tab) memakai filter global. Verifikasi SQLite: **299 tes Django + 16 tes core lulus**.
 - Regresi UI: modal tinjauan kini tersedia untuk tenant berstatus pending, dan error validasi registrasi tampil sebagai tooltip dekat field; 1 tes baru.
 - Admin Tenant: status Arsip kini benar-benar dapat disimpan lewat form Tinjau, status nonaktif tidak lagi memunculkan toast error palsu, form tidak valid membuka kembali modal dengan tooltip, dan aktivasi ulang memperbaiki langganan yang sudah dibatalkan. Dashboard tenant tanpa langganan tidak lagi memicu `VariableDoesNotExist`; 4 tes regresi baru.
 - Hapus permanen tenant (migrasi `0052_tenantpurgelog`): hanya status arsip, hanya superuser, konfirmasi ketik nama, ekspor JSON seluruh objek tenant, penghapusan berurutan yang menghormati `PROTECT`, dan `TenantPurgeLog` di luar relasi tenant. Akun anggota tanpa tenant lain ikut dibersihkan agar username/email dapat dipakai lagi saat registrasi, sedangkan akun staf dan anggota yang masih punya tenant lain dipertahankan. 5 tes regresi baru.
@@ -42,7 +44,7 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 | M4 bibit F0/F1/F2 | backend + UI selesai |
 | M5 panen/penjualan/laporan | sebagian; laporan HPP per lot (HTML/PDF/Excel), input draft overhead, tutup bulan, tarif provisional, snapshot true-up HPP, snapshot HPP penjualan baglog, dan late cost selesai; panen jamur segar belum |
 | M5b portal & pesanan | sebagian |
-| M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
+| M6 siap pilot | sebagian; throttle login/API, verifikasi email, reset kata sandi, dan kebijakan admin selesai; backup dan sesi idle belum |
 | M7 aplikasi Android native & QR | belum; API baru sebagian |
 | M5c kepegawaian, absensi, payroll | belum; desain & keputusan tercatat |
 | M5d fondasi keuangan | COA/jurnal/periode/mapping/audit, saldo awal terkunci, laporan inti, dan UI `/finance/` selesai; integrasi pembelian bahan (tunai/kredit), pelunasan utang pembelian, pemakaian bahan ke WIP, transfer baglog ke persediaan siap jual, serta jurnal penjualan dan pembayaran baglog selesai; jurnal late cost, overhead, upah, dan aset belum |
@@ -61,10 +63,13 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 - `Customer` sengaja global; `CustomerForm` menolak perubahan identitas bila
   customer juga dipakai tenant lain, jadi tidak ada pengambilalihan data.
 - 42 tes menyebut isolasi lintas tenant; belum ada tes generik per view.
-- Celah yang ditutup 2026-12-01: throttle login (5 kegagalan / 15 menit per IP
-  dan per IP+username) dan token API kedaluwarsa 30 hari.
-- Sisa celah: belum ada tes konkurensi dan penghitung throttle
-  memakai cache per proses sampai ada cache bersama (Redis).
+- Celah yang ditutup: throttle login (5 kegagalan / 15 menit per IP+username,
+  batas username 20, batas IP-wide 50 agar NAT tidak terkunci), throttle Django
+  Admin dan token API, token API kedaluwarsa 30 hari, pencabutan token, dan
+  invalidasi token saat kata sandi berubah. Throttle memakai cache bersama
+  (Redis) dan penghitung atomik; produksi menolak start tanpa `DJANGO_CACHE_URL`.
+- Celah tersisa: MFA staf belum tersedia; sesi belum punya idle timeout;
+  logging peristiwa autentikasi belum terpusat.
 
 ## Risiko terbuka
 
