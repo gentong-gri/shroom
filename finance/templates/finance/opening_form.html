@@ -19,8 +19,8 @@
       {% for row in rows %}
       <tr>
         <td><select name="account_{{ row.index }}" class="form-field"><option value="">— pilih akun —</option>{% for account in accounts %}<option value="{{ account.pk }}"{% if row.account|stringformat:'s' == account.pk|stringformat:'s' %} selected{% endif %}>{{ account.code }} · {{ account.name }}</option>{% endfor %}</select></td>
-        <td><input type="text" name="debit_{{ row.index }}" value="{{ row.debit }}" class="form-field text-right" inputmode="decimal" data-angka autocomplete="off"></td>
-        <td><input type="text" name="credit_{{ row.index }}" value="{{ row.credit }}" class="form-field text-right" inputmode="decimal" data-angka autocomplete="off"></td>
+        <td><input type="text" name="debit_{{ row.index }}" value="{{ row.debit }}" class="form-field text-right" inputmode="decimal" data-angka="uang" autocomplete="off"></td>
+        <td><input type="text" name="credit_{{ row.index }}" value="{{ row.credit }}" class="form-field text-right" inputmode="decimal" data-angka="uang" autocomplete="off"></td>
         <td><input type="text" name="support_reference_{{ row.index }}" value="{{ row.support_reference }}" class="form-field" maxlength="120" placeholder="BA cutover / daftar saldo"></td>
         <td><input type="text" name="memo_{{ row.index }}" value="{{ row.memo }}" class="form-field" maxlength="200"></td>
       </tr>

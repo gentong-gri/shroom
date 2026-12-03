@@ -322,7 +322,15 @@ menetapkan standar.
 - Satu parser JS: `window.Angka` di `tenancy/static/tenancy/app.js`
   (cleave-zen dari CDN). Satu parser Python: `core/angka.py`.
 - Input memakai `AngkaInput`/`data-angka`; preset menentukan desimal dan
-  batas. Jangan membuat formatter per halaman.
+  batas. Jangan membuat formatter per halaman. Preset resmi: `rupiah`,
+  `selisih`, dan `int` 0 desimal; `uang` 2 desimal; `qty` dan `tarif` 4
+  desimal; `takaran` 6 desimal. Daftar ini harus sama antara
+  `tenancy/forms/angka.py` dan `scales` di `window.Angka`.
+- Jalur buku besar memakai `uang` 2 desimal karena nominal akuntansi
+  menyimpan sen; harga operasional dan HPP memakai `rupiah` 0 desimal.
+- `window.Angka.format`/`formatInteger` adalah formatter tampilan untuk nilai
+  kanonik (titik desimal); jangan memakai `Intl.NumberFormat` langsung di
+  halaman atau membuat formatter lokal.
 - Tes emas format angka ada di `tenancy/tests/test_ui.py`.
 
 ## 7. UI global

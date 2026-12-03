@@ -7,20 +7,20 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 
 ```bash
 docker compose up -d db # PostgreSQL lokal, tunggu healthy
-python -m pytest                                # 16 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test # 299 tes di PostgreSQL
+python -m pytest                                # 20 tes core, < 1 detik
+DJANGO_FAST_HASHER=1 python manage.py test # 305 tes (termasuk 20 tes core)
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
 itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
-## Hasil verifikasi 2026-12-02
+## Hasil verifikasi 2026-12-03
 
-- Suite Django penuh di PostgreSQL 18 (CI): **300 tes, semua lulus** (sekitar 95 detik; termasuk 16 tes core, 5 di antaranya mesin). Jalur cadangan SQLite juga lulus suite yang sama secara lokal.
+- Suite Django penuh di PostgreSQL 18 (CI) terakhir 2026-12-02: **300 tes, semua lulus**. Jalur cadangan SQLite lokal 2026-12-03: **305 tes, semua lulus** (termasuk 20 tes core dan 1 tes wrapper `window.Angka` berbasis Node.js).
 - Pengerasan autentikasi Prioritas 1–2: throttle Django Admin dan `/api/auth/token/` memakai penghitung atomik pada cache bersama; token API dapat dicabut dan otomatis dihapus saat kata sandi berubah/reset; Django Admin dimatikan default di produksi dengan allowlist staf; reset/ubah kata sandi berbasis email; verifikasi email produksi dan penerbitan token API; tautan verifikasi satu kali; rate limit registrasi/kirim ulang/reset; IP klien di belakang proxy memakai `TRUSTED_PROXY_COUNT`; batas IP-wide dipisahkan dari batas IP+username agar NAT tidak terkunci. 19 tes keamanan baru.
-- Suite core via pytest: **16 tes, semua lulus**.
+- Suite core via pytest: **20 tes, semua lulus**.
 - Format angka: preset `rupiah` kembali ke 0 desimal di form server dan `window.Angka`. Harga per unit material tampil `20.000`, bukan `20.000,0000`; 1 tes UI diperbarui dan suite penuh lulus.
-- Konsistensi format angka 2026-12-03: filter `angka_ringkas`/`rupiah` kini mendelegasikan ke `core.angka.format_angka`; input jurnal dan saldo awal memakai preset `uang` 2 desimal agar nilai sen tidak hilang; hitungan dinamis memakai `window.Angka.formatInteger`/`format`; tampilan angka mentah (batas pengguna, hari inkubasi, umur mesin, jumlah baris impor, pagination, dan hitungan tab) memakai filter global. Verifikasi SQLite: **299 tes Django + 16 tes core lulus**.
+- Konsistensi format angka 2026-12-03: filter `angka_ringkas`/`rupiah` kini mendelegasikan ke `core.angka.format_angka`; input jurnal dan saldo awal memakai preset `uang` 2 desimal agar nilai sen tidak hilang; hitungan dinamis memakai `window.Angka.formatInteger`/`format`; nilai resep/preset yang dimasukkan ke input dinamis diformat Indonesia sebelum ditampilkan; tampilan angka mentah (batas pengguna, hari inkubasi, umur mesin, jumlah baris impor, pagination, tab, dan metrik pencarian) memakai filter global. Verifikasi SQLite: **305 tes Django (termasuk 20 tes core) dan 20 tes pytest core lulus**, termasuk tes emas wrapper `window.Angka`.
 - Regresi UI: modal tinjauan kini tersedia untuk tenant berstatus pending, dan error validasi registrasi tampil sebagai tooltip dekat field; 1 tes baru.
 - Admin Tenant: status Arsip kini benar-benar dapat disimpan lewat form Tinjau, status nonaktif tidak lagi memunculkan toast error palsu, form tidak valid membuka kembali modal dengan tooltip, dan aktivasi ulang memperbaiki langganan yang sudah dibatalkan. Dashboard tenant tanpa langganan tidak lagi memicu `VariableDoesNotExist`; 4 tes regresi baru.
 - Hapus permanen tenant (migrasi `0052_tenantpurgelog`): hanya status arsip, hanya superuser, konfirmasi ketik nama, ekspor JSON seluruh objek tenant, penghapusan berurutan yang menghormati `PROTECT`, dan `TenantPurgeLog` di luar relasi tenant. Akun anggota tanpa tenant lain ikut dibersihkan agar username/email dapat dipakai lagi saat registrasi, sedangkan akun staf dan anggota yang masih punya tenant lain dipertahankan. 5 tes regresi baru.

@@ -1,9 +1,9 @@
-{% if setup_checklist and not setup_checklist.completed %}
+{% load number_format %}{% if setup_checklist and not setup_checklist.completed %}
 <section class="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 dark:border-amber-900 dark:bg-amber-950/30">
   <div class="flex flex-wrap items-start justify-between gap-3">
     <div>
       <p class="text-[10px] font-bold uppercase tracking-[.18em] text-amber-700 dark:text-amber-300">Penyiapan produksi</p>
-      <h2 class="mt-1 text-base font-bold">{{ setup_checklist.completed_count }} dari {{ setup_checklist.total }} langkah selesai</h2>
+      <h2 class="mt-1 text-base font-bold">{{ setup_checklist.completed_count|angka_ringkas }} dari {{ setup_checklist.total|angka_ringkas }} langkah selesai</h2>
       <p class="mt-1 max-w-2xl text-xs leading-5 text-fg-muted">Lengkapi langkah berikut agar alur produksi siap dipakai. Penyiapan dapat dilanjutkan kapan saja.</p>
     </div>
     <a class="btn-primary" href="{% url 'production-setup' %}?step={{ setup_checklist.next_step }}">Lanjutkan penyiapan</a>

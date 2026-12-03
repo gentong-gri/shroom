@@ -34,7 +34,7 @@
     <p class="mt-1 text-xs text-fg-muted">Wajib diisi saat tidak memilih resep. Angka ini menjadi pembagi HPP per baglog.</p>
     {% for error in batch_form.estimated_baglog_count.errors %}<p class="field-error-tooltip mt-1" role="alert">{{ error }}</p>{% endfor %}
   </div>
-  <p class="mt-3 text-xs text-fg-muted" x-show="recipeApplied" x-cloak>Estimasi baglog dihitung dari takaran bahan acuan: <span class="font-semibold" x-text="estimatedBaglogCount()"></span> baglog.</p>
+  <p class="mt-3 text-xs text-fg-muted" x-show="recipeApplied" x-cloak>Estimasi baglog dihitung dari takaran bahan acuan: <span class="font-semibold" x-text="window.Angka.formatInteger(estimatedBaglogCount())"></span> baglog.</p>
   <span class="sr-only" x-text="totalCost()"></span>
   {% endif %}
   <p x-show="rows.length === 0" class="mt-3 text-sm text-fg-muted">Belum ada bahan yang ditambahkan.</p>

@@ -14,7 +14,7 @@
 {% if rows %}
 <dialog id="import-confirm-modal" class="mp-confirm-dialog" aria-labelledby="import-confirm-title">
   <h2 id="import-confirm-title" class="text-lg font-bold">Konfirmasi impor bahan</h2>
-  <p class="mt-2 text-sm text-fg-muted">Simpan {{ valid_count }} bahan baru ke stok. Tindakan ini tidak dapat dibatalkan.</p>
+  <p class="mt-2 text-sm text-fg-muted">Simpan {{ valid_count|angka_ringkas }} bahan baru ke stok. Tindakan ini tidak dapat dibatalkan.</p>
   <form method="post" action="{% url 'material-import-confirm' %}" class="mt-4 flex justify-end gap-2">{% csrf_token %}
     <button type="button" class="btn-secondary" data-modal-close>Batal</button>
     <button class="btn-primary">Konfirmasi dan impor</button>
@@ -25,10 +25,10 @@
   <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
     <div>
       <h2 class="font-semibold">3. Pratinjau impor</h2>
-      <p class="mt-1 text-xs text-fg-muted">{{ valid_count }} baris valid · {{ error_count }} baris perlu diperbaiki. Pratinjau berlaku 30 menit.</p>
+      <p class="mt-1 text-xs text-fg-muted">{{ valid_count|angka_ringkas }} baris valid · {{ error_count|angka_ringkas }} baris perlu diperbaiki. Pratinjau berlaku 30 menit.</p>
     </div>
     {% if error_count == 0 and can_confirm_import %}
-    <button type="button" class="btn-primary" data-modal-open="import-confirm-modal">Konfirmasi dan impor {{ valid_count }} bahan</button>
+    <button type="button" class="btn-primary" data-modal-open="import-confirm-modal">Konfirmasi dan impor {{ valid_count|angka_ringkas }} bahan</button>
     {% elif error_count == 0 %}
     <p class="text-xs text-amber-700">Pratinjau tersedia untuk ditinjau. Hanya Pemilik, Administrator, atau Manajer yang dapat mengonfirmasi impor.</p>
     {% endif %}

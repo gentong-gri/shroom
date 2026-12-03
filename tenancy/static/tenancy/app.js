@@ -353,6 +353,34 @@ window.Angka={
     amount=(amount+divisor/2n)/divisor;
     return negative?-amount:amount;
   },
+  format(value,maxDecimals=null){
+    let text=String(value??'').trim();
+    if(!/^-?\d+(?:\.\d+)?$/.test(text))return text;
+    const negative=text.startsWith('-')&&!/^-0(?:\.0*)?$/.test(text);
+    if(text.startsWith('-'))text=text.slice(1);
+    let [integer,fraction='']=text.split('.');
+    if(maxDecimals!==null){
+      fraction=(fraction+'0'.repeat(maxDecimals+1)).slice(0,maxDecimals+1);
+      const roundUp=fraction.charAt(maxDecimals)>='5';
+      fraction=fraction.slice(0,maxDecimals);
+      if(roundUp){
+        let digits=(integer+fraction).split('');
+        let index=digits.length-1;
+        while(index>=0&&digits[index]==='9'){digits[index]='0';index--}
+        if(index>=0)digits[index]=String(Number(digits[index])+1);
+        else digits.unshift('1');
+        const joined=digits.join('');
+        const splitAt=joined.length-maxDecimals;
+        integer=joined.slice(0,splitAt)||'0';
+        fraction=maxDecimals>0?joined.slice(splitAt):'';
+      }
+    }
+    fraction=fraction.replace(/0+$/,'');
+    integer=integer.replace(/^0+(?=\d)/,'');
+    integer=integer.replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+    return `${negative?'-':''}${integer}${fraction?','+fraction:''}`;
+  },
+  formatInteger(value){return this.format(String(value??'').replace(/\.\d+$/,''),0)},
   formatRupiah(value){
     return new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',minimumFractionDigits:0,maximumFractionDigits:0}).format(BigInt(value||0));
   }
@@ -406,7 +434,7 @@ window.MPConfirm={
   import('https://cdn.jsdelivr.net/npm/cleave-zen/+esm')
     .then(module=>{formatNumeral=module.formatNumeral})
     .catch(error=>console.warn('Cleave-Zen tidak dapat dimuat; memakai formatter angka lokal.',error));
-  const scales={rupiah:0,qty:4,takaran:6,tarif:4,int:0,selisih:0};
+  const scales={rupiah:0,uang:2,qty:4,takaran:6,tarif:4,int:0,selisih:0};
   const normalizeDecimalDot=(value,preset)=>{
     const text=String(value??'');
     const dots=(text.match(/\./g)||[]).length;
@@ -622,9 +650,10 @@ document.addEventListener('alpine:init',()=>{
             quantity=fraction?`${whole}.${fraction}`:whole.toString();
           }
         }
-        row.quantity=quantity;
+        const display=this.displayQuantity(quantity);
+        row.quantity=display;
         const input=root?.querySelector(`[name="material_qty_${index+1}"]`);
-        if(input)input.value=quantity;
+        if(input)input.value=display;
       });
     },
     rowCost(row){
@@ -645,6 +674,7 @@ document.addEventListener('alpine:init',()=>{
       return total;
     },
     formatRupiah(value){return window.Angka.formatRupiah(value)},
+    displayQuantity(value){return window.Angka.format(String(value??''),4)},
     updateCostSummary(root,{previous=0n,materials=0n,support=0n,machine=0n,total=null,quantity=0n,quantityLabel='baglog',goodLabel='baglog'}={}){
       if(!root)return;
       const totalCost=total??(previous+materials+support+(machine??0n));
@@ -675,7 +705,7 @@ document.addEventListener('alpine:init',()=>{
     applyInoculationPreset(versionId){
       const preset=this.recipes.find(item=>String(item.id)===String(versionId));
       this.inoculationPreset=preset||null;
-      this.rows=preset?preset.lines.map(line=>({key:this.nextKey++,materialId:String(line.material_id),quantity:String(line.quantity),materialError:'',quantityError:''})):(this.materials.length?[{key:this.nextKey++,materialId:'',quantity:'',materialError:'',quantityError:''}]:[]);
+      this.rows=preset?preset.lines.map(line=>({key:this.nextKey++,materialId:String(line.material_id),quantity:this.displayQuantity(line.quantity),materialError:'',quantityError:''})):(this.materials.length?[{key:this.nextKey++,materialId:'',quantity:'',materialError:'',quantityError:''}]:[]);
       this.$nextTick(()=>{
         if(preset)this.updateInoculationPresetScale();
         this.totalCost();
@@ -784,7 +814,7 @@ document.addEventListener('alpine:init',()=>{
       }
       const taken=selectedSources.reduce((sum,checkbox)=>sum+this.toScaledInteger(root.querySelector(`[data-inoculation-source-quantity="${checkbox.value}"]`)?.value||'0',0),0n);
       const label=root.querySelector('[data-inoculation-total]');
-      if(label)label.textContent=`${new Intl.NumberFormat('id-ID').format(targetCount)} / ${new Intl.NumberFormat('id-ID').format(taken)} baglog diambil · sisa pilihan ${new Intl.NumberFormat('id-ID').format(available)}`;
+      if(label)label.textContent=`${window.Angka.formatInteger(targetCount)} / ${window.Angka.formatInteger(taken)} baglog diambil · sisa pilihan ${window.Angka.formatInteger(available)}`;
       if(label)label.classList.toggle('text-rose-600',targetCount!==taken);
       const preset=this.inoculationPreset;
       if(!preset)return;
@@ -799,7 +829,7 @@ document.addEventListener('alpine:init',()=>{
         const scaled=targetCount===0n?baseScaled:(baseScaled*targetCount+standard/2n)/standard;
         const whole=scaled/10000n;
         const fraction=(scaled%10000n).toString().padStart(4,'0').replace(/0+$/,'');
-        row.quantity=fraction?`${whole}.${fraction}`:whole.toString();
+        row.quantity=this.displayQuantity(fraction?`${whole}.${fraction}`:whole.toString());
         const input=root.querySelector(`[name="material_qty_${index+1}"]`);
         if(input&&input.value!==row.quantity){
           input.dataset.inoculationPresetScaling='true';
@@ -891,7 +921,7 @@ document.addEventListener('alpine:init',()=>{
         const scaled=(baseScaled*referenceValue+referenceBase/2n)/referenceBase;
         const whole=scaled/10000n;
         const fraction=(scaled%10000n).toString().padStart(4,'0').replace(/0+$/,'');
-        row.quantity=fraction?`${whole}.${fraction}`:whole.toString();
+        row.quantity=this.displayQuantity(fraction?`${whole}.${fraction}`:whole.toString());
         const input=this.$root.querySelector(`[name="material_qty_${index+1}"]`);
         if(input)input.value=row.quantity;
       });
@@ -907,7 +937,7 @@ document.addEventListener('alpine:init',()=>{
       }
       this.recipeApplied=true;
       this.recipeBaseLines=recipe.lines.map(line=>({materialId:String(line.material_id),quantity:String(line.quantity)}));
-      this.rows=this.recipeBaseLines.map(line=>({key:this.nextKey++,materialId:line.materialId,quantity:line.quantity,materialError:'',quantityError:''}));
+      this.rows=this.recipeBaseLines.map(line=>({key:this.nextKey++,materialId:line.materialId,quantity:this.displayQuantity(line.quantity),materialError:'',quantityError:''}));
       this.totalCost();
     },
     addRow(){
