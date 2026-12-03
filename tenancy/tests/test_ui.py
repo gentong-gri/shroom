@@ -10,6 +10,7 @@ class UiAndFormattingTests(_TenantApplicationTestCase):
         from pathlib import Path
 
         app_js = (Path(__file__).resolve().parent.parent / "static/tenancy/app.js").read_text()
+        self.assertIn("rupiah:0", app_js)
         picker = app_js.split("Alpine.data('materialPicker'", 1)[1]
         self.assertIn("window.Angka.multiplyRounded(row.quantity,material.unit_cost)", picker)
         self.assertIn("multiplyRounded(left,right)", app_js)
@@ -130,7 +131,7 @@ class UiAndFormattingTests(_TenantApplicationTestCase):
         material_form = MaterialForm(instance=material, tenant=self.tenant)
         self.assertIn('value="1,23"', str(material_form["minimum_stock"]))
         self.assertIn('data-angka="qty"', str(material_form["minimum_stock"]))
-        self.assertIn('value="1.234,5"', str(material_form["unit_price"]))
+        self.assertIn('value="1.235"', str(material_form["unit_price"]))
         self.assertIn('data-angka="rupiah"', str(material_form["unit_price"]))
         self.assertIn('value="0,005"', str(material_form["quantity_per_baglog"]))
         self.assertIn('data-angka="qty"', str(material_form["quantity_per_baglog"]))
