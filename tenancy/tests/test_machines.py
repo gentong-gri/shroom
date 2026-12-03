@@ -19,7 +19,7 @@ class MachineTests(_TenantApplicationTestCase):
             "name": "Mixer Uji", "category": ProductionMachine.Category.MIXER,
             "energy_type": MachineEnergyRate.EnergyType.ELECTRICITY, "motor_power_hp": "1,5",
             "motor_efficiency_percent": "85", "throughput_baglogs_per_hour": "500",
-            "steamer_capacity": "", "acquisition_date": "2024-01-15", "acquisition_cost": "12.000.000",
+            "steamer_capacity": "", "acquisition_date": "2024-01-15", "payment_type": "cash", "acquisition_cost": "12.000.000",
             "useful_life_years": "8", "residual_value": "1.000.000",
         }, tenant=self.tenant)
         self.assertTrue(form.is_valid(), form.errors)
@@ -55,7 +55,7 @@ class MachineTests(_TenantApplicationTestCase):
             "energy_type": MachineEnergyRate.EnergyType.ELECTRICITY,
             "motor_power_hp": "1", "motor_efficiency_percent": "85",
             "throughput_baglogs_per_hour": "500", "steamer_capacity": "",
-            "acquisition_cost": "12.000.000", "useful_life_years": "8",
+            "payment_type": "cash", "acquisition_cost": "12.000.000", "useful_life_years": "8",
             "residual_value": "1.000.000",
         }
         form = ProductionMachineForm(data=base, tenant=self.tenant)
@@ -80,7 +80,7 @@ class MachineTests(_TenantApplicationTestCase):
             "energy_type": MachineEnergyRate.EnergyType.ELECTRICITY,
             "motor_power_hp": "1", "throughput_baglogs_per_hour": "500",
             "steamer_capacity": "", "acquisition_date": "2024-01-15",
-            "acquisition_cost": "12.000.000", "useful_life_years": "8",
+            "payment_type": "cash", "acquisition_cost": "12.000.000", "useful_life_years": "8",
             "residual_value": "1.000.000", "rate_per_unit": "1.500",
             "effective_from": timezone.localdate().isoformat(),
         })
@@ -113,7 +113,7 @@ class MachineTests(_TenantApplicationTestCase):
             "motor_power_hp": "", "motor_efficiency_percent": "",
             "throughput_baglogs_per_hour": "500", "fuel_rate_liters_per_hour": "1,2",
             "steamer_capacity": "", "acquisition_date": "2024-01-15",
-            "acquisition_cost": "8.000.000", "useful_life_years": "8",
+            "payment_type": "cash", "acquisition_cost": "8.000.000", "useful_life_years": "8",
             "residual_value": "500.000", "rate_per_unit": "6.800",
             "effective_from": timezone.localdate().isoformat(),
         })
@@ -203,7 +203,7 @@ class MachineTests(_TenantApplicationTestCase):
         base = {
             "name": "Steamer Form", "category": ProductionMachine.Category.STEAMER,
             "steamer_capacity": "", "acquisition_date": "2020-01-15",
-            "acquisition_cost": "12.000.000", "useful_life_years": "10", "residual_value": "1.000.000",
+            "payment_type": "cash", "acquisition_cost": "12.000.000", "useful_life_years": "10", "residual_value": "1.000.000",
         }
         form = ProductionMachineForm(data=base, tenant=self.tenant)
         self.assertFalse(form.is_valid())
@@ -241,7 +241,7 @@ class MachineTests(_TenantApplicationTestCase):
         response = self.client.post("/settings/machines/", {
             "action": "save_machine", "name": "Steamer UI", "category": ProductionMachine.Category.STEAMER,
             "steamer_capacity": "400", "acquisition_date": "2020-01-15",
-            "acquisition_cost": "12.000.000", "useful_life_years": "10", "residual_value": "1.000.000",
+            "payment_type": "cash", "acquisition_cost": "12.000.000", "useful_life_years": "10", "residual_value": "1.000.000",
         })
         self.assertEqual(response.status_code, 302)
         page = self.client.get("/settings/machines/")

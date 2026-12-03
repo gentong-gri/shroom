@@ -418,12 +418,14 @@ overhead.
 
 Modul **Keuangan** sudah punya UI di `/finance/`; fitur `finance` aktif di paket
 Basic, Pro, dan Premium. Penerimaan pembelian bahan sudah membuat jurnal
-tunai/kredit, pemakaian bahan sudah membuat jurnal WIP/persediaan, dan transfer
-baglog ke Kumbung sudah memindahkan WIP ke persediaan siap jual. Penjualan
-baglog sudah menyimpan snapshot HPP per baris tagihan beserta late cost tutup
-overhead, menjurnal piutang/pendapatan/HPP serta pembayarannya, dan melunasi
-utang pembelian bahan lewat kas; jurnal late cost, overhead, upah, dan
-register aset belum terintegrasi.
+tunai/kredit, saldo awal bahan dari input manual/impor Excel sudah membuat
+jurnal persediaan lawan ekuitas saldo awal, pemakaian bahan sudah membuat jurnal
+WIP/persediaan, dan transfer baglog ke Kumbung sudah memindahkan WIP ke
+persediaan siap jual. Perolehan mesin sudah membuat jurnal aset tetap lawan
+kas/utang usaha. Penjualan baglog sudah menyimpan snapshot HPP per baris tagihan
+beserta late cost tutup overhead, menjurnal piutang/pendapatan/HPP serta
+pembayarannya, dan melunasi utang pembelian bahan lewat kas; jurnal late cost,
+overhead, upah, register/kartu aset, dan penyusutan otomatis belum terintegrasi.
 
 URL lama yang muncul di dokumen sebelumnya (`/dashboard/`, `/login/`,
 `/multi-tenant/platform-admin/`, `/multi-tenant/subscription/`,

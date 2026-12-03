@@ -108,6 +108,110 @@ def post_material_receipt(
         raise ValueError(f"Jurnal pembelian gagal dibuat: {_error_text(error)}") from error
 
 
+def post_material_opening(
+    *,
+    tenant,
+    movement_id,
+    material_name,
+    date_value,
+    total,
+    note="",
+    user=None,
+):
+    """Catat saldo awal bahan ke persediaan dan ekuitas saldo awal.
+
+    Dipakai oleh input material manual, impor Excel, dan formulir mutasi stok
+    yang membuat mutasi ``opening``. Saldo awal tidak mengubah kas karena tidak
+    ada transaksi pembayaran yang diketahui pada saat pencatatan.
+    """
+    if not _ledger_ready(tenant):
+        return None
+
+    amount = _money(total)
+    if amount <= 0:
+        return None
+
+    try:
+        inventory = mapping_account(tenant, "RAW_MATERIAL_INVENTORY", date_value)
+        equity = mapping_account(tenant, "OPENING_BALANCE_EQUITY", date_value)
+        status = JournalEntry.Status.POSTED if _is_owner(tenant, user) else JournalEntry.Status.DRAFT
+        description = f"Saldo awal bahan {material_name}"
+        if note:
+            description = f"{description} — {note}"[:255]
+        return create_journal(
+            tenant=tenant,
+            date_value=date_value,
+            description=description,
+            lines=[
+                {"account": inventory, "debit": amount, "memo": "Persediaan bahan awal"},
+                {"account": equity, "credit": amount, "memo": "Selisih saldo awal"},
+            ],
+            entry_type=JournalEntry.EntryType.OPENING,
+            source_module="tenancy",
+            source_type="material_opening",
+            source_id=str(movement_id),
+            source_key=f"material_opening:{movement_id}",
+            user=user,
+            status=status,
+        )
+    except ValidationError as error:
+        raise ValueError(f"Jurnal saldo awal bahan gagal dibuat: {_error_text(error)}") from error
+
+def post_machine_acquisition(
+    *,
+    tenant,
+    machine_id,
+    machine_name,
+    date_value,
+    total,
+    payment_type,
+    user=None,
+):
+    """Catat perolehan mesin sebagai aset tetap dan kas/utang usaha.
+
+    Nilai perolehan menjadi debit ``1500 Aset Tetap``. Pembayaran tunai
+    mengurangi kas, sedangkan pembelian kredit menambah utang usaha. Bila
+    keuangan belum siap, mesin tetap tersimpan tanpa jurnal.
+    """
+    if not _ledger_ready(tenant):
+        return None
+
+    payment_type = str(payment_type or "")
+    credit_key = {
+        "cash": "CASH",
+        "credit": "AP",
+    }.get(payment_type)
+    if credit_key is None:
+        raise ValueError("Pembayaran perolehan mesin harus tunai atau kredit.")
+
+    amount = _money(total)
+    if amount <= 0:
+        return None
+
+    try:
+        equipment = mapping_account(tenant, "PRODUCTION_EQUIPMENT", date_value)
+        credit_account = mapping_account(tenant, credit_key, date_value)
+        status = JournalEntry.Status.POSTED if _is_owner(tenant, user) else JournalEntry.Status.DRAFT
+        memo_credit = "Utang usaha" if credit_key == "AP" else "Kas"
+        return create_journal(
+            tenant=tenant,
+            date_value=date_value,
+            description=f"Perolehan mesin {machine_name}",
+            lines=[
+                {"account": equipment, "debit": amount, "memo": "Mesin dan peralatan produksi"},
+                {"account": credit_account, "credit": amount, "memo": memo_credit},
+            ],
+            entry_type=JournalEntry.EntryType.PURCHASE,
+            source_module="tenancy",
+            source_type="production_machine",
+            source_id=str(machine_id),
+            source_key=f"machine_acquisition:{machine_id}",
+            user=user,
+            status=status,
+        )
+    except ValidationError as error:
+        raise ValueError(f"Jurnal perolehan mesin gagal dibuat: {_error_text(error)}") from error
+
 def post_purchase_payment(
     *,
     tenant,

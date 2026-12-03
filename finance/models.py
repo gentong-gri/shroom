@@ -364,6 +364,7 @@ MAPPING_RULES = {
     "AR": ({"asset"}, {"current_asset"}),
     "AP": ({"liability"}, {"current_liability"}),
     "RAW_MATERIAL_INVENTORY": ({"asset"}, {"current_asset"}),
+    "PRODUCTION_EQUIPMENT": ({"asset"}, {"fixed_asset"}),
     "WIP_BAGLOG": ({"asset"}, {"current_asset"}),
     "FINISHED_BAGLOG": ({"asset"}, {"current_asset"}),
     "WIP_KUMBUNG": ({"asset"}, {"current_asset"}),
@@ -376,6 +377,7 @@ MAPPING_RULES = {
     "ACCUMULATED_DEPRECIATION": ({"asset"}, {"fixed_asset"}),
     "RETAINED_EARNINGS": ({"equity"}, {"equity"}),
     "CURRENT_YEAR_EARNINGS": ({"equity"}, {"equity"}),
+    "OPENING_BALANCE_EQUITY": ({"equity"}, {"equity"}),
 }
 
 
@@ -386,6 +388,7 @@ class AccountMapping(models.Model):
         AR = "AR", "Piutang usaha"
         AP = "AP", "Utang usaha"
         RAW_MATERIAL_INVENTORY = "RAW_MATERIAL_INVENTORY", "Persediaan bahan baku"
+        PRODUCTION_EQUIPMENT = "PRODUCTION_EQUIPMENT", "Mesin dan peralatan produksi"
         WIP_BAGLOG = "WIP_BAGLOG", "WIP baglog"
         FINISHED_BAGLOG = "FINISHED_BAGLOG", "Persediaan baglog siap jual"
         WIP_KUMBUNG = "WIP_KUMBUNG", "WIP kumbung"
@@ -398,6 +401,7 @@ class AccountMapping(models.Model):
         ACCUMULATED_DEPRECIATION = "ACCUMULATED_DEPRECIATION", "Akumulasi penyusutan"
         RETAINED_EARNINGS = "RETAINED_EARNINGS", "Laba ditahan"
         CURRENT_YEAR_EARNINGS = "CURRENT_YEAR_EARNINGS", "Laba tahun berjalan"
+        OPENING_BALANCE_EQUITY = "OPENING_BALANCE_EQUITY", "Selisih saldo awal"
 
     tenant = models.ForeignKey("tenancy.Tenant", on_delete=models.CASCADE, related_name="finance_account_mappings")
     key = models.CharField(max_length=40, choices=Key.choices)

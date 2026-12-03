@@ -414,6 +414,7 @@ class MaterialForm(forms.ModelForm):
         label="Jumlah Stock Awal", required=False, min_value=0,
         max_digits=15, decimal_places=4,
         widget=AngkaInput(preset="qty", attrs={"placeholder": "0"}),
+        help_text="Stok awal otomatis membuat jurnal persediaan dan ekuitas saldo awal bila modul keuangan aktif.",
     )
 
     class Meta:
