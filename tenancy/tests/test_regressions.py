@@ -576,6 +576,43 @@ class TenantRegressionTests(TestCase):
         self.assertEqual(log.summary["tenancy.material"], 1)
         self.assertTrue(Tenant.objects.filter(pk=self.tenant.pk).exists())
 
+    def test_purge_deletes_orphaned_account_but_keeps_platform_staff(self):
+        self.client.force_login(self.platform)
+        archived = Tenant.objects.create(name="Tenant Akun Lama", slug="tenant-akun-lama", status=Tenant.Status.ARCHIVED)
+        orphan = get_user_model().objects.create_user(
+            "pemilik-lama", email="pemilik-lama@example.test", password="SecurePass123!",
+        )
+        Membership.objects.create(user=orphan, tenant=archived, role=Membership.Role.OWNER)
+        staff = get_user_model().objects.create_user(
+            "staf-lama", password="SecurePass123!", is_staff=True,
+        )
+        Membership.objects.create(user=staff, tenant=archived, role=Membership.Role.ADMIN)
+
+        response = self.client.post(f"/platform/tenants/{archived.pk}/purge/", {"confirm_name": archived.name}, follow=True)
+        self.assertContains(response, "dihapus permanen")
+        self.assertFalse(get_user_model().objects.filter(pk=orphan.pk).exists())
+        self.assertTrue(get_user_model().objects.filter(pk=staff.pk).exists())
+
+        self.client.logout()
+        registration = self.client.post("/register/", {
+            "tenant_name": "Kebun Baru Lagi", "tenant_slug": "kebun-baru-lagi",
+            "username": "pemilik-lama", "email": "pemilik-lama@example.test",
+            "password1": "SecurePass123!", "password2": "SecurePass123!",
+            "phone": "", "address": "",
+        })
+        self.assertEqual(registration.status_code, 302)
+        self.assertTrue(Tenant.objects.filter(slug="kebun-baru-lagi").exists())
+        self.assertTrue(get_user_model().objects.filter(username="pemilik-lama").exists())
+
+    def test_purge_keeps_account_with_another_tenant(self):
+        self.client.force_login(self.platform)
+        archived = Tenant.objects.create(name="Tenant Bercabang", slug="tenant-bercabang", status=Tenant.Status.ARCHIVED)
+        Membership.objects.create(user=self.other_owner, tenant=archived, role=Membership.Role.OWNER)
+        response = self.client.post(f"/platform/tenants/{archived.pk}/purge/", {"confirm_name": archived.name}, follow=True)
+        self.assertContains(response, "dihapus permanen")
+        self.assertTrue(get_user_model().objects.filter(pk=self.other_owner.pk).exists())
+        self.assertTrue(Membership.objects.filter(user=self.other_owner, tenant=self.other_tenant).exists())
+
     def test_purge_view_requires_superuser_and_post(self):
         archived = Tenant.objects.create(name="Tenant Rahasia", slug="tenant-rahasia", status=Tenant.Status.ARCHIVED)
         staff = get_user_model().objects.create_user("purge-staff", password="SecurePass123!", is_staff=True)

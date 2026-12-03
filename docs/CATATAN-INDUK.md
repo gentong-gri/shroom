@@ -456,7 +456,10 @@ Superadmin tetap bisa membuka Django Admin lewat menu.
   4. `purge_tenant_graph()` menghapus per model dengan urutan yang
      menghormati relasi `PROTECT` (misalnya `MaterialMovement`→`Material`,
      `Account.parent` yang menunjuk dirinya sendiri), lalu
-     `Tenant.delete()`. Semuanya dalam satu `transaction.atomic()`.
+     `Tenant.delete()`. Semuanya dalam satu `transaction.atomic()`. Akun
+     anggota yang tidak lagi punya tenant lain dan bukan staf/superuser ikut
+     dihapus, sehingga username/email pemilik lama dapat dipakai saat
+     mendaftar kembali; akun yang masih punya tenant lain dipertahankan.
   5. `TenantPurgeLog` (tabel `tenancy_tenantpurgelog`) menyimpan id, nama,
      slug, pelaku, waktu, dan ringkasan jumlah objek per model. Catatan ini
      tidak memakai ForeignKey ke `Tenant` sehingga tetap ada setelah tenant

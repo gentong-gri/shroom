@@ -269,12 +269,20 @@ def tenant_purge(request, tenant_id):
     tenant_label = f"{tenant.name} ({tenant.slug})"
     try:
         with transaction.atomic():
+            member_ids = list(Membership.objects.filter(tenant=tenant).values_list("user_id", flat=True))
             summary = tenant_cascade_counts(tenant)
             TenantPurgeLog.objects.create(
                 tenant_id=tenant_id, tenant_name=tenant.name, tenant_slug=tenant.slug,
                 purged_by=request.user, summary=summary,
             )
             purge_tenant_graph(tenant)
+            # Akun anggota yang tidak lagi punya tenant lain ikut dibersihkan agar
+            # username/email pemilik lama dapat dipakai saat mendaftar kembali.
+            # Akun staf platform selalu dipertahankan.
+            get_user_model().objects.filter(
+                pk__in=member_ids, is_staff=False, is_superuser=False,
+                tenant_memberships__isnull=True,
+            ).delete()
     except (ProtectedError, TenantPurgeBlocked):
         messages.error(request, "Tenant belum dapat dihapus karena masih ada data terkait yang terkunci. Hapus data tersebut lebih dulu.")
         return redirect("tenant-admin")
