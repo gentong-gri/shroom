@@ -647,7 +647,7 @@ Field `ProductionMachine` yang dipakai:
 | `load_factor` | Faktor beban; sementara 1,0 |
 | `energy_unit` | Otomatis: `kWh` untuk listrik, `liter` untuk bensin/solar |
 | `steamer_capacity` | Wajib untuk Steamer |
-| `acquisition_year`, `acquisition_cost`, `useful_life_years`, `residual_value` | Data penyusutan; belum dihitung otomatis |
+| `acquisition_date`, `acquisition_cost`, `useful_life_years`, `residual_value` | Data penyusutan; tanggal perolehan menjadi awal perhitungan, tarif penyusutan belum dihitung otomatis |
 | `is_active` | Mesin nonaktif tidak bisa dipilih |
 
 Field lama `motor_power`, `standard_consumption`, dan `basis_baglogs`

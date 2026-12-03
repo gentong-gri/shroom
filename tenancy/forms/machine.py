@@ -67,9 +67,10 @@ class ProductionMachineForm(forms.ModelForm):
         label="Tarif berlaku mulai", required=False,
         widget=forms.DateInput(attrs={"type": "date"}),
     )
-    acquisition_year = AngkaIntegerField(
-        label="Tahun perolehan", min_value=1900, required=False,
-        widget=AngkaInput(preset="int", attrs={"min": "1900", "inputmode": "numeric"}),
+    acquisition_date = forms.DateField(
+        label="Tanggal perolehan", required=True,
+        input_formats=["%Y-%m-%d"],
+        widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
     )
     useful_life_years = AngkaIntegerField(
         label="Umur ekonomis (tahun)", min_value=1, required=False,
@@ -93,11 +94,11 @@ class ProductionMachineForm(forms.ModelForm):
         fields = [
             "name", "category", "energy_type", "motor_power_hp", "motor_efficiency_percent",
             "throughput_baglogs_per_hour", "fuel_rate_liters_per_hour", "steamer_capacity",
-            "acquisition_year", "acquisition_cost", "useful_life_years", "residual_value",
+            "acquisition_date", "acquisition_cost", "useful_life_years", "residual_value",
         ]
         labels = {
             "name": "Nama mesin", "category": "Kategori mesin", "energy_type": "Tenaga penggerak",
-            "acquisition_year": "Tahun perolehan", "useful_life_years": "Umur ekonomis (tahun)",
+            "acquisition_date": "Tanggal perolehan", "useful_life_years": "Umur ekonomis (tahun)",
         }
 
     def __init__(self, *args, tenant=None, **kwargs):
@@ -115,10 +116,11 @@ class ProductionMachineForm(forms.ModelForm):
         self.fields["fuel_rate_liters_per_hour"].help_text = "Dari manual mesin; khusus bensin/solar."
         self.fields["rate_per_unit"].help_text = "Listrik: total tagihan ÷ total kWh. BBM: harga per liter. Kosongkan bila tarif aktif sudah ada."
         self.fields["effective_from"].help_text = "Isi bila menambahkan tarif baru bersama mesin ini."
+        self.fields["acquisition_date"].help_text = "Menjadi dasar awal perhitungan penyusutan mesin."
         for field_name in (
             "energy_type", "motor_power_hp", "motor_efficiency_percent",
             "throughput_baglogs_per_hour", "fuel_rate_liters_per_hour",
-            "steamer_capacity", "acquisition_year", "acquisition_cost",
+            "steamer_capacity", "acquisition_cost",
             "useful_life_years", "residual_value",
         ):
             self.fields[field_name].required = False
@@ -197,9 +199,11 @@ class ProductionMachineForm(forms.ModelForm):
             self.add_error("steamer_capacity", "Kapasitas Steamer wajib diisi dan harus lebih dari nol.")
         elif category != ProductionMachine.Category.STEAMER:
             cleaned["steamer_capacity"] = None
-        acquisition_year = cleaned.get("acquisition_year")
-        if acquisition_year and acquisition_year > timezone.localdate().year:
-            self.add_error("acquisition_year", "Tahun perolehan tidak boleh di masa depan.")
+        acquisition_date = cleaned.get("acquisition_date")
+        if acquisition_date and acquisition_date > timezone.localdate():
+            self.add_error("acquisition_date", "Tanggal perolehan tidak boleh di masa depan.")
+        if acquisition_date and acquisition_date.year < 1900:
+            self.add_error("acquisition_date", "Tanggal perolehan tidak boleh sebelum tahun 1900.")
         if cleaned.get("useful_life_years") == 0:
             self.add_error("useful_life_years", "Umur ekonomis harus lebih dari nol tahun.")
         return cleaned
