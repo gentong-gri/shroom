@@ -1,4 +1,4 @@
-# Shroomery: panduan untuk Claude
+# Miselium: panduan untuk Claude
 
 Produk SaaS multi-tenant untuk pembudidaya jamur (Tiram Putih, Tiram Coklat,
 Jamur Kuping), skala kecil sampai menengah. Fokus: costing HPP per lot dan
@@ -6,7 +6,7 @@ pelacakan baglog dari mixing sampai kumbung. Pemilik proyek bekerja sendirian
 dan memakai AI untuk menulis kode, jadi kode harus mudah DIBACA dan DITINJAU.
 Berkomunikasi dalam Bahasa Indonesia; UI dan pesan error juga Bahasa Indonesia.
 
-**Merek di UI:** MP Mushroom (footer / Tentang: Miselia Perkasa Mushroom).
+**Merek di UI:** Miselium (footer / Tentang: Miselia Perkasa Mushroom).
 **Nama teknis/repo:** shroomery.
 
 ## Dokumen acuan
@@ -122,7 +122,7 @@ Formatter angka ada di `tenancy/static/tenancy/app.js` (`window.Angka`).
 ```bash
 docker compose up -d db                  # PostgreSQL lokal; tunggu healthy
 python -m pytest                                # tes core (pytest.ini: testpaths=core)
-DJANGO_FAST_HASHER=1 python manage.py test   # 260 tes di PostgreSQL
+DJANGO_FAST_HASHER=1 python manage.py test   # 321 tes di SQLite/PostgreSQL
 python manage.py makemigrations && python manage.py migrate
 python manage.py seed_catalog                   # katalog fitur & paket (idempoten)
 ```

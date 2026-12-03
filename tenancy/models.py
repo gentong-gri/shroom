@@ -89,6 +89,53 @@ class Tenant(models.Model):
         return self.subscriptions.filter(status__in=[Subscription.Status.ACTIVE, Subscription.Status.TRIALING]).select_related("plan").first()
 
 
+class AuthEvent(models.Model):
+    """Jejak audit peristiwa autentikasi tanpa menyimpan kredensial."""
+
+    class Event(models.TextChoices):
+        LOGIN_SUCCESS = "login-success", "Login berhasil"
+        LOGIN_FAILED = "login-failed", "Login gagal"
+        LOGIN_LOCKED = "login-locked", "Login diblokir throttle"
+        LOGOUT = "logout", "Keluar"
+        IDLE_LOGOUT = "idle-logout", "Keluar karena tidak aktif"
+        TOKEN_ISSUED = "token-issued", "Token API diterbitkan"
+        TOKEN_REVOKED = "token-revoked", "Token API dicabut"
+        PASSWORD_RESET_REQUESTED = "password-reset-requested", "Reset kata sandi diminta"
+        PASSWORD_RESET_COMPLETED = "password-reset-completed", "Reset kata sandi selesai"
+        PASSWORD_CHANGED = "password-changed", "Kata sandi berubah"
+        EMAIL_VERIFIED = "email-verified", "Email diverifikasi"
+        TENANT_REGISTERED = "tenant-registered", "Tenant mendaftar"
+        REGISTRATION_FAILED = "registration-failed", "Registrasi gagal"
+        REGISTRATION_LOCKED = "registration-locked", "Registrasi diblokir throttle"
+        VERIFICATION_RESEND = "verification-resend", "Verifikasi email dikirim ulang"
+        VERIFICATION_RESEND_LOCKED = "verification-resend-locked", "Kirim ulang verifikasi diblokir throttle"
+
+    event = models.CharField(max_length=40, choices=Event.choices, db_index=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="auth_events",
+    )
+    tenant = models.ForeignKey(
+        Tenant, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="auth_events",
+    )
+    username = models.CharField(max_length=150, blank=True, db_index=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=255, blank=True)
+    detail = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["event", "created_at"], name="auth_event_event_created_idx"),
+            models.Index(fields=["username", "created_at"], name="auth_event_user_created_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.get_event_display()} · {self.username or 'anonim'} · {self.created_at:%Y-%m-%d %H:%M}"
+
+
 class TenantPurgeLog(models.Model):
     """Jejak minimal penghapusan permanen, disimpan di luar relasi tenant.
 

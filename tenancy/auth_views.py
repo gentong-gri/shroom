@@ -1,7 +1,7 @@
 """Endpoint autentikasi API dan alur reset kata sandi."""
 
 from django.conf import settings
-from django.contrib.auth.views import PasswordResetView
+from django.contrib.auth.views import PasswordResetConfirmView, PasswordResetView
 from django.shortcuts import render
 from django.urls import reverse_lazy
 from rest_framework import status
@@ -13,6 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .auth import _is_expired
+from .auth_events import record_auth_event
 from .forms import TenantPasswordResetForm
 from .security import (
     clear_failures,
@@ -35,6 +36,10 @@ class ExpiringObtainAuthToken(ObtainAuthToken):
         username = str(request.data.get("username", "")).strip()
         entries = throttle_entries(request, username, scope=self.throttle_scope)
         if is_throttled(entries):
+            record_auth_event(
+                "login-locked", request=request, username=username,
+                detail=f"Throttle {self.throttle_scope} aktif.",
+            )
             retry_after = retry_after_seconds(entries)
             return Response(
                 {"detail": "Terlalu banyak percobaan token. Coba lagi nanti."},
@@ -46,9 +51,17 @@ class ExpiringObtainAuthToken(ObtainAuthToken):
             serializer.is_valid(raise_exception=True)
         except ValidationError:
             record_failure(entries)
+            record_auth_event(
+                "login-failed", request=request, username=username,
+                detail=f"Kredensial ditolak ({self.throttle_scope}).",
+            )
             raise
         user = serializer.validated_data["user"]
         if has_pending_email_verification(user):
+            record_auth_event(
+                "login-failed", request=request, user=user, username=user.username,
+                detail=f"Email pemilik belum diverifikasi ({self.throttle_scope}).",
+            )
             return Response(
                 {"detail": "Verifikasi email pemilik terlebih dahulu sebelum memakai token API."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -58,6 +71,10 @@ class ExpiringObtainAuthToken(ObtainAuthToken):
             token.delete()
             token = Token.objects.create(user=user)
         clear_failures(entries)
+        record_auth_event(
+            "token-issued", request=request, user=user, username=user.username,
+            detail="Token API dibuat." if created else "Token API dipakai ulang.",
+        )
         return Response({"token": token.key})
 
 
@@ -67,7 +84,11 @@ class TokenRevokeView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
-        Token.objects.filter(user=request.user).delete()
+        revoked = Token.objects.filter(user=request.user).delete()[0]
+        record_auth_event(
+            "token-revoked", request=request, user=request.user, username=request.user.username,
+            detail=f"{revoked} token API dicabut.",
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -100,3 +121,25 @@ class ThrottledPasswordResetView(PasswordResetView):
                 status=status.HTTP_429_TOO_MANY_REQUESTS,
             )
         return super().post(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        record_auth_event(
+            "password-reset-requested", request=self.request,
+            detail="Permintaan reset kata sandi diterima.",
+        )
+        return response
+
+
+class AuditedPasswordResetConfirmView(PasswordResetConfirmView):
+    """Catat penyelesaian reset setelah kata sandi benar-benar tersimpan."""
+
+    def form_valid(self, form):
+        user = getattr(form, "user", None)
+        response = super().form_valid(form)
+        record_auth_event(
+            "password-reset-completed", request=self.request, user=user,
+            username=getattr(user, "username", ""),
+            detail="Kata sandi berhasil direset.",
+        )
+        return response

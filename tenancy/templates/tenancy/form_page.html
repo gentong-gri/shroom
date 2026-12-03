@@ -1,5 +1,5 @@
 {% extends 'tenancy/base.html' %}
-{% block title %}{{ page_title }} · MP Mushroom{% endblock %}
+{% block title %}{{ page_title }} · Miselium{% endblock %}
 {% block content %}
 <div class="mb-6"><p class="text-xs text-fg-subtle">{% for crumb in breadcrumbs %}{% if not forloop.first %} / {% endif %}{{ crumb }}{% endfor %}</p><h1 class="mt-1 text-2xl font-bold tracking-tight">{{ page_title }}</h1><p class="mt-1 text-sm text-fg-muted">Form operasional dibuka dalam modal agar konteks halaman tetap jelas.</p></div>
 <dialog id="operational-form-modal" class="mp-form-dialog" aria-labelledby="operational-form-title">
@@ -13,5 +13,5 @@
   </form>
 </dialog>
 <script>document.getElementById('operational-form-modal')?.showModal()</script>
-<footer class="mt-8 border-t border-line pt-4 text-[11px] text-fg-subtle">© {% now 'Y' %} MP Mushroom · Data dikelola dengan aman per tenant</footer>
+<footer class="mt-8 border-t border-line pt-4 text-[11px] text-fg-subtle">© {% now 'Y' %} Miselium · Data dikelola dengan aman per tenant</footer>
 {% endblock %}

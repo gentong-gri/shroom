@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.admin.forms import AdminAuthenticationForm
 from .forms import FeatureForm
 from .security import LoginThrottleMixin
-from .models import BaglogInvoice, BaglogInvoiceLine, BaglogLogging, BaglogLoggingMaterial, BaglogOrder, BaglogOrderLine, BaglogPayment, BaglogReservation, BaglogReservationMovement, BaglogSalePrice, Customer, Feature, InoculationAllocation, InoculationPreset, InoculationPresetLine, InoculationPresetVersion, InoculationRun, InoculationRunMaterial, MachineEnergyRate, Material, MaterialBalance, MaterialMovement, MaterialPhase, MaterialPurchase, MaterialPurchaseLine, MaterialUse, Membership, MixingRecipe, MixingRecipeLine, MixingRecipeVersion, Plan, PlanFeature, ProductionMachine, Subscription, Tenant, TenantCustomer, TenantFeatureAddon, TenantPurgeLog, UnitOfMeasure, Variety
+from .models import AuthEvent, BaglogInvoice, BaglogInvoiceLine, BaglogLogging, BaglogLoggingMaterial, BaglogOrder, BaglogOrderLine, BaglogPayment, BaglogReservation, BaglogReservationMovement, BaglogSalePrice, Customer, Feature, InoculationAllocation, InoculationPreset, InoculationPresetLine, InoculationPresetVersion, InoculationRun, InoculationRunMaterial, MachineEnergyRate, Material, MaterialBalance, MaterialMovement, MaterialPhase, MaterialPurchase, MaterialPurchaseLine, MaterialUse, Membership, MixingRecipe, MixingRecipeLine, MixingRecipeVersion, Plan, PlanFeature, ProductionMachine, Subscription, Tenant, TenantCustomer, TenantFeatureAddon, TenantPurgeLog, UnitOfMeasure, Variety
 
 
 class ThrottledAdminAuthenticationForm(LoginThrottleMixin, AdminAuthenticationForm):
@@ -17,6 +17,28 @@ admin.site.login_form = ThrottledAdminAuthenticationForm
 class PlanFeatureInline(admin.TabularInline):
     model = PlanFeature
     extra = 0
+
+
+@admin.register(AuthEvent)
+class AuthEventAdmin(admin.ModelAdmin):
+    """Audit hanya-baca; peristiwa tidak boleh diubah dari Django Admin."""
+
+    list_display = ("created_at", "event", "username", "ip_address", "tenant", "detail")
+    list_filter = ("event", "created_at")
+    search_fields = ("username", "ip_address", "detail")
+    date_hierarchy = "created_at"
+    readonly_fields = (
+        "event", "user", "tenant", "username", "ip_address", "user_agent", "detail", "created_at",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Plan)

@@ -1,6 +1,6 @@
 {% extends 'tenancy/base.html' %}
 {% load number_format %}
-{% block title %}Laporan HPP · MP Mushroom{% endblock %}
+{% block title %}Laporan HPP · Miselium{% endblock %}
 {% block content %}
 <div class="mb-6">
   <p class="text-xs text-fg-subtle">Produksi / Laporan</p>
@@ -148,7 +148,7 @@
 <p class="mt-1 text-[11px] text-fg-subtle">Dibuat {{ generated_at|date:"d M Y H:i" }} · {{ tenant.name }}</p>
 
 <footer class="mt-8 flex justify-between border-t border-line pt-4 text-[11px] text-fg-subtle">
-  <span>© {% now 'Y' %} MP Mushroom · Miselia Perkasa Mushroom</span>
+  <span>© {% now 'Y' %} Miselium · Miselia Perkasa Mushroom</span>
   <span>{{ tenant.name }} · Laporan HPP</span>
 </footer>
 

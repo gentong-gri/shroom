@@ -1,6 +1,6 @@
 {% extends 'tenancy/base.html' %}
 {% load number_format %}
-{% block title %}Saldo awal · MP Mushroom{% endblock %}
+{% block title %}Saldo awal · Miselium{% endblock %}
 {% block content %}
 <div class="mb-6 flex flex-wrap items-start justify-between gap-3">
   <div><p class="text-xs text-fg-subtle">Keuangan · Saldo awal</p><h1 class="mt-1 text-2xl font-bold tracking-tight">Cutover {{ batch.cutover_date|date:'d M Y' }}</h1><p class="mt-1 text-sm text-fg-muted">Status: {{ batch.get_status_display }} · disiapkan {{ batch.prepared_by.username|default:'—' }}</p></div>

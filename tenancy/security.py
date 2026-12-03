@@ -2,11 +2,18 @@
 
 import hashlib
 import ipaddress
+import time
 
 from django import forms
 from django.conf import settings
+from django.contrib.auth import logout
 from django.core.cache import cache
-from django.http import Http404, HttpResponseForbidden
+from django.http import Http404, HttpResponseForbidden, JsonResponse
+from django.shortcuts import redirect, resolve_url
+from django.urls import reverse
+from django.utils.http import urlencode
+
+from .auth_events import record_auth_event
 
 AUTH_THROTTLE_PREFIX = "auth-throttle:v1"
 
@@ -150,6 +157,10 @@ class LoginThrottleMixin:
         username = str(self.data.get("username", "")).strip()
         entries = throttle_entries(self.request, username, scope=self.throttle_scope)
         if is_throttled(entries):
+            record_auth_event(
+                "login-locked", request=self.request, username=username,
+                detail=f"Throttle {self.throttle_scope} aktif.",
+            )
             minutes = max(1, retry_after_seconds(entries) // 60)
             raise forms.ValidationError(
                 self.throttle_message.format(minutes=minutes),
@@ -159,6 +170,10 @@ class LoginThrottleMixin:
             cleaned = super().clean()
         except forms.ValidationError:
             record_failure(entries)
+            record_auth_event(
+                "login-failed", request=self.request, username=username,
+                detail=f"Kredensial ditolak ({self.throttle_scope}).",
+            )
             raise
         clear_failures(entries)
         return cleaned
@@ -181,6 +196,58 @@ def admin_user_allowed(user):
     if getattr(settings, "DJANGO_ADMIN_REQUIRE_SUPERUSER", True) and not user.is_superuser:
         return bool(allowlist and username in allowlist)
     return True
+
+
+def _session_timeout_seconds(request):
+    """Batas idle detik; 0 berarti pemeriksaan idle dimatikan untuk jalur itu."""
+    try:
+        base = int(getattr(settings, "SESSION_IDLE_TIMEOUT_SECONDS", 1800))
+    except (TypeError, ValueError):
+        base = 1800
+    if request.path.startswith("/django-admin/"):
+        try:
+            admin = int(getattr(settings, "DJANGO_ADMIN_SESSION_IDLE_TIMEOUT_SECONDS", 900))
+        except (TypeError, ValueError):
+            admin = 900
+        if admin > 0:
+            base = min(base, admin) if base > 0 else admin
+    return base
+
+
+class SessionIdleTimeoutMiddleware:
+    """Akhiri sesi yang menganggur dan paksa sesi admin berakhir saat browser ditutup."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        user = getattr(request, "user", None)
+        if user is not None and getattr(user, "is_authenticated", False):
+            now = int(time.time())
+            try:
+                last = int(request.session.get("_last_activity"))
+            except (TypeError, ValueError):
+                last = None
+            timeout = _session_timeout_seconds(request)
+            if timeout > 0 and last is not None and now - last > timeout:
+                request._auth_idle_logout = True
+                logout(request)
+                if request.path.startswith("/api/"):
+                    return JsonResponse(
+                        {"detail": "Sesi berakhir karena tidak aktif. Silakan login kembali."},
+                        status=401,
+                    )
+                login_url = resolve_url(settings.LOGIN_URL)
+                query = urlencode({"next": request.get_full_path(), "idle": "1"})
+                return redirect(f"{login_url}?{query}")
+            # Tulis aktivitas maksimal sekali per menit agar tidak membebani sesi DB.
+            if timeout > 0 and (last is None or last > now or now - last >= 60):
+                request.session["_last_activity"] = now
+            if request.path.startswith("/django-admin/") and getattr(
+                settings, "DJANGO_ADMIN_SESSION_EXPIRE_AT_BROWSER_CLOSE", True
+            ):
+                request.session.set_expiry(0)
+        return self.get_response(request)
 
 
 class AdminPolicyMiddleware:

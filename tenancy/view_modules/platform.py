@@ -9,7 +9,7 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.core.mail import send_mail
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.db.models.deletion import ProtectedError
 from django.http import JsonResponse
@@ -17,6 +17,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from ..auth_events import record_auth_event
 from ..domain.tenant_purge import TenantPurgeBlocked, purge_tenant_graph, tenant_cascade_counts, tenant_export_payload
 from ..forms import FeatureForm, PlanForm, RegistrationForm, TenantForm, TenantPurgeForm, TenantReviewForm
 from ..models import Feature, Membership, Plan, Subscription, Tenant, TenantFeatureAddon, TenantPurgeLog
@@ -111,6 +112,10 @@ def register_tenant(request):
             window=settings.REGISTRATION_RATE_WINDOW_SECONDS,
         )
         if not hit_rate_limit(entries):
+            record_auth_event(
+                "registration-locked", request=request,
+                detail="Batas percobaan registrasi tercapai.",
+            )
             return render(request, "tenancy/auth/register.html", {
                 "form": RegistrationForm(request.POST),
                 "page_title": "Daftar Tenant",
@@ -118,29 +123,54 @@ def register_tenant(request):
             }, status=429)
     form = RegistrationForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        with transaction.atomic():
-            owner = form.save(commit=False)
-            owner.email = form.cleaned_data["email"]
-            owner.save()
-            tenant = Tenant.objects.create(
-                name=form.cleaned_data["tenant_name"], slug=form.cleaned_data["tenant_slug"],
-                email=form.cleaned_data["email"], phone=form.cleaned_data["phone"],
-                address=form.cleaned_data["address"], status=Tenant.Status.PENDING,
+        username = form.cleaned_data["username"].strip()
+        email = form.cleaned_data["email"]
+        slug = form.cleaned_data["tenant_slug"]
+        try:
+            with transaction.atomic():
+                owner = form.save(commit=False)
+                owner.email = email
+                owner.save()
+                tenant = Tenant.objects.create(
+                    name=form.cleaned_data["tenant_name"], slug=slug,
+                    email=email, phone=form.cleaned_data["phone"],
+                    address=form.cleaned_data["address"], status=Tenant.Status.PENDING,
+                )
+                Membership.objects.create(user=owner, tenant=tenant, role=Membership.Role.OWNER)
+                initialize_tenant_units(tenant)
+                initialize_material_uses(tenant)
+                initialize_material_phases(tenant)
+        except IntegrityError:
+            # Dua pendaftar dapat lolos validasi form pada saat yang sama.
+            # Setelah rollback, periksa data pemenang dan tampilkan tooltip field.
+            User = get_user_model()
+            if User.objects.filter(username__iexact=username).exists():
+                form.add_error("username", "Username ini baru saja dipakai pendaftar lain. Pilih username lain.")
+            if User.objects.filter(email__iexact=email).exists():
+                form.add_error("email", "Email ini baru saja terdaftar. Silakan masuk atau gunakan email lain.")
+            if Tenant.objects.filter(slug=slug).exists():
+                form.add_error("tenant_slug", "Alamat tenant ini baru saja dipakai. Pilih alamat lain.")
+            if not form.errors:
+                form.add_error(None, "Registrasi tidak dapat diselesaikan karena data berubah bersamaan. Silakan coba lagi.")
+            record_auth_event(
+                "registration-failed", request=request, username=username,
+                detail="Bentrok data saat pendaftaran.",
             )
-            Membership.objects.create(user=owner, tenant=tenant, role=Membership.Role.OWNER)
-            initialize_tenant_units(tenant)
-            initialize_material_uses(tenant)
-            initialize_material_phases(tenant)
-        if settings.REGISTRATION_EMAIL_VERIFICATION_REQUIRED:
-            try:
-                _send_registration_verification(request, tenant, owner)
-                messages.success(request, "Registrasi diterima. Periksa email pemilik untuk verifikasi sebelum proses persetujuan admin.")
-            except Exception:
-                messages.error(request, "Registrasi tersimpan, tetapi email verifikasi gagal dikirim. Hubungi dukungan untuk mengirim ulang.")
         else:
-            messages.success(request, "Registrasi diterima dan menunggu tinjauan Admin Platform.")
-        login(request, owner)
-        return redirect("registration-status")
+            if settings.REGISTRATION_EMAIL_VERIFICATION_REQUIRED:
+                try:
+                    _send_registration_verification(request, tenant, owner)
+                    messages.success(request, "Registrasi diterima. Periksa email pemilik untuk verifikasi sebelum proses persetujuan admin.")
+                except Exception:
+                    messages.error(request, "Registrasi tersimpan, tetapi email verifikasi gagal dikirim. Hubungi dukungan untuk mengirim ulang.")
+            else:
+                messages.success(request, "Registrasi diterima dan menunggu tinjauan Admin Platform.")
+            record_auth_event(
+                "tenant-registered", request=request, user=owner, username=username,
+                tenant=tenant, detail="Tenant baru mendaftar dan menunggu tinjauan.",
+            )
+            login(request, owner)
+            return redirect("registration-status")
     return render(request, "tenancy/auth/register.html", {"form": form, "page_title": "Daftar Tenant"})
 
 
@@ -162,6 +192,10 @@ def verify_registration_email(request):
         )
         if not claimed:
             raise signing.BadSignature("Email sudah diverifikasi.")
+        record_auth_event(
+            "email-verified", request=request, user=owner, username=owner.username,
+            tenant=tenant, detail="Email pemilik berhasil diverifikasi.",
+        )
         messages.success(request, "Email berhasil diverifikasi. Registrasi menunggu tinjauan Admin Platform.")
         if request.user.is_authenticated and request.user.pk == owner.pk:
             return redirect("registration-status")
@@ -189,10 +223,20 @@ def resend_registration_verification(request):
             window=settings.VERIFICATION_RESEND_WINDOW_SECONDS,
         )
         if not hit_rate_limit(entries):
+            record_auth_event(
+                "verification-resend-locked", request=request, user=request.user,
+                username=request.user.username, tenant=membership.tenant,
+                detail="Batas kirim ulang verifikasi tercapai.",
+            )
             messages.error(request, "Terlalu banyak permintaan verifikasi. Coba lagi beberapa menit lagi.")
             return redirect("registration-status")
         try:
             _send_registration_verification(request, membership.tenant, request.user)
+            record_auth_event(
+                "verification-resend", request=request, user=request.user,
+                username=request.user.username, tenant=membership.tenant,
+                detail="Tautan verifikasi dikirim ulang.",
+            )
             messages.success(request, "Tautan verifikasi dikirim ulang. Periksa email Anda.")
         except Exception:
             messages.error(request, "Email verifikasi belum dapat dikirim. Hubungi dukungan.")

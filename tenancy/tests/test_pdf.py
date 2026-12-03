@@ -7,5 +7,5 @@ from weasyprint import HTML
 
 class PdfRenderingTests(SimpleTestCase):
     def test_weasyprint_renders_pdf(self):
-        pdf = HTML(string="<p>Halo MP Mushroom</p>").write_pdf()
+        pdf = HTML(string="<p>Halo Miselium</p>").write_pdf()
         self.assertTrue(pdf.startswith(b"%PDF"))

@@ -1,6 +1,6 @@
 {% extends 'tenancy/base.html' %}
 {% load number_format %}
-{% block title %}Sterilisasi · Produksi Baglog · MP Mushroom{% endblock %}
+{% block title %}Sterilisasi · Produksi Baglog · Miselium{% endblock %}
 {% block content %}
 <div class="mb-6"><p class="text-xs text-fg-subtle">Produksi / Produksi Baglog</p><h1 class="mt-1 text-2xl font-bold tracking-tight">Sterilisasi</h1><p class="mt-1 text-sm text-fg-muted">Kelola antrean FIFO dan catat Lot Sterilisasi hasil setiap run Steamer.</p></div>
 <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -25,7 +25,7 @@
     <div class="table-wrap"><table class="data-table"><thead><tr><th>Tanggal</th><th>Nomor Lot</th><th>Sumber / Proses</th><th>Jumlah Baglog</th><th>Biaya Bahan</th><th>Overhead Mesin</th><th>HPP/baglog</th></tr></thead><tbody>{% for run in runs %}<tr><td>{{ run.process_date|date:'d M Y' }}</td><td class="font-semibold">{{ run.run_number }}</td><td><span class="font-medium">{{ run.machine.name }}</span><span class="block text-xs text-fg-muted">{% for item in run.inputs.all %}{{ item.logging.log_number }} ({{ item.loaded_count|angka_ringkas }} dimuat, {{ item.reject_count|angka_ringkas }} reject){% if not forloop.last %}; {% endif %}{% endfor %}</span></td><td>{{ run.good_count|angka_ringkas }} baik <span class="block text-xs text-fg-muted">{{ run.loaded_count|angka_ringkas }} dimuat · {{ run.reject_count|angka_ringkas }} reject</span></td><td>{{ run.material_cost|rupiah }}</td><td>{{ run.direct_cost|rupiah }}</td><td>{{ run.cost_per_baglog|rupiah }}</td></tr>{% empty %}<tr><td colspan="7" class="py-12 text-center text-fg-subtle">Belum ada run Sterilisasi yang diselesaikan.</td></tr>{% endfor %}</tbody></table></div>
   </div>
 </section>
-<footer class="mt-8 flex justify-between border-t border-line pt-4 text-[11px] text-fg-subtle"><span>© {% now 'Y' %} MP Mushroom · Miselia Perkasa Mushroom</span><span>{{ tenant.name }} · Produksi Baglog</span></footer>
+<footer class="mt-8 flex justify-between border-t border-line pt-4 text-[11px] text-fg-subtle"><span>© {% now 'Y' %} Miselium · Miselia Perkasa Mushroom</span><span>{{ tenant.name }} · Produksi Baglog</span></footer>
 {% if show_sterilization_form %}
 {{ sterilization_preview_data|json_script:'sterilization-preview-data' }}
 <dialog id="sterilization-run-modal" class="mp-form-dialog" aria-labelledby="sterilization-run-title" x-data="materialPicker()" @input.capture="$nextTick(() => { totalCost(); updateSterilizationCostPreview(); })" @change.capture="$nextTick(() => { totalCost(); updateSterilizationCostPreview(); })" x-init="init(JSON.parse(document.getElementById('sterilization-materials').textContent), JSON.parse(document.getElementById('sterilization-initial-rows').textContent), [], JSON.parse(document.getElementById('sterilization-preview-data').textContent))"{% if modal_open %} data-open-on-load="true"{% endif %}>

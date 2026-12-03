@@ -1,4 +1,4 @@
-# Desain Biaya Produksi dan Overhead — MP Mushroom / Shroomery
+# Desain Biaya Produksi dan Overhead — Miselium / Shroomery
 
 
 > **Status: rancangan target, bukan laporan implementasi.** Sebagian aturan

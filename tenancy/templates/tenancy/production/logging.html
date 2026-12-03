@@ -1,6 +1,6 @@
 {% extends 'tenancy/base.html' %}
 {% load number_format %}
-{% block title %}Logging · Produksi Baglog · MP Mushroom{% endblock %}
+{% block title %}Logging · Produksi Baglog · Miselium{% endblock %}
 {% block content %}
 <div class="mb-6"><p class="text-xs text-fg-subtle">Produksi / Produksi Baglog</p><h1 class="mt-1 text-2xl font-bold tracking-tight">Logging</h1><p class="mt-1 text-sm text-fg-muted">Catat jumlah baglog aktual dan pemakaian bahan pada tahap Logging.</p></div>
 <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -35,6 +35,6 @@
 <section class="mt-7"><h2 class="text-base font-bold">Riwayat Logging</h2><p class="mt-1 text-xs text-fg-muted">Catatan biaya tahap Logging tenant ini. Biaya Mixing tersimpan terpisah pada riwayat Mixing.</p><div class="table-wrap mt-3"><table class="data-table"><thead><tr><th>Tanggal</th><th>Nomor Lot</th><th>Sumber / Proses</th><th>Jumlah Baglog</th><th>Biaya Bahan</th><th>Overhead Mesin</th><th>HPP/baglog</th></tr></thead><tbody>
   {% for record in logging_records %}<tr><td>{{ record.process_date|date:'d M Y' }}</td><td class="font-semibold">{{ record.log_number }}</td><td>{{ record.mixing_batch.batch_number }}</td><td>{{ record.baglog_count|angka_ringkas }}</td><td>{{ record.material_cost|rupiah }}</td><td>{{ record.machine_overhead|rupiah }}</td><td>{{ record.cost_per_baglog|rupiah }}</td></tr>{% empty %}<tr><td colspan="7" class="py-12 text-center text-fg-subtle">Belum ada catatan Logging.</td></tr>{% endfor %}
 </tbody></table></div></section>
-<footer class="mt-8 flex justify-between border-t border-line pt-4 text-[11px] text-fg-subtle"><span>© {% now 'Y' %} MP Mushroom · Miselia Perkasa Mushroom</span><span>{{ tenant.name }} · Produksi Baglog</span></footer>
+<footer class="mt-8 flex justify-between border-t border-line pt-4 text-[11px] text-fg-subtle"><span>© {% now 'Y' %} Miselium · Miselia Perkasa Mushroom</span><span>{{ tenant.name }} · Produksi Baglog</span></footer>
 {% if modal_open %}<script>document.addEventListener('DOMContentLoaded',()=>document.getElementById('logging-batch-modal')?.showModal())</script>{% endif %}
 {% endblock %}

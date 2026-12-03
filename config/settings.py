@@ -7,11 +7,29 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 # Muat .env untuk pengembangan lokal. Di produksi, environment dari proses
 # tetap menang karena load_dotenv tidak menimpa variabel yang sudah ada.
-load_dotenv(BASE_DIR / ".env")
-DEBUG = os.getenv("DJANGO_DEBUG", "1") == "1"
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "development-only-key-change-before-production-0123456789")
-if not DEBUG and "DJANGO_SECRET_KEY" not in os.environ:
-    raise ImproperlyConfigured("DJANGO_SECRET_KEY wajib diatur saat DJANGO_DEBUG=0.")
+load_dotenv(os.getenv("DJANGO_ENV_FILE", str(BASE_DIR / ".env")))
+
+
+def _required_env(name):
+    value = os.getenv(name)
+    if value is None or not value.strip():
+        raise ImproperlyConfigured(
+            f"{name} wajib diatur secara eksplisit; konfigurasi tidak boleh menebak nilai aman."
+        )
+    return value.strip()
+
+
+DEBUG_RAW = _required_env("DJANGO_DEBUG")
+if DEBUG_RAW not in {"0", "1"}:
+    raise ImproperlyConfigured("DJANGO_DEBUG harus bernilai 0 atau 1 (bukan teks lain).")
+DEBUG = DEBUG_RAW == "1"
+SECRET_KEY = _required_env("DJANGO_SECRET_KEY")
+if not DEBUG and len(SECRET_KEY) < 50:
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY produksi wajib minimal 50 karakter dan tidak memakai nilai contoh."
+    )
+if not DEBUG and not os.getenv("DJANGO_ALLOWED_HOSTS", "").strip():
+    raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS wajib diatur saat DJANGO_DEBUG=0.")
 ALLOWED_HOSTS = [host for host in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if host]
 
 # Hasher cepat hanya untuk suite tes (dipilih lewat env). Produksi tetap
@@ -39,6 +57,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "tenancy.security.SessionIdleTimeoutMiddleware",
     "tenancy.security.AdminPolicyMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -137,6 +156,24 @@ if os.getenv("DJANGO_SECURE_PROXY_SSL_HEADER", "0") == "1":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+SESSION_SAVE_EVERY_REQUEST = False
+# Sesi web biasa 8 jam; sesi admin lebih pendek dan berakhir saat browser ditutup.
+SESSION_COOKIE_AGE = int(os.getenv("DJANGO_SESSION_COOKIE_AGE", "28800"))
+SESSION_IDLE_TIMEOUT_SECONDS = int(os.getenv("DJANGO_SESSION_IDLE_TIMEOUT_SECONDS", "1800"))
+DJANGO_ADMIN_SESSION_IDLE_TIMEOUT_SECONDS = int(os.getenv("DJANGO_ADMIN_SESSION_IDLE_TIMEOUT_SECONDS", "900"))
+DJANGO_ADMIN_SESSION_EXPIRE_AT_BROWSER_CLOSE = os.getenv(
+ "DJANGO_ADMIN_SESSION_EXPIRE_AT_BROWSER_CLOSE", "0" if DEBUG else "1"
+) == "1"
+SESSION_EXPIRE_AT_BROWSER_CLOSE = os.getenv("DJANGO_SESSION_EXPIRE_AT_BROWSER_CLOSE", "0") == "1"
+if SESSION_COOKIE_AGE <= 0:
+ raise ImproperlyConfigured("DJANGO_SESSION_COOKIE_AGE harus lebih dari 0 detik.")
+if SESSION_IDLE_TIMEOUT_SECONDS < 0:
+ raise ImproperlyConfigured("DJANGO_SESSION_IDLE_TIMEOUT_SECONDS tidak boleh negatif.")
+if DJANGO_ADMIN_SESSION_IDLE_TIMEOUT_SECONDS < 0:
+ raise ImproperlyConfigured("DJANGO_ADMIN_SESSION_IDLE_TIMEOUT_SECONDS tidak boleh negatif.")
 REGISTRATION_EMAIL_VERIFICATION_REQUIRED = os.getenv(
     "REGISTRATION_EMAIL_VERIFICATION_REQUIRED", "0" if DEBUG else "1"
 ) == "1"
@@ -148,7 +185,7 @@ EMAIL_PORT = int(os.getenv("DJANGO_EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.getenv("DJANGO_EMAIL_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("DJANGO_EMAIL_PASSWORD", "")
 EMAIL_USE_TLS = os.getenv("DJANGO_EMAIL_USE_TLS", "1") == "1"
-DEFAULT_FROM_EMAIL = os.getenv("DJANGO_DEFAULT_FROM_EMAIL", "noreply@shroomflow.local")
+DEFAULT_FROM_EMAIL = os.getenv("DJANGO_DEFAULT_FROM_EMAIL", "noreply@miselium.local")
 
 LOGIN_MAX_ATTEMPTS = int(os.getenv("LOGIN_MAX_ATTEMPTS", "5"))
 LOGIN_USER_MAX_ATTEMPTS = int(os.getenv("LOGIN_USER_MAX_ATTEMPTS", "20"))
@@ -156,6 +193,10 @@ LOGIN_IP_MAX_ATTEMPTS = int(os.getenv("LOGIN_IP_MAX_ATTEMPTS", "50"))
 LOGIN_LOCKOUT_SECONDS = int(os.getenv("LOGIN_LOCKOUT_SECONDS", "900"))
 AUTH_THROTTLE_WINDOW_SECONDS = int(os.getenv("AUTH_THROTTLE_WINDOW_SECONDS", str(LOGIN_LOCKOUT_SECONDS)))
 TRUSTED_PROXY_COUNT = int(os.getenv("TRUSTED_PROXY_COUNT", "0"))
+if not DEBUG and os.getenv("DJANGO_SECURE_PROXY_SSL_HEADER", "0") == "1" and TRUSTED_PROXY_COUNT <= 0:
+ raise ImproperlyConfigured(
+ "TRUSTED_PROXY_COUNT wajib lebih dari 0 saat header proxy SSL dipercaya di produksi."
+ )
 REGISTRATION_RATE_MAX_ATTEMPTS = int(os.getenv("REGISTRATION_RATE_MAX_ATTEMPTS", "10"))
 REGISTRATION_RATE_WINDOW_SECONDS = int(os.getenv("REGISTRATION_RATE_WINDOW_SECONDS", "3600"))
 VERIFICATION_RESEND_MAX_ATTEMPTS = int(os.getenv("VERIFICATION_RESEND_MAX_ATTEMPTS", "3"))

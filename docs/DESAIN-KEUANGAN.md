@@ -1,4 +1,4 @@
-# Desain Modul Keuangan — MP Mushroom / Shroomery
+# Desain Modul Keuangan — Miselium / Shroomery
 
 > **Status: fondasi, UI inti, integrasi pembelian bahan, pemakaian bahan,
 > transfer baglog ke persediaan siap jual, jurnal penjualan dan pembayaran

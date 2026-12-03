@@ -1,6 +1,6 @@
 {% extends 'tenancy/base.html' %}
 {% load number_format %}
-{% block title %}Mixing · Produksi Baglog · MP Mushroom{% endblock %}
+{% block title %}Mixing · Produksi Baglog · Miselium{% endblock %}
 {% block content %}
 <div class="mb-6">
   <p class="text-xs text-fg-subtle">Produksi / Produksi Baglog</p>
@@ -86,6 +86,6 @@
   </div>
 
 </section>
-<footer class="mt-8 flex justify-between border-t border-line pt-4 text-[11px] text-fg-subtle"><span>© {% now 'Y' %} MP Mushroom · Miselia Perkasa Mushroom</span><span>{{ tenant.name }} · Produksi Baglog</span></footer>
+<footer class="mt-8 flex justify-between border-t border-line pt-4 text-[11px] text-fg-subtle"><span>© {% now 'Y' %} Miselium · Miselia Perkasa Mushroom</span><span>{{ tenant.name }} · Produksi Baglog</span></footer>
 {% if recipe_modal_open %}<script>document.addEventListener('DOMContentLoaded',()=>document.getElementById('mixing-recipe-modal')?.showModal())</script>{% elif batch_modal_open %}<script>document.addEventListener('DOMContentLoaded',()=>document.getElementById('mixing-batch-modal')?.showModal())</script>{% endif %}
 {% endblock %}
