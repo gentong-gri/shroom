@@ -20,7 +20,9 @@ class AngkaInput(forms.TextInput):
 
     def format_value(self, value):
         if isinstance(value, (Decimal, int)) and not isinstance(value, bool):
-            decimals = {"int": 0, "takaran": 6}.get(self.preset, 4)
+            # Rupiah tidak memakai desimal; hanya takaran yang butuh presisi
+            # pecahan. Preset lain memakai 4 desimal agar nilai satuan tetap akurat.
+            decimals = {"int": 0, "rupiah": 0, "selisih": 0, "takaran": 6}.get(self.preset, 4)
             return format_angka(value, desimal=decimals)
         return super().format_value(value)
 

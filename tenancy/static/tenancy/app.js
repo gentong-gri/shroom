@@ -406,7 +406,7 @@ window.MPConfirm={
   import('https://cdn.jsdelivr.net/npm/cleave-zen/+esm')
     .then(module=>{formatNumeral=module.formatNumeral})
     .catch(error=>console.warn('Cleave-Zen tidak dapat dimuat; memakai formatter angka lokal.',error));
-  const scales={rupiah:4,qty:4,takaran:6,tarif:4,int:0,selisih:0};
+  const scales={rupiah:0,qty:4,takaran:6,tarif:4,int:0,selisih:0};
   const normalizeDecimalDot=(value,preset)=>{
     const text=String(value??'');
     const dots=(text.match(/\./g)||[]).length;

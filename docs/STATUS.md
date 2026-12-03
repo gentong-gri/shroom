@@ -8,7 +8,7 @@ aturan dan keputusan di [CATATAN-INDUK.md](CATATAN-INDUK.md).
 ```bash
 docker compose up -d db # PostgreSQL lokal, tunggu healthy
 python -m pytest                                # 16 tes core, < 1 detik
-DJANGO_FAST_HASHER=1 python manage.py test # 274 tes di PostgreSQL
+DJANGO_FAST_HASHER=1 python manage.py test # 276 tes di PostgreSQL
 ```
 
 `DJANGO_FAST_HASHER=1` hanya mempercepat hash kata sandi saat tes. Tanpa env
@@ -16,8 +16,9 @@ itu Django memakai PBKDF2 dan suite berjalan sekitar 287 detik.
 
 ## Hasil verifikasi 2026-12-02
 
-- Suite Django penuh di PostgreSQL 18 (CI): **274 tes, semua lulus** (sekitar 95 detik; termasuk 16 tes core, 5 di antaranya mesin). Jalur cadangan SQLite juga lulus 274 tes secara lokal.
+- Suite Django penuh di PostgreSQL 18 (CI): **276 tes, semua lulus** (sekitar 95 detik; termasuk 16 tes core, 5 di antaranya mesin). Jalur cadangan SQLite juga lulus 276 tes secara lokal.
 - Suite core via pytest: **16 tes, semua lulus**.
+- Format angka: preset `rupiah` kembali ke 0 desimal di form server dan `window.Angka`. Harga per unit material tampil `20.000`, bukan `20.000,0000`; 1 tes UI diperbarui dan suite penuh lulus.
 - Regresi UI: modal tinjauan kini tersedia untuk tenant berstatus pending, dan error validasi registrasi tampil sebagai tooltip dekat field; 1 tes baru.
 - Admin Tenant: status Arsip kini benar-benar dapat disimpan lewat form Tinjau, status nonaktif tidak lagi memunculkan toast error palsu, form tidak valid membuka kembali modal dengan tooltip, dan aktivasi ulang memperbaiki langganan yang sudah dibatalkan. Dashboard tenant tanpa langganan tidak lagi memicu `VariableDoesNotExist`; 4 tes regresi baru.
 - Hapus permanen tenant (migrasi `0052_tenantpurgelog`): hanya status arsip, hanya superuser, konfirmasi ketik nama, ekspor JSON seluruh objek tenant, penghapusan berurutan yang menghormati `PROTECT`, dan `TenantPurgeLog` di luar relasi tenant. Akun anggota tanpa tenant lain ikut dibersihkan agar username/email dapat dipakai lagi saat registrasi, sedangkan akun staf dan anggota yang masih punya tenant lain dipertahankan. 5 tes regresi baru.
