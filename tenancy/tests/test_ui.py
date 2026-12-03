@@ -1,5 +1,9 @@
 """Format angka, template, dan modal operasional."""
 
+import shutil
+import subprocess
+from unittest import skipUnless
+
 from .base import _TenantApplicationTestCase
 from .base import *  # noqa: F401,F403
 
@@ -59,6 +63,124 @@ class UiAndFormattingTests(_TenantApplicationTestCase):
         for value, expected in cases:
             with self.subTest(value=value):
                 self.assertEqual(angka_ringkas(value), expected)
+
+    def test_number_format_filter_is_safe_for_text_and_empty_values(self):
+        self.assertEqual(angka_ringkas(None), "")
+        self.assertEqual(angka_ringkas(""), "")
+        self.assertEqual(angka_ringkas("teks bebas"), "teks bebas")
+        self.assertEqual(rupiah("teks bebas"), "teks bebas")
+        self.assertEqual(angka_ringkas(Decimal("-1234.5000")), "-1.234,5")
+
+    def test_angka_input_currency_preset_keeps_two_decimals(self):
+        from ..forms.angka import ANGKA_PRESETS, AngkaInput
+
+        self.assertEqual(ANGKA_PRESETS["uang"], 2)
+        widget = AngkaInput(preset="uang")
+        self.assertEqual(widget.attrs["data-angka"], "uang")
+        self.assertIn('value="1.234,5"', widget.render("amount", Decimal("1234.50")))
+        with self.assertRaises(ValueError):
+            AngkaInput(preset="preset-tidak-dikenal")
+
+    def test_finance_journal_inputs_preserve_decimal_currency(self):
+        from pathlib import Path
+
+        templates = Path(__file__).resolve().parents[2]
+        for name in ("finance/templates/finance/journal_form.html", "finance/templates/finance/opening_form.html"):
+            contents = (templates / name).read_text()
+            with self.subTest(template=name):
+                self.assertIn('data-angka="uang"', contents)
+                self.assertIn('value="{{ row.debit }}"', contents)
+                self.assertIn('value="{{ row.credit }}"', contents)
+                self.assertNotIn('row.debit|angka_ringkas', contents)
+                self.assertNotIn('data-angka autocomplete', contents)
+
+    def test_javascript_display_helpers_stay_inside_global_angka_wrapper(self):
+        from pathlib import Path
+
+        app_js = (Path(__file__).resolve().parent.parent / "static/tenancy/app.js").read_text()
+        self.assertIn("uang:2", app_js)
+        self.assertIn("formatInteger(value)", app_js)
+        self.assertIn("window.Angka.formatInteger(targetCount)", app_js)
+        self.assertNotIn("new Intl.NumberFormat('id-ID').format(", app_js)
+        self.assertIn("window.Angka.format(preset.standard_baglog_count)", (Path(__file__).resolve().parent.parent / "templates/tenancy/production/inoculation.html").read_text())
+
+    @skipUnless(shutil.which("node"), "Node.js tidak tersedia untuk tes wrapper angka.")
+    def test_javascript_angka_wrapper_passes_golden_cases(self):
+        from pathlib import Path
+
+        app_js = (Path(__file__).resolve().parent.parent / "static/tenancy/app.js").read_text()
+        script = """
+const assert = require('assert');
+const vm = require('vm');
+const src = require('fs').readFileSync(0, 'utf8');
+const start = src.indexOf('window.Angka={');
+const end = src.indexOf('\\n};', start) + 3;
+if (start < 0 || end < 3) throw new Error('Blok window.Angka tidak ditemukan.');
+const sandbox = {window: {}, Intl, BigInt, String, Number, RegExp};
+vm.createContext(sandbox);
+vm.runInContext(src.slice(start, end), sandbox);
+const A = sandbox.window.Angka;
+const cases = [
+  ['1234567.8900', null, '1.234.567,89'],
+  ['1234.5', null, '1.234,5'],
+  ['0.5000', null, '0,5'],
+  ['-0.0000', null, '0'],
+  ['-0.5000', null, '-0,5'],
+  ['1000', null, '1.000'],
+  ['1234.5678', 4, '1.234,5678'],
+  ['1234.5678', 2, '1.234,57'],
+  ['9.999', 2, '10'],
+  ['0.005', 2, '0,01'],
+  ['-9.999', 2, '-10'],
+  ['1.2300', 2, '1,23'],
+];
+for (const [value, decimals, expected] of cases) {
+  assert.strictEqual(A.format(value, decimals), expected, `format(${value}, ${decimals})`);
+}
+assert.strictEqual(A.formatInteger('1234.5'), '1.234');
+assert.strictEqual(A.parse('1.234'), '1234');
+assert.strictEqual(A.parse('1,5'), '1.5');
+assert.strictEqual(A.parse('1234.5'), '1234.5');
+"""
+        result = subprocess.run(
+            [shutil.which("node"), "-e", script],
+            input=app_js, text=True, capture_output=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_numeric_displays_use_global_number_filters(self):
+        import re
+        from pathlib import Path
+
+        roots = (
+            Path(__file__).resolve().parents[2] / "tenancy/templates",
+            Path(__file__).resolve().parents[2] / "finance/templates",
+        )
+        raw_displays = (
+            "{{ plan.max_users }}",
+            "{{ variety.incubation_days }}",
+            "{{ valid_count }}",
+            "{{ error_count }}",
+            "{{ active_variety_count }}",
+            "{{ material_count }}",
+            "{{ classified_material_count }}",
+            "{{ unclassified_material_count }}",
+            "{{ setup_checklist.completed_count }}",
+            "{{ row.days_until_ready }}",
+            "{{ machine.useful_life_years }}",
+            "{{ journal_count }}",
+            "{{ draft_count }}",
+            "{{ metrics.materials }}",
+            "{{ metrics.tenants }}",
+        )
+        for root in roots:
+            for template_path in root.rglob("*.html"):
+                contents = template_path.read_text()
+                for token in raw_displays:
+                    with self.subTest(template=template_path.name, token=token):
+                        self.assertNotIn(token, contents)
+                with self.subTest(template=template_path.name, token="|length"):
+                    self.assertNotRegex(contents, r"\{\{[^}]*\|length\s*\}\}")
 
     def test_stock_value_metrics_render_as_indonesian_rupiah(self):
         self.client.force_login(self.owner)

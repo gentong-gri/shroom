@@ -1,4 +1,4 @@
-# Catatan Induk — MP Mushroom / Shroomery
+# Catatan Induk — Miselium / Shroomery
 
 Diperbarui: 2026-12-02. Dokumen acuan untuk aturan, keputusan, domain, dan peta
 teknis. Status pengujian dan rencana dekat ada di [STATUS.md](STATUS.md);
@@ -24,7 +24,7 @@ integrasi perangkat di [INTEGRASI-PERANGKAT.md](INTEGRASI-PERANGKAT.md).
 
 | Lapisan | Nama |
 |---|---|
-| UI (header, judul, tombol) | **MP Mushroom** |
+| UI (header, judul, tombol) | **Miselium** |
 | Footer / halaman Tentang | **Miselia Perkasa Mushroom** |
 | Repo, package, path teknis | **shroomery** |
 
@@ -133,7 +133,7 @@ transaksi, lalu memanggil `core/`.
 
 ### 2026-11-03
 
-- Nama produk MP Mushroom; badan usaha Miselia Perkasa Mushroom.
+- Nama produk Miselium; badan usaha Miselia Perkasa Mushroom.
 - Format angka global: titik ribuan, koma desimal, pustaka cleave-zen, satu
   parser Python (`core/angka.py`).
 - M3 (bahan/ledger, resep, overhead) dikerjakan sebelum UI M1/M2.
@@ -322,7 +322,15 @@ menetapkan standar.
 - Satu parser JS: `window.Angka` di `tenancy/static/tenancy/app.js`
   (cleave-zen dari CDN). Satu parser Python: `core/angka.py`.
 - Input memakai `AngkaInput`/`data-angka`; preset menentukan desimal dan
-  batas. Jangan membuat formatter per halaman.
+  batas. Jangan membuat formatter per halaman. Preset resmi: `rupiah`,
+  `selisih`, dan `int` 0 desimal; `uang` 2 desimal; `qty` dan `tarif` 4
+  desimal; `takaran` 6 desimal. Daftar ini harus sama antara
+  `tenancy/forms/angka.py` dan `scales` di `window.Angka`.
+- Jalur buku besar memakai `uang` 2 desimal karena nominal akuntansi
+  menyimpan sen; harga operasional dan HPP memakai `rupiah` 0 desimal.
+- `window.Angka.format`/`formatInteger` adalah formatter tampilan untuk nilai
+  kanonik (titik desimal); jangan memakai `Intl.NumberFormat` langsung di
+  halaman atau membuat formatter lokal.
 - Tes emas format angka ada di `tenancy/tests/test_ui.py`.
 
 ## 7. UI global
@@ -482,7 +490,7 @@ Superadmin hanya bisa membuka Django Admin lewat menu bila `DJANGO_ADMIN_ENABLED
 | M4 bibit F0/F1/F2 | backend + UI selesai |
 | M5 panen/penjualan/laporan | sebagian; laporan HPP, input draft overhead, tutup bulan, tarif provisional, dan snapshot true-up HPP selesai; ledger late cost belum |
 | M5b portal & pesanan | sebagian |
-| M6 siap pilot | sebagian; throttle login selesai, email/backup belum |
+| M6 siap pilot | sebagian; throttle login, verifikasi email, reset kata sandi, kebijakan admin, dan sesi idle selesai; backup/monitoring belum |
 | M5c kepegawaian, absensi, payroll | belum; desain & keputusan tercatat |
 | M7 aplikasi Android native & QR | belum; API baru sebagian |
 | M8 IoT kumbung | belum; desain tercatat |
@@ -520,6 +528,21 @@ Keamanan yang sudah aktif:
   kali, dan penerbitan token API menolak pemilik tenant pending yang belum
   terverifikasi. Registrasi, kirim ulang verifikasi, dan reset kata sandi punya
   rate limit terpisah.
+- Sesi web berakhir setelah 30 menit idle. Sesi Django Admin lebih pendek (15
+  menit) dan di produksi cookie-nya berakhir saat browser ditutup. Middleware
+  menyegarkan aktivitas paling sering sekali per menit; API yang idle menerima
+  `401`, halaman web diarahkan ke login dengan `?idle=1&next=...`.
+- Peristiwa autentikasi penting dicatat ke model `AuthEvent`: login berhasil/gagal,
+  blokir throttle, logout/idle, penerbitan/pencabutan token, reset/ubah kata
+  sandi, verifikasi email, dan registrasi. Kegagalan mencatat audit tidak
+  menggagalkan autentikasi, dan kredensial/token mentah tidak pernah disimpan.
+- Produksi gagal tertutup saat start bila `DJANGO_DEBUG` tidak bernilai `0`/`1`,
+  `DJANGO_SECRET_KEY` tidak eksplisit atau terlalu pendek, host kosong, atau
+  `DJANGO_CACHE_URL` tidak diatur. Header proxy SSL hanya dipercaya bila
+  `TRUSTED_PROXY_COUNT > 0`.
+- Email pengguna dijaga unik secara case-insensitive di level database. Form
+  registrasi juga mengunci username/email/slug; bila tetap terjadi balapan,
+  `IntegrityError` di-rollback dan ditampilkan sebagai tooltip field.
 
 Belum diputuskan:
 

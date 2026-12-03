@@ -95,7 +95,11 @@ def format_angka(nilai, desimal: int | None = None) -> str:
     number = nilai if isinstance(nilai, Decimal) else Decimal(str(nilai))
     if not number.is_finite():
         raise ValueError("Nilai angka harus terbatas.")
-    
+
+    # Jangan tampilkan "-0" untuk nilai nol negatif (mis. selisih pembulatan).
+    if number.is_zero():
+        number = abs(number)
+
     # Proper rounding for display if desimal specified
     if desimal is not None:
         from decimal import ROUND_HALF_UP

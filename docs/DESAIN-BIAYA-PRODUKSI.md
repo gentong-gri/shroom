@@ -1,4 +1,4 @@
-# Desain Biaya Produksi dan Overhead — MP Mushroom / Shroomery
+# Desain Biaya Produksi dan Overhead — Miselium / Shroomery
 
 
 > **Status: rancangan target, bukan laporan implementasi.** Sebagian aturan
@@ -1128,8 +1128,10 @@ Catatan implementasi:
 
 ### 15.6 Format angka
 
-Semua input uang memakai `AngkaInput`/`data-angka` dengan `preset="rupiah"`.
-Tampilan memakai filter `rupiah`. Tidak ada formatter lokal.
+Semua input uang operasional memakai `AngkaInput`/`data-angka` dengan
+`preset="rupiah"` 0 desimal. Jurnal dan saldo awal buku besar memakai preset
+`uang` 2 desimal karena nominal akuntansi menyimpan sen. Tampilan memakai
+filter `rupiah`/`angka_ringkas`. Tidak ada formatter lokal.
 
 ### 15.7 Laporan HPP per lot (implementasi awal)
 

@@ -1,4 +1,4 @@
-# Komponen UI reusable — MP Mushroom
+# Komponen UI reusable — Miselium
 
 Komponen ini menjadi lapisan presentasi bersama untuk seluruh halaman aplikasi
 setelah login. Implementasi menggunakan Django Templates, Tailwind CSS,

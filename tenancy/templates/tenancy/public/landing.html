@@ -1,6 +1,6 @@
 {% extends 'tenancy/base.html' %}
 {% load number_format %}
-{% block title %}MP Mushroom · Kelola Budidaya Jamur Lebih Terarah{% endblock %}
+{% block title %}Miselium · Kelola Budidaya Jamur Lebih Terarah{% endblock %}
 
 {% block extra_head %}
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -24,7 +24,7 @@
           </svg>
         </span>
         <span class="leading-none">
-          <span class="block text-[17px] font-extrabold tracking-tight text-ink dark:text-white">MP <span class="text-fern dark:text-lime-200">Mushroom</span></span>
+          <span class="block text-[17px] font-extrabold tracking-tight text-ink dark:text-white">MISELIUM</span>
           <span class="mt-1 block text-[9px] font-bold uppercase tracking-[.24em] text-ink-muted dark:text-fg-subtle">Farm management</span>
         </span>
       </a>
@@ -509,7 +509,7 @@
                 <span class="text-base font-bold text-ink dark:text-white">Detail harga saat persetujuan</span>
                 {% endif %}
               </div>
-              <p class="mt-1 text-[11px] text-ink-ghost">Maks. {{ plan.max_users }} pengguna</p>
+              <p class="mt-1 text-[11px] text-ink-ghost">Maks. {{ plan.max_users|angka_ringkas }} pengguna</p>
             </div>
 
             <div class="my-5 border-t border-fern/10 dark:border-white/10"></div>
@@ -624,7 +624,7 @@
               <path d="M12.6 18.4h6.8l1 7.1c.1 1-.7 1.7-1.7 1.7h-5.4c-1 0-1.8-.7-1.7-1.7l1-7.1Z" fill="currentColor" opacity=".55"/>
             </svg>
           </span>
-          <span class="text-[17px] font-extrabold tracking-tight text-ink dark:text-white">MP <span class="text-fern dark:text-lime-200">Mushroom</span></span>
+          <span class="text-[17px] font-extrabold tracking-tight text-ink dark:text-white">MISELIUM</span>
         </a>
         <p class="mt-4 max-w-xs text-xs leading-6 text-ink-muted dark:text-fg-subtle">Platform manajemen budidaya jamur untuk tiram putih, tiram coklat, dan jamur kuping.</p>
       </div>
@@ -651,7 +651,7 @@
     </div>
     <div class="border-t border-fern/10 dark:border-white/10">
       <div class="mx-auto flex max-w-7xl flex-col gap-2 px-5 py-6 text-[11px] text-ink-ghost sm:flex-row sm:items-center sm:justify-between lg:px-8">
-        <p>© {% now "Y" %} MP Mushroom · Miselia Perkasa Mushroom</p>
+        <p>© {% now "Y" %} Miselium · Miselia Perkasa Mushroom</p>
         <p>Dibangun untuk pembudidaya yang menghitung, bukan menebak.</p>
       </div>
     </div>

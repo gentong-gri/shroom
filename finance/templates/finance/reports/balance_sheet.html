@@ -1,6 +1,6 @@
 {% extends 'tenancy/base.html' %}
 {% load number_format %}
-{% block title %}Neraca · MP Mushroom{% endblock %}
+{% block title %}Neraca · Miselium{% endblock %}
 {% block content %}
 <div class="mb-6 flex flex-wrap items-end justify-between gap-3"><div><p class="text-xs text-fg-subtle">Laporan keuangan</p><h1 class="mt-1 text-2xl font-bold tracking-tight">Neraca</h1><p class="mt-1 text-sm text-fg-muted">Aset = liabilitas + ekuitas, termasuk laba tahun berjalan.</p></div><div class="flex gap-2"><a href="{% url 'finance-dashboard' %}" class="btn-secondary">Kembali</a><a href="{% url 'finance-report-trial' %}" class="btn-secondary">Neraca saldo</a></div></div>
 <section class="rounded-2xl border border-line bg-surface p-4"><form method="get" class="flex flex-wrap items-end gap-3"><div><label for="as_of" class="mb-1 block text-xs font-semibold">Per tanggal</label><input id="as_of" type="date" name="as_of" value="{{ as_of|date:'Y-m-d' }}" class="form-field"></div><button class="btn-primary">Tampilkan</button>{% if report.is_balanced %}<span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Seimbang</span>{% else %}<span class="rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700">Tidak seimbang</span>{% endif %}</form></section>

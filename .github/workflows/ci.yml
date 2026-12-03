@@ -23,6 +23,8 @@ jobs:
           --health-timeout 3s
           --health-retries 12
     env:
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: "ci-only-secret-key-with-at-least-fifty-characters-0123456789"
       DJANGO_FAST_HASHER: "1"
       DB_ENGINE: postgresql
       DB_NAME: shroom

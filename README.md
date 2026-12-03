@@ -1,4 +1,4 @@
-# MP Mushroom (shroomery) — manajemen budidaya jamur
+# Miselium (shroomery) — manajemen budidaya jamur
 
 Aplikasi multi-tenant dengan Django 6.1: UI web server-rendered, endpoint REST untuk aplikasi Android, TailwindCSS, AlpineJS, HTMX, dan Cleave-Zen untuk pemformatan angka. Badan usaha: Miselia Perkasa Mushroom.
 

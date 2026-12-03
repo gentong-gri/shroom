@@ -1,4 +1,4 @@
-# Aturan Global UI/UX — Shroomery
+# Aturan Global UI/UX — Miselium
 
 Status: **[KEPUTUSAN PEMILIK — 2026-11-03]**
 Berlaku untuk seluruh modul, halaman, dan fitur baru maupun refactor yang sudah ada.

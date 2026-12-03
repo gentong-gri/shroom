@@ -1,10 +1,11 @@
 {% extends 'tenancy/base.html' %}
-{% block title %}Jenis Jamur · MP Mushroom{% endblock %}
+{% load number_format %}
+{% block title %}Jenis Jamur · Miselium{% endblock %}
 {% block content %}
 <div class="mb-6"><p class="text-xs text-fg-subtle">Pengaturan / Jenis Jamur</p><h1 class="mt-1 text-2xl font-bold tracking-tight">Jenis Jamur</h1><p class="mt-1 max-w-3xl text-sm text-fg-muted">Kelola jenis jamur yang dibudidayakan tenant. Jenis tanpa lama inkubasi belum dapat dipakai untuk membuat jadwal inokulasi.</p></div>
 <section class="grid gap-4 sm:grid-cols-2">
-  <article class="metric-card"><p class="text-xs font-medium text-fg-muted">Jenis aktif</p><p class="mt-3 text-lg font-bold">{{ active_variety_count }}</p><p class="mt-1 text-[11px] text-fg-subtle">Tersedia untuk proses produksi baru</p></article>
-  <article class="metric-card"><p class="text-xs font-medium text-fg-muted">Penyiapan produksi</p><p class="mt-3 text-lg font-bold">{% if setup_checklist.completed %}Selesai{% else %}Belum selesai{% endif %}</p><p class="mt-1 text-[11px] text-fg-subtle">{{ setup_checklist.completed_count }} dari {{ setup_checklist.total }} langkah selesai</p></article>
+  <article class="metric-card"><p class="text-xs font-medium text-fg-muted">Jenis aktif</p><p class="mt-3 text-lg font-bold">{{ active_variety_count|angka_ringkas }}</p><p class="mt-1 text-[11px] text-fg-subtle">Tersedia untuk proses produksi baru</p></article>
+  <article class="metric-card"><p class="text-xs font-medium text-fg-muted">Penyiapan produksi</p><p class="mt-3 text-lg font-bold">{% if setup_checklist.completed %}Selesai{% else %}Belum selesai{% endif %}</p><p class="mt-1 text-[11px] text-fg-subtle">{{ setup_checklist.completed_count|angka_ringkas }} dari {{ setup_checklist.total|angka_ringkas }} langkah selesai</p></article>
 </section>
 
 <dialog id="variety-settings-modal" class="mp-form-dialog" aria-labelledby="variety-settings-title" data-open-on-load="true">

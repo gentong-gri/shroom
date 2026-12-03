@@ -3,16 +3,28 @@
 from decimal import Decimal
 
 from django import forms
-from core.angka import format_angka
 from django.core.exceptions import ValidationError
 
-from core.angka import parse_angka
+from core.angka import format_angka, parse_angka
+
+# Preset ini harus sejajar dengan ``scales`` di tenancy/static/tenancy/app.js.
+ANGKA_PRESETS = {
+    "rupiah": 0,
+    "uang": 2,
+    "selisih": 0,
+    "int": 0,
+    "qty": 4,
+    "tarif": 4,
+    "takaran": 6,
+}
 
 
 class AngkaInput(forms.TextInput):
     """Widget input angka yang dikelola formatter global server dan JavaScript."""
 
     def __init__(self, attrs=None, *, preset="rupiah"):
+        if preset not in ANGKA_PRESETS:
+            raise ValueError(f"Preset angka tidak dikenal: {preset}")
         self.preset = preset
         attrs = {"type": "text", "inputmode": "decimal", "autocomplete": "off", **(attrs or {})}
         attrs.setdefault("data-angka", preset)
@@ -20,10 +32,7 @@ class AngkaInput(forms.TextInput):
 
     def format_value(self, value):
         if isinstance(value, (Decimal, int)) and not isinstance(value, bool):
-            # Rupiah tidak memakai desimal; hanya takaran yang butuh presisi
-            # pecahan. Preset lain memakai 4 desimal agar nilai satuan tetap akurat.
-            decimals = {"int": 0, "rupiah": 0, "selisih": 0, "takaran": 6}.get(self.preset, 4)
-            return format_angka(value, desimal=decimals)
+            return format_angka(value, desimal=ANGKA_PRESETS[self.preset])
         return super().format_value(value)
 
 

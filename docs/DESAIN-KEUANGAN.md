@@ -1,4 +1,4 @@
-# Desain Modul Keuangan — MP Mushroom / Shroomery
+# Desain Modul Keuangan — Miselium / Shroomery
 
 > **Status: fondasi, UI inti, integrasi pembelian bahan, pemakaian bahan,
 > transfer baglog ke persediaan siap jual, jurnal penjualan dan pembayaran
@@ -1039,10 +1039,11 @@ yang diusulkan: `finance`.
 | `/finance/audit/` | Audit log finance | target |
 
 Aturan UI tetap: metrik dulu, aksi setelah metrik, modal 900 px, toast global,
-`AngkaInput`/`data-angka`, dan label Bahasa Indonesia. Halaman overhead
-produksi tetap ada, tetapi menaut ke jurnal finance dan tidak lagi menjadi
-tempat input biaya. Tombol posting, reversal, dan tutup buku hanya tampil
-untuk peran yang berhak.
+`AngkaInput`/`data-angka`, dan label Bahasa Indonesia. Input jurnal dan saldo
+awal memakai preset `uang` (2 desimal); tampilan laporan memakai filter
+`rupiah`. Halaman overhead produksi tetap ada, tetapi menaut ke jurnal finance
+dan tidak lagi menjadi tempat input biaya. Tombol posting, reversal, dan tutup
+buku hanya tampil untuk peran yang berhak.
 
 ---
 

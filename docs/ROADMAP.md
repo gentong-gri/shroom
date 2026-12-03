@@ -1,4 +1,4 @@
-# Roadmap — MP Mushroom / Shroomery
+# Roadmap — Miselium / Shroomery
 
 Diperbarui: 2026-12-01. Urutan langkah dari keadaan sekarang sampai pilot.
 Status pengujian ada di [STATUS.md](STATUS.md); aturan dan keputusan di

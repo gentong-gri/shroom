@@ -1,6 +1,6 @@
 {% extends 'tenancy/base.html' %}
 {% load number_format %}
-{% block title %}Buku besar · MP Mushroom{% endblock %}
+{% block title %}Buku besar · Miselium{% endblock %}
 {% block content %}
 <div class="mb-6 flex flex-wrap items-end justify-between gap-3"><div><p class="text-xs text-fg-subtle">Laporan keuangan</p><h1 class="mt-1 text-2xl font-bold tracking-tight">Buku besar</h1><p class="mt-1 text-sm text-fg-muted">Mutasi satu akun dengan saldo berjalan.</p></div><a href="{% url 'finance-dashboard' %}" class="btn-secondary">Kembali</a></div>
 <section class="rounded-2xl border border-line bg-surface p-4"><form method="get" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end"><div class="lg:col-span-2"><label for="account" class="mb-1 block text-xs font-semibold">Akun</label><select id="account" name="account" class="form-field">{% for account in accounts %}<option value="{{ account.pk }}"{% if selected_account.pk == account.pk %} selected{% endif %}>{{ account.code }} · {{ account.name }}</option>{% endfor %}</select></div><div><label for="start" class="mb-1 block text-xs font-semibold">Dari</label><input id="start" type="date" name="start" value="{{ start|date:'Y-m-d' }}" class="form-field"></div><div><label for="end" class="mb-1 block text-xs font-semibold">Sampai</label><input id="end" type="date" name="end" value="{{ end|date:'Y-m-d' }}" class="form-field"></div><button class="btn-primary">Tampilkan</button></form></section>

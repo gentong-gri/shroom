@@ -1,5 +1,6 @@
 {% extends 'tenancy/base.html' %}
-{% block title %}Penyiapan Produksi · MP Mushroom{% endblock %}
+{% load number_format %}
+{% block title %}Penyiapan Produksi · Miselium{% endblock %}
 {% block content %}
 <div class="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
   <div>
@@ -13,7 +14,7 @@
 <section class="rounded-2xl border border-line bg-surface-raised p-4">
   <div class="flex flex-wrap items-center justify-between gap-2">
     <p class="text-sm font-semibold">Progres penyiapan</p>
-    <span class="rounded-full bg-primary-soft px-2.5 py-1 text-[11px] font-semibold text-primary">{{ setup_checklist.completed_count }} dari {{ setup_checklist.total }} selesai</span>
+    <span class="rounded-full bg-primary-soft px-2.5 py-1 text-[11px] font-semibold text-primary">{{ setup_checklist.completed_count|angka_ringkas }} dari {{ setup_checklist.total|angka_ringkas }} selesai</span>
   </div>
   <ol class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
     {% for item in setup_steps %}
@@ -31,8 +32,8 @@
 
 <section class="mt-4 grid gap-4 sm:grid-cols-3">
   <article class="metric-card"><p class="text-xs font-medium text-fg-muted">Status penyiapan</p><p class="mt-3 text-lg font-bold">{% if setup_checklist.completed %}Selesai{% else %}Belum selesai{% endif %}</p><p class="mt-1 text-[11px] text-fg-subtle">Dapat dibuka kembali kapan saja</p></article>
-  <article class="metric-card"><p class="text-xs font-medium text-fg-muted">Jenis aktif</p><p class="mt-3 text-lg font-bold">{{ active_variety_count }}</p><p class="mt-1 text-[11px] text-fg-subtle">Jenis jamur untuk proses baru</p></article>
-  <article class="metric-card"><p class="text-xs font-medium text-fg-muted">Bahan siap</p><p class="mt-3 text-lg font-bold">{{ classified_material_count }} <span class="text-sm font-medium text-fg-muted">dari {{ material_count }}</span></p><p class="mt-1 text-[11px] text-fg-subtle">Bahan dengan penggunaan dan fase</p></article>
+  <article class="metric-card"><p class="text-xs font-medium text-fg-muted">Jenis aktif</p><p class="mt-3 text-lg font-bold">{{ active_variety_count|angka_ringkas }}</p><p class="mt-1 text-[11px] text-fg-subtle">Jenis jamur untuk proses baru</p></article>
+  <article class="metric-card"><p class="text-xs font-medium text-fg-muted">Bahan siap</p><p class="mt-3 text-lg font-bold">{{ classified_material_count|angka_ringkas }} <span class="text-sm font-medium text-fg-muted">dari {{ material_count|angka_ringkas }}</span></p><p class="mt-1 text-[11px] text-fg-subtle">Bahan dengan penggunaan dan fase</p></article>
 </section>
 
 <dialog id="production-setup-modal" class="mp-form-dialog" aria-labelledby="production-setup-title" {% if open_modal %}data-open-on-load="true"{% endif %}>
@@ -40,7 +41,7 @@
     <input type="hidden" name="step" value="{{ setup_step }}">
     <header class="mp-form-dialog__header">
       <div>
-        <p class="text-xs font-semibold text-primary">LANGKAH {{ setup_step }} DARI {{ setup_checklist.total }}</p>
+        <p class="text-xs font-semibold text-primary">LANGKAH {{ setup_step }} DARI {{ setup_checklist.total|angka_ringkas }}</p>
         <h2 id="production-setup-title" class="text-lg font-bold">{{ current_step.title }}</h2>
         <p class="mt-1 text-sm text-fg-muted">{{ current_step.description }}</p>
       </div>
@@ -74,9 +75,9 @@
           <h3 id="setup-material-title" class="font-semibold">Kesiapan bahan produksi</h3>
           <p class="mt-1 text-xs leading-5 text-fg-muted">Bahan yang sudah memiliki penggunaan dan fase dapat dipakai di alur produksi. Langkah ini opsional; Anda dapat menambah bahan nanti.</p>
           <div class="mt-4 grid gap-3 sm:grid-cols-3">
-            <div class="rounded-xl border border-line p-3"><p class="text-[11px] text-fg-muted">Total bahan aktif</p><p class="mt-1 text-xl font-bold">{{ material_count }}</p></div>
-            <div class="rounded-xl border border-line p-3"><p class="text-[11px] text-fg-muted">Sudah siap</p><p class="mt-1 text-xl font-bold">{{ classified_material_count }}</p></div>
-            <div class="rounded-xl border border-line p-3"><p class="text-[11px] text-fg-muted">Belum lengkap</p><p class="mt-1 text-xl font-bold">{{ unclassified_material_count }}</p></div>
+            <div class="rounded-xl border border-line p-3"><p class="text-[11px] text-fg-muted">Total bahan aktif</p><p class="mt-1 text-xl font-bold">{{ material_count|angka_ringkas }}</p></div>
+            <div class="rounded-xl border border-line p-3"><p class="text-[11px] text-fg-muted">Sudah siap</p><p class="mt-1 text-xl font-bold">{{ classified_material_count|angka_ringkas }}</p></div>
+            <div class="rounded-xl border border-line p-3"><p class="text-[11px] text-fg-muted">Belum lengkap</p><p class="mt-1 text-xl font-bold">{{ unclassified_material_count|angka_ringkas }}</p></div>
           </div>
           {% if material_count == 0 %}
             <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">Belum ada bahan. Tambahkan bahan atau impor dari Excel; wizard ini tetap bisa dilanjutkan.</div>
@@ -100,8 +101,8 @@
           <h3 id="setup-summary-title" class="font-semibold">Ringkasan penyiapan</h3>
           <div class="mt-4 space-y-3">
             <div class="rounded-xl border border-line p-3"><div class="flex items-center justify-between gap-2"><p class="text-xs font-semibold">Sumber bibit</p><a href="?step=1" class="text-[11px] font-semibold text-primary hover:underline">Ubah</a></div><p class="mt-1 text-sm">{% if tenant.seed_sourcing %}{{ tenant.get_seed_sourcing_display }}{% else %}<span class="text-rose-600">Belum dipilih</span>{% endif %}</p></div>
-            <div class="rounded-xl border border-line p-3"><div class="flex items-center justify-between gap-2"><p class="text-xs font-semibold">Jenis jamur</p><a href="?step=2" class="text-[11px] font-semibold text-primary hover:underline">Ubah</a></div>{% if active_varieties %}<ul class="mt-1 space-y-1 text-sm">{% for variety in active_varieties %}<li>{{ variety.name }}{% if variety.incubation_days %} · {{ variety.incubation_days }} hari inkubasi{% endif %}</li>{% endfor %}</ul>{% else %}<p class="mt-1 text-sm text-rose-600">Belum ada jenis aktif.</p>{% endif %}</div>
-            <div class="rounded-xl border border-line p-3"><div class="flex items-center justify-between gap-2"><p class="text-xs font-semibold">Bahan produksi</p><a href="?step=3" class="text-[11px] font-semibold text-primary hover:underline">Periksa</a></div><p class="mt-1 text-sm">{{ classified_material_count }} dari {{ material_count }} bahan siap dipakai.</p>{% if classified_material_count == 0 %}<p class="mt-1 text-xs text-amber-700 dark:text-amber-300">Belum ada bahan siap. Penyiapan tetap dapat diselesaikan, tetapi tambahkan bahan sebelum memulai produksi.</p>{% endif %}</div>
+            <div class="rounded-xl border border-line p-3"><div class="flex items-center justify-between gap-2"><p class="text-xs font-semibold">Jenis jamur</p><a href="?step=2" class="text-[11px] font-semibold text-primary hover:underline">Ubah</a></div>{% if active_varieties %}<ul class="mt-1 space-y-1 text-sm">{% for variety in active_varieties %}<li>{{ variety.name }}{% if variety.incubation_days %} · {{ variety.incubation_days|angka_ringkas }} hari inkubasi{% endif %}</li>{% endfor %}</ul>{% else %}<p class="mt-1 text-sm text-rose-600">Belum ada jenis aktif.</p>{% endif %}</div>
+            <div class="rounded-xl border border-line p-3"><div class="flex items-center justify-between gap-2"><p class="text-xs font-semibold">Bahan produksi</p><a href="?step=3" class="text-[11px] font-semibold text-primary hover:underline">Periksa</a></div><p class="mt-1 text-sm">{{ classified_material_count|angka_ringkas }} dari {{ material_count|angka_ringkas }} bahan siap dipakai.</p>{% if classified_material_count == 0 %}<p class="mt-1 text-xs text-amber-700 dark:text-amber-300">Belum ada bahan siap. Penyiapan tetap dapat diselesaikan, tetapi tambahkan bahan sebelum memulai produksi.</p>{% endif %}</div>
           </div>
           {% if not can_complete %}<div class="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-200">Lengkapi sumber bibit dan minimal satu jenis jamur sebelum menyelesaikan penyiapan. <a class="font-semibold hover:underline" href="?step={{ setup_checklist.next_step }}">Buka langkah yang kurang</a>.</div>{% endif %}
         </section>
